@@ -1,0 +1,87 @@
+import { expect, test, type WebSocketRoute } from '@playwright/test';
+import { fillSignUp, playUntil, signUp, watchErrors } from './helpers.ts';
+
+test('two friends and a bot play at one table', async ({ page, browser, context }) => {
+  const errors = watchErrors(context);
+  const hostName = await signUp(page);
+  await page.getByRole('button', { name: /^Play with friends/ }).click();
+  await page.getByRole('button', { name: 'Open the table' }).click();
+  await expect(page.getByRole('button', { name: 'Deal the cards' })).toBeDisabled();
+  const link = await page.getByLabel('Invite link').inputValue();
+
+  // The invite goes through sign-up and straight to the table.
+  const guestContext = await browser.newContext();
+  const guestErrors = watchErrors(guestContext);
+  const guest = await guestContext.newPage();
+  await guest.goto(link);
+  await expect(guest.getByText('You are invited to a table.')).toBeVisible();
+  const guestName = await fillSignUp(guest);
+  await expect(guest.getByText(`Waiting for ${hostName} to deal the cards.`)).toBeVisible();
+  await expect(page.locator('.tag', { hasText: guestName })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Hard' }).click();
+  await expect(guest.locator('.tag')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Deal the cards' }).click();
+
+  // Each sees their own two cards and the backs of everyone else's.
+  for (const person of [page, guest]) {
+    await expect(person.locator('.table-card .card-face')).toHaveCount(2);
+    expect(await person.locator('.table-card').count()).toBeGreaterThanOrEqual(4);
+  }
+
+  await guest.getByRole('button', { name: 'React' }).click();
+  await guest.getByRole('button', { name: 'Nice hand' }).click();
+  await expect(page.locator('.reaction')).toHaveText('Nice hand');
+
+  const finished = async (person: typeof page) => (await person.locator('.title-card[data-tone="win"]').count()) > 0;
+  let done = false;
+  await Promise.all([page, guest].map((person) => playUntil(person, async () => (done ||= await finished(person)))));
+
+  await guest.getByRole('button', { name: 'Leave the table' }).click();
+  await guest.getByRole('button', { name: 'Leave', exact: true }).click();
+  await expect(guest).toHaveURL('/');
+  // The seat is free as soon as the hand in progress is over, so the host plays on.
+  await playUntil(page, async () => (await page.locator('.tag', { hasText: guestName }).count()) === 0);
+  expect([...errors, ...guestErrors]).toEqual([]);
+  await guestContext.close();
+});
+
+test('the host can remove someone', async ({ page, browser }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: /^Play with friends/ }).click();
+  await page.getByRole('button', { name: 'Open the table' }).click();
+  await expect(page.getByRole('button', { name: 'Deal the cards' })).toBeVisible();
+  const guest = await (await browser.newContext()).newPage();
+  await guest.goto(page.url());
+  const guestName = await fillSignUp(guest);
+  await page.getByRole('button', { name: 'Players and invites' }).click();
+  await page.getByRole('button', { name: `Remove ${guestName}` }).click();
+  await expect(guest.getByText('The host removed you from the table.')).toBeVisible();
+  await expect(guest).toHaveURL('/');
+  await guest.context().close();
+});
+
+test('gets back to the table after losing the connection', async ({ page, context }) => {
+  let down = false;
+  const lines: WebSocketRoute[] = [];
+  await context.routeWebSocket(/socket\.io/, (line) => {
+    if (down) return void line.close();
+    line.connectToServer();
+    lines.push(line);
+  });
+  await context.route(/socket\.io/, (route) => (down ? route.abort() : route.continue()));
+
+  await signUp(page);
+  await page.getByRole('button', { name: /^Play with friends/ }).click();
+  await page.getByRole('radio', { name: '2', exact: true }).check({ force: true });
+  await page.getByRole('button', { name: 'Open the table' }).click();
+  await expect(page.locator('.tag')).toHaveCount(3);
+
+  down = true;
+  await Promise.all(lines.map((line) => line.close()));
+  await expect(page.getByText('Connection lost.')).toBeVisible();
+  down = false;
+  await expect(page.getByText('Connection lost.')).toBeHidden({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Deal the cards' }).click();
+  await expect(page.locator('.table-card .card-face')).toHaveCount(2);
+});

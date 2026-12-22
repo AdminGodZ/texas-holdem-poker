@@ -1,0 +1,298 @@
+[
+  {
+    "name": "card-deal-1",
+    "file": "card-deal-1.mp3",
+    "group": "effect",
+    "duration": 0.274,
+    "gain": 0.58,
+    "loop": false
+  },
+  {
+    "name": "card-deal-2",
+    "file": "card-deal-2.mp3",
+    "group": "effect",
+    "duration": 0.317,
+    "gain": 0.58,
+    "loop": false
+  },
+  {
+    "name": "card-deal-3",
+    "file": "card-deal-3.mp3",
+    "group": "effect",
+    "duration": 0.248,
+    "gain": 0.58,
+    "loop": false
+  },
+  {
+    "name": "card-deal-4",
+    "file": "card-deal-4.mp3",
+    "group": "effect",
+    "duration": 0.299,
+    "gain": 0.58,
+    "loop": false
+  },
+  {
+    "name": "card-flip-1",
+    "file": "card-flip-1.mp3",
+    "group": "effect",
+    "duration": 0.362,
+    "gain": 0.73,
+    "loop": false
+  },
+  {
+    "name": "card-flip-2",
+    "file": "card-flip-2.mp3",
+    "group": "effect",
+    "duration": 0.406,
+    "gain": 0.73,
+    "loop": false
+  },
+  {
+    "name": "card-flip-3",
+    "file": "card-flip-3.mp3",
+    "group": "effect",
+    "duration": 0.329,
+    "gain": 0.73,
+    "loop": false
+  },
+  {
+    "name": "card-fold-1",
+    "file": "card-fold-1.mp3",
+    "group": "effect",
+    "duration": 0.51,
+    "gain": 0.57,
+    "loop": false
+  },
+  {
+    "name": "card-fold-2",
+    "file": "card-fold-2.mp3",
+    "group": "effect",
+    "duration": 0.46,
+    "gain": 0.57,
+    "loop": false
+  },
+  {
+    "name": "shuffle",
+    "file": "shuffle.mp3",
+    "group": "effect",
+    "duration": 2.054,
+    "gain": 0.35,
+    "loop": false
+  },
+  {
+    "name": "chips-bet-1",
+    "file": "chips-bet-1.mp3",
+    "group": "effect",
+    "duration": 0.39,
+    "gain": 0.75,
+    "loop": false
+  },
+  {
+    "name": "chips-bet-2",
+    "file": "chips-bet-2.mp3",
+    "group": "effect",
+    "duration": 0.436,
+    "gain": 0.75,
+    "loop": false
+  },
+  {
+    "name": "chips-bet-3",
+    "file": "chips-bet-3.mp3",
+    "group": "effect",
+    "duration": 0.372,
+    "gain": 0.75,
+    "loop": false
+  },
+  {
+    "name": "chips-raise-1",
+    "file": "chips-raise-1.mp3",
+    "group": "effect",
+    "duration": 0.708,
+    "gain": 0.77,
+    "loop": false
+  },
+  {
+    "name": "chips-raise-2",
+    "file": "chips-raise-2.mp3",
+    "group": "effect",
+    "duration": 0.819,
+    "gain": 0.77,
+    "loop": false
+  },
+  {
+    "name": "chips-all-in",
+    "file": "chips-all-in.mp3",
+    "group": "effect",
+    "duration": 1.723,
+    "gain": 0.85,
+    "loop": false
+  },
+  {
+    "name": "chips-collect",
+    "file": "chips-collect.mp3",
+    "group": "effect",
+    "duration": 0.896,
+    "gain": 0.62,
+    "loop": false
+  },
+  {
+    "name": "chips-win",
+    "file": "chips-win.mp3",
+    "group": "effect",
+    "duration": 1.656,
+    "gain": 0.69,
+    "loop": false
+  },
+  {
+    "name": "check-1",
+    "file": "check-1.mp3",
+    "group": "effect",
+    "duration": 0.338,
+    "gain": 0.77,
+    "loop": false
+  },
+  {
+    "name": "check-2",
+    "file": "check-2.mp3",
+    "group": "effect",
+    "duration": 0.37,
+    "gain": 0.77,
+    "loop": false
+  },
+  {
+    "name": "ui-tap",
+    "file": "ui-tap.mp3",
+    "group": "interface",
+    "duration": 0.103,
+    "gain": 0.31,
+    "loop": false
+  },
+  {
+    "name": "ui-open",
+    "file": "ui-open.mp3",
+    "group": "interface",
+    "duration": 0.477,
+    "gain": 0.34,
+    "loop": false
+  },
+  {
+    "name": "ui-error",
+    "file": "ui-error.mp3",
+    "group": "interface",
+    "duration": 0.39,
+    "gain": 0.41,
+    "loop": false
+  },
+  {
+    "name": "your-turn",
+    "file": "your-turn.mp3",
+    "group": "cue",
+    "duration": 1.057,
+    "gain": 0.55,
+    "loop": false
+  },
+  {
+    "name": "time-low",
+    "file": "time-low.mp3",
+    "group": "cue",
+    "duration": 0.748,
+    "gain": 0.49,
+    "loop": false
+  },
+  {
+    "name": "all-in",
+    "file": "all-in.mp3",
+    "group": "cue",
+    "duration": 4.462,
+    "gain": 0.67,
+    "loop": false
+  },
+  {
+    "name": "river-tension",
+    "file": "river-tension.mp3",
+    "group": "cue",
+    "duration": 6.157,
+    "gain": 0.59,
+    "loop": false
+  },
+  {
+    "name": "win-small",
+    "file": "win-small.mp3",
+    "group": "cue",
+    "duration": 1.858,
+    "gain": 0.61,
+    "loop": false
+  },
+  {
+    "name": "win-big",
+    "file": "win-big.mp3",
+    "group": "cue",
+    "duration": 5.764,
+    "gain": 0.71,
+    "loop": false
+  },
+  {
+    "name": "lose",
+    "file": "lose.mp3",
+    "group": "cue",
+    "duration": 2.732,
+    "gain": 0.53,
+    "loop": false
+  },
+  {
+    "name": "title",
+    "file": "title.mp3",
+    "group": "cue",
+    "duration": 7.533,
+    "gain": 0.78,
+    "loop": false
+  },
+  {
+    "name": "night-ambience",
+    "file": "night-ambience.mp3",
+    "group": "ambience",
+    "duration": 56,
+    "gain": 0.66,
+    "loop": true
+  },
+  {
+    "name": "wind-storm",
+    "file": "wind-storm.mp3",
+    "group": "ambience",
+    "duration": 26,
+    "gain": 0.73,
+    "loop": true
+  },
+  {
+    "name": "thunder-1",
+    "file": "thunder-1.mp3",
+    "group": "ambience",
+    "duration": 6.436,
+    "gain": 0.72,
+    "loop": false
+  },
+  {
+    "name": "thunder-2",
+    "file": "thunder-2.mp3",
+    "group": "ambience",
+    "duration": 5.412,
+    "gain": 0.72,
+    "loop": false
+  },
+  {
+    "name": "thunder-3",
+    "file": "thunder-3.mp3",
+    "group": "ambience",
+    "duration": 7.356,
+    "gain": 0.72,
+    "loop": false
+  },
+  {
+    "name": "music-dusk",
+    "file": "music-dusk.mp3",
+    "group": "music",
+    "duration": 96,
+    "gain": 0.56,
+    "loop": true
+  }
+]
