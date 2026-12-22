@@ -32,3 +32,42 @@ test('recovers when the initial account request fails', async ({ page }) => {
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
 });
+
+test('the home logo stays still until the menu fades out and the account form stays centered', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/');
+  await expect(page.locator('.menu')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+
+  for (const name of ['Create an account', 'Sign in']) {
+    // A final screenshot misses the transient resize while the outgoing buttons are visible.
+    const [frames] = await Promise.all([
+      page.locator('.menu').evaluate(async (menu) => {
+        const logo = document.querySelector('.wordmark')!;
+        const bounds = [];
+        while (menu.isConnected) {
+          const { x, y, width, height } = logo.getBoundingClientRect();
+          bounds.push({ x, y, width, height });
+          await new Promise(requestAnimationFrame);
+        }
+        return bounds;
+      }),
+      page.getByRole('button', { name, exact: true }).click(),
+    ]);
+    const first = frames[0]!;
+    for (const frame of frames) expect(frame).toEqual(first);
+    await expect(page.getByLabel('Username')).toBeFocused();
+    const center = await page.locator('form.panel').evaluate((form) => {
+      const box = form.getBoundingClientRect();
+      return box.x + box.width / 2;
+    });
+    expect(Math.abs(center - (first.x + first.width / 2))).toBeLessThan(1);
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(page.locator('.menu')).toBeVisible();
+    const restored = await page.locator('.wordmark').evaluate((logo) => {
+      const { x, y, width, height } = logo.getBoundingClientRect();
+      return { x, y, width, height };
+    });
+    expect(restored).toEqual(first);
+  }
+});

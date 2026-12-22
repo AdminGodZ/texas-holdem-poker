@@ -27,13 +27,18 @@
 }
 .profile .icon { rotate: -90deg; font-size: .75em; color: var(--ember); }
 .profile:hover { border-color: var(--ember); }
+/* The screen owns the centerline. Zooming an individual panel leaves it in place. */
+.home-page {
+  display: grid;
+  justify-items: center;
+  width: calc(2 * var(--centre));
+  min-height: 100%;
+}
 .home-column {
   display: flex;
   flex-direction: column;
   justify-content: center;
   width: var(--sign);
-  margin-left: calc(var(--centre) - var(--sign)/2);
-  min-height: 100%;
   padding: 10vh 0 12vh;
 }
 .wordmark { filter: drop-shadow(0 .18em .22em #000b); }
@@ -50,7 +55,7 @@
 }
 .home-notice { margin: 10px auto; padding: 10px 16px; border-radius: 9px; background: #741b22; }
 .menu {
-  margin: auto;
+  margin: 0 auto;
   width: clamp(290px, 73%, 510px);
   font-size: clamp(17px, min(1.5vw, 2.72vh), 30px);
 }
@@ -114,7 +119,6 @@
 .home:has(.menu li:nth-child(4)) .wordmark { width: 67%; margin: 0 auto; }
 .home-column:not([data-page='menu']) {
   width: min(490px, 46vw);
-  margin-left: max(16px, var(--centre) - min(245px, 23vw));
   padding: 26px 0;
 }
 .home-column:not([data-page='menu']) .wordmark { width: min(45%, 23vh); margin: 0 auto 18px; }
