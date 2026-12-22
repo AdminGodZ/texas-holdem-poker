@@ -1,0 +1,576 @@
+import {
+  type Action, advance, applyAction, BOT_LEVELS, type BotLevel, botView, collectedPots, createDeck, decide, describeHand,
+  type HandState, IllegalActionError, isRunout, legalActions, playerAt, potTotal, type RandomInt, shuffle, startHand,
+} from '@poker/engine';
+import { MAX_WAITING, type OpenTable, type Reaction, SEAT_COUNT, type SeatView, type TableSettings, type TableView } from '@poker/protocol';
+import type { HandRecord, User } from './accounts.ts';
+
+interface Occupant {
+  /** The account id for people, a made-up id for bots. */
+  id: string;
+  name: string;
+  kind: 'human' | 'bot';
+  level: BotLevel | null;
+  /** Chips between hands. During a hand the hand itself holds the live number. */
+  stack: number;
+  away: boolean;
+  missedTurns: number;
+  /** Leaves as soon as the current hand allows it. */
+  leaving: boolean;
+}
+
+export interface TableSnapshot {
+  id: string;
+  settings: TableSettings;
+  hostId: string | null;
+  started: boolean;
+  button: number | null;
+  handNumber: number;
+  seats: (Pick<Occupant, 'id' | 'name' | 'kind' | 'level' | 'stack' | 'away'> | null)[];
+}
+
+export interface TableHooks {
+  randomInt: RandomInt;
+  /** Multiplies every pause between steps. Tests use 0. */
+  pace: number;
+  save: (snapshot: TableSnapshot) => void;
+  handFinished: (records: HandRecord[]) => void;
+  /** Called once the last person has left. */
+  empty: () => void;
+}
+
+/** A problem the player can understand and act on. */
+export class TableError extends Error {}
+
+/** Where updates for one open browser tab go. */
+export interface Listener {
+  state: (view: TableView) => void;
+  reaction: (event: { seat: number; reaction: Reaction }) => void;
+}
+
+const BOT_NAMES = [
+  'Dusty', 'Marfa', 'Juniper', 'Colt', 'Sage', 'Waylon', 'Odessa', 'Boone', 'Tex', 'Willa', 'Abilene', 'Hank', 'Pecos', 'Loretta',
+];
+
+/** Pauses in milliseconds. They leave room for the cards, chips and camera to move in the browser. */
+const PAUSE = {
+  deal: 2100,
+  /** Extra time before the first hand, while the camera moves to the table and the cards are shuffled. */
+  shuffle: 1700,
+  collect: 750,
+  reveal: { preflop: 0, flop: 1500, turn: 950, river: 950 },
+  /** How long to stay on a street when everyone is all in. The wait before the river is the longest. */
+  runout: { preflop: 1900, flop: 2500, turn: 5400, river: 1700 },
+  foldWin: 2800,
+  showdown: 6500,
+  leaverFold: 350,
+} as const;
+
+const MISSED_TURNS_ALLOWED = 2;
+
+export class Table {
+  readonly id: string;
+  readonly settings: TableSettings;
+  private readonly hooks: TableHooks;
+  private readonly seats: (Occupant | null)[];
+  /** People watching until a seat is free. Bots give up theirs as soon as the current hand is over. */
+  private waiting: Occupant[] = [];
+  private readonly listeners = new Map<string, Set<Listener>>();
+  private hostId: string | null;
+  private started: boolean;
+  private button: number | null;
+  private handNumber: number;
+  private hand: HandState | null = null;
+  private turn: { id: number; endsAt: number; totalMs: number } | null = null;
+  private lastTurnId = 0;
+  private timer: NodeJS.Timeout | null = null;
+  private closed = false;
+  private idleSince = Date.now();
+
+  constructor(snapshot: TableSnapshot, hooks: TableHooks) {
+    this.id = snapshot.id;
+    this.settings = snapshot.settings;
+    this.hooks = hooks;
+    this.hostId = snapshot.hostId;
+    this.started = snapshot.started;
+    this.button = snapshot.button;
+    this.handNumber = snapshot.handNumber;
+    this.seats = snapshot.seats.map((s) => s && { ...s, missedTurns: 0, leaving: false });
+  }
+
+  static create(id: string, host: User, settings: TableSettings, bots: readonly BotLevel[], hooks: TableHooks): Table {
+    const table = new Table(
+      {
+        id, settings, hostId: host.id, started: false, button: null, handNumber: 0,
+        seats: new Array<null>(SEAT_COUNT).fill(null),
+      },
+      hooks,
+    );
+    table.seats[0] = table.person(host);
+    // Seat opponents in pairs. With an odd count one sits directly opposite the host.
+    const order = bots.length % 2 === 1 ? [4, 2, 6, 1, 7, 3, 5] : [3, 5, 1, 7, 2, 6];
+    bots.forEach((level, i) => {
+      table.seats[order[i]!] = table.bot(level);
+    });
+    table.save();
+    return table;
+  }
+
+  // --- People coming and going ---------------------------------------------
+
+  /** Seats the user if needed and sends them every update until the returned function is called. */
+  enter(user: User, listener: Listener): () => void {
+    this.sit(user);
+    const own = this.listeners.get(user.id) ?? new Set();
+    own.add(listener);
+    this.listeners.set(user.id, own);
+    const occupant = this.find(user.id);
+    if (occupant?.away && occupant.missedTurns > 0) {
+      occupant.away = false;
+      occupant.missedTurns = 0;
+    }
+    this.changed();
+    return () => {
+      own.delete(listener);
+      if (own.size === 0 && this.listeners.get(user.id) === own) this.listeners.delete(user.id);
+      if (this.listeners.size === 0) this.idleSince = Date.now();
+      this.publish();
+    };
+  }
+
+  private sit(user: User): void {
+    const present = this.find(user.id);
+    if (present) {
+      present.leaving = false;
+      return;
+    }
+    if (this.waiting.length >= MAX_WAITING) throw new TableError('This table is full, and so is the queue.');
+
+    const occupant = this.person(user);
+    const free = this.freeSeat();
+    if (free === null) this.waiting.push(occupant);
+    else this.seats[free] = occupant;
+    this.hostId ??= user.id;
+    this.save();
+  }
+
+  leave(userId: string): void {
+    const occupant = this.find(userId);
+    if (!occupant) return;
+    this.listeners.delete(userId);
+    this.remove(occupant);
+  }
+
+  removeSeat(byUserId: string, seat: number): string | null {
+    this.requireHost(byUserId);
+    const occupant = this.seats[seat];
+    if (!occupant) throw new TableError('That seat is already empty.');
+    if (occupant.id === byUserId) throw new TableError('Use "Leave table" to give up your own seat.');
+    this.listeners.delete(occupant.id);
+    this.remove(occupant);
+    return occupant.kind === 'human' ? occupant.id : null;
+  }
+
+  addBot(byUserId: string, seat: number, level: BotLevel): void {
+    this.requireHost(byUserId);
+    if (this.seats[seat]) throw new TableError('That seat is taken.');
+    this.seats[seat] = this.bot(level);
+    this.save();
+    this.changed();
+  }
+
+  private remove(occupant: Occupant): void {
+    occupant.leaving = true;
+    this.waiting = this.waiting.filter((o) => o !== occupant);
+    const seat = this.seats.indexOf(occupant);
+    const inHand = this.hand?.players.some((p) => p.seat === seat);
+    if (seat >= 0 && !inHand) this.seats[seat] = null;
+
+    if (this.hostId === occupant.id) {
+      this.hostId = [...this.seats, ...this.waiting].find((o) => o?.kind === 'human' && !o.leaving)?.id ?? null;
+    }
+    if (this.hostId === null) {
+      this.close();
+      this.hooks.empty();
+      return;
+    }
+    this.save();
+    if (inHand && this.turn && this.hand?.toAct === seat) this.act({ type: 'fold' });
+    else this.changed();
+  }
+
+  // --- Things players do ----------------------------------------------------
+
+  start(byUserId: string): void {
+    this.requireHost(byUserId);
+    if (this.started) return;
+    if (this.seats.filter(Boolean).length < 2) throw new TableError('You need at least two players. Add a bot or invite a friend.');
+    this.started = true;
+    this.save();
+    this.changed();
+  }
+
+  playerActs(userId: string, turnId: number, action: Action): void {
+    const seat = this.seats.findIndex((o) => o?.id === userId);
+    if (!this.turn || !this.hand || seat < 0 || this.hand.toAct !== seat || this.turn.id !== turnId) {
+      throw new TableError('It is not your turn any more.');
+    }
+    const occupant = this.seats[seat]!;
+    try {
+      this.act(action);
+    } catch (error) {
+      if (error instanceof IllegalActionError) throw new TableError(error.message);
+      throw error;
+    }
+    occupant.missedTurns = 0;
+  }
+
+  rebuy(userId: string): void {
+    const occupant = this.find(userId);
+    const seat = occupant ? this.seats.indexOf(occupant) : -1;
+    if (!occupant || seat < 0) throw new TableError('You do not have a seat at this table.');
+    const live = this.hand?.players.find((p) => p.seat === seat);
+    if (occupant.stack > 0 || (live && this.hand?.phase !== 'complete')) throw new TableError('You still have chips to play with.');
+    occupant.stack = this.settings.startingChips;
+    occupant.away = false;
+    this.save();
+    this.changed();
+  }
+
+  react(userId: string, reaction: Reaction): void {
+    const seat = this.seats.findIndex((o) => o?.id === userId);
+    if (seat < 0) throw new TableError('Take a seat first.');
+    this.showReaction(seat, reaction);
+  }
+
+  private showReaction(seat: number, reaction: Reaction): void {
+    for (const listeners of this.listeners.values()) {
+      for (const listener of listeners) listener.reaction({ seat, reaction });
+    }
+  }
+
+  setAway(userId: string, away: boolean): void {
+    const occupant = this.find(userId);
+    if (!occupant) throw new TableError('You do not have a seat at this table.');
+    occupant.away = away;
+    occupant.missedTurns = 0;
+    this.save();
+    this.changed();
+  }
+
+  // --- The hand -------------------------------------------------------------
+
+  /** Tells everyone what changed and deals the next hand if the table was waiting for that. */
+  private changed(): void {
+    if (this.closed) return;
+    if (!this.hand && !this.timer && this.started) this.nextHand();
+    else {
+      if (!this.hand) this.tidy();
+      this.publish();
+    }
+  }
+
+  private after(ms: number, step: () => void): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      if (!this.closed) step();
+    }, ms);
+  }
+
+  private pause(ms: number, step: () => void): void {
+    this.after(ms * this.hooks.pace, step);
+  }
+
+  /** Clears out leavers, seats people who are waiting and refills bots. Only safe between hands. */
+  private tidy(): void {
+    this.seats.forEach((occupant, seat) => {
+      if (occupant?.leaving) this.seats[seat] = null;
+      else if (occupant?.kind === 'bot' && occupant.stack === 0) occupant.stack = this.settings.startingChips;
+    });
+    for (const person of this.waiting.splice(0)) {
+      const seat = this.freeSeat() ?? this.seats.findIndex((o) => o?.kind === 'bot');
+      if (seat < 0) this.waiting.push(person);
+      else this.seats[seat] = person;
+    }
+  }
+
+  private nextHand(): void {
+    this.hand = null;
+    this.turn = null;
+    this.tidy();
+    this.save();
+
+    const ready = this.seats.flatMap((o, seat) =>
+      o && o.stack > 0 && !o.away && (o.kind === 'bot' || this.listeners.has(o.id)) ? [{ seat, stack: o.stack, kind: o.kind }] : [],
+    );
+    if (ready.length < 2 || !ready.some((p) => p.kind === 'human')) {
+      this.publish();
+      return;
+    }
+
+    const last = this.button ?? this.hooks.randomInt(SEAT_COUNT);
+    this.button = (ready.find((p) => p.seat > last) ?? ready[0])!.seat;
+    this.handNumber++;
+    this.hand = startHand({
+      seats: ready,
+      button: this.button,
+      smallBlind: this.settings.smallBlind,
+      bigBlind: this.settings.smallBlind * 2,
+      deck: shuffle(createDeck(), this.hooks.randomInt),
+    });
+    this.publish();
+    this.pause(PAUSE.deal + (this.handNumber === 1 ? PAUSE.shuffle : 0), () => this.continue());
+  }
+
+  /** Moves on to whatever the hand needs next. */
+  private continue(): void {
+    const hand = this.hand;
+    if (!hand || hand.phase === 'complete') return;
+    if (hand.phase === 'betting') { this.beginTurn(hand); return; }
+
+    this.hand = advance(hand);
+    if (this.hand.phase === 'complete') { this.finish(this.hand); return; }
+    this.publish();
+    const { street } = this.hand;
+    this.pause(isRunout(this.hand) ? PAUSE.runout[street] : PAUSE.reveal[street], () => this.continue());
+  }
+
+  private beginTurn(hand: HandState): void {
+    const seat = hand.toAct!;
+    const occupant = this.seats[seat];
+    const id = ++this.lastTurnId;
+
+    if (!occupant || occupant.leaving) {
+      this.pause(PAUSE.leaverFold, () => this.act({ type: 'fold' })); return;
+    }
+    if (occupant.kind === 'bot') {
+      const action = decide(botView(hand), occupant.level!, () => this.hooks.randomInt(2 ** 32) / 2 ** 32);
+      const thinking = this.thinkingTime(hand, action);
+      this.turn = { id, endsAt: Date.now() + this.settings.turnSeconds * 1000, totalMs: this.settings.turnSeconds * 1000 };
+      this.publish();
+      this.pause(thinking, () => this.act(action)); return;
+    }
+
+    const totalMs = this.settings.turnSeconds * 1000;
+    this.turn = { id, endsAt: Date.now() + totalMs, totalMs };
+    this.publish();
+    // A short grace period makes up for the time the last click needs to arrive.
+    this.after(totalMs + 400, () => this.turnRanOut(occupant));
+  }
+
+  /** Bots take longer over decisions that matter, so they do not all act at the same rhythm. */
+  private thinkingTime(hand: HandState, action: Action): number {
+    const spread = this.hooks.randomInt(900);
+    if (action.type === 'fold') return 650 + spread;
+    const cost = action.type === 'raise' ? action.to : (legalActions(hand)?.callAmount ?? 0);
+    const weight = Math.min(1, cost / (hand.bigBlind * 25));
+    return 800 + spread + weight * 1500;
+  }
+
+  private turnRanOut(occupant: Occupant): void {
+    if (!this.hand) return;
+    occupant.missedTurns++;
+    if (occupant.missedTurns >= MISSED_TURNS_ALLOWED || !this.listeners.has(occupant.id)) occupant.away = true;
+    this.act(legalActions(this.hand)?.canCheck ? { type: 'check' } : { type: 'fold' });
+  }
+
+  private act(action: Action): void {
+    if (!this.hand) return;
+    this.hand = applyAction(this.hand, action);
+    this.turn = null;
+    if (this.hand.phase === 'betting') { this.continue(); return; }
+    if (this.hand.phase === 'complete') { this.finish(this.hand); return; }
+    this.publish();
+    this.pause(isRunout(this.hand) ? PAUSE.runout[this.hand.street] : PAUSE.collect, () => this.continue());
+  }
+
+  private finish(hand: HandState): void {
+    const records: HandRecord[] = [];
+    for (const player of hand.players) {
+      const occupant = this.seats[player.seat];
+      if (!occupant) continue;
+      if (occupant.kind === 'human') {
+        const payout = hand.result?.payouts.find((p) => p.seat === player.seat)?.amount ?? 0;
+        records.push({ userId: occupant.id, won: payout > 0, payout, net: player.stack - occupant.stack });
+      }
+      occupant.stack = player.stack;
+    }
+    this.hooks.handFinished(records);
+    this.save();
+    this.publish();
+    this.botReacts(hand);
+    this.pause(hand.result?.shown.length ? PAUSE.showdown : PAUSE.foldWin, () => this.nextHand());
+  }
+
+  /** After a big showdown, a bot at the table sometimes has something to say about it. */
+  private botReacts(hand: HandState): void {
+    const won = hand.result?.payouts.reduce((sum, p) => sum + p.amount, 0) ?? 0;
+    if (!hand.result?.shown.length || won < hand.bigBlind * 20 || this.hooks.randomInt(100) >= 45) return;
+    const bots = this.seats.flatMap((o, seat) => (o?.kind === 'bot' && !o.leaving ? [seat] : []));
+    const seat = bots[this.hooks.randomInt(Math.max(1, bots.length))];
+    if (seat === undefined) return;
+    const player = hand.players.find((p) => p.seat === seat);
+    const wonIt = hand.result.payouts.some((p) => p.seat === seat);
+    const lostIt = !wonIt && player !== undefined && !player.folded;
+    const options: Reaction[] = wonIt ? ['😎', '🔥', '😂'] : lostIt ? ['😭', 'So close', '😮'] : ['👏', 'Nice hand', '😮'];
+    const reaction = options[this.hooks.randomInt(options.length)]!;
+    setTimeout(() => this.showReaction(seat, reaction), 2600 * this.hooks.pace);
+  }
+
+  // --- What people see ------------------------------------------------------
+
+  private publish(): void {
+    if (this.closed) return;
+    for (const [userId, listeners] of this.listeners) {
+      const view = this.viewFor(userId);
+      for (const listener of listeners) listener.state(view);
+    }
+  }
+
+  /** Builds the table as one person sees it. Cards they may not see are never included. */
+  viewFor(userId: string): TableView {
+    const { hand } = this;
+    const seat = this.seats.findIndex((o) => o?.id === userId);
+    const occupant = this.find(userId);
+    const me = hand?.players.find((p) => p.seat === seat);
+    const faceUp = hand ? isRunout(hand) || Boolean(hand.result?.shown.length) : false;
+    const pots = hand && hand.phase !== 'complete' ? collectedPots(hand) : [];
+
+    const seats = this.seats.map((o, at): SeatView | null => {
+      if (!o) return null;
+      const player = hand?.players.find((p) => p.seat === at);
+      const visible = at === seat || (faceUp && !player?.folded);
+      return {
+        seat: at,
+        name: o.name,
+        kind: o.kind,
+        level: o.level,
+        isHost: o.id === this.hostId,
+        connected: o.kind === 'bot' || this.listeners.has(o.id),
+        away: o.away || o.leaving,
+        // After the hand the seat holds the live number, because a rebuy can already have changed it.
+        stack: player && hand?.phase !== 'complete' ? player.stack : o.stack,
+        hand: player
+          ? {
+              bet: player.bet,
+              folded: player.folded,
+              allIn: player.allIn,
+              lastAction: player.lastAction,
+              cards: player.folded && at !== seat ? [] : visible ? [...player.hole] : [null, null],
+            }
+          : null,
+      };
+    });
+
+    return {
+      id: this.id,
+      phase: hand ? 'playing' : this.started ? 'paused' : 'lobby',
+      settings: this.settings,
+      seats,
+      hand: hand && {
+        number: this.handNumber,
+        street: hand.street,
+        board: hand.board,
+        collected: pots.reduce((sum, pot) => sum + pot.amount, 0),
+        pot: potTotal(hand),
+        sidePots: pots.length > 1 ? pots.map((pot) => pot.amount) : [],
+        button: hand.button,
+        toAct: this.turn ? hand.toAct : null,
+        turn: this.turn && {
+          id: this.turn.id,
+          remainingMs: Math.max(0, this.turn.endsAt - Date.now()),
+          totalMs: this.turn.totalMs,
+        },
+        runout: isRunout(hand),
+        result: hand.result,
+      },
+      watching: this.waiting.length,
+      you: {
+        seat: seat < 0 ? null : seat,
+        queue: occupant && seat < 0 ? this.waiting.indexOf(occupant) + 1 : null,
+        isHost: userId === this.hostId,
+        away: occupant?.away ?? false,
+        outOfChips: occupant?.stack === 0 && (!me || hand?.phase === 'complete'),
+        holding: me && hand && !me.folded ? describeHand(playerAt(hand, seat).hole, hand.board) : null,
+        legal: hand && this.turn && hand.toAct === seat ? legalActions(hand) : null,
+      },
+    };
+  }
+
+  // --- Housekeeping ---------------------------------------------------------
+
+  has(userId: string): boolean {
+    const occupant = this.find(userId);
+    return occupant !== undefined && !occupant.leaving;
+  }
+
+  summary(): OpenTable {
+    const present = this.seats.filter((o) => o !== null);
+    return {
+      id: this.id,
+      hostName: present.find((o) => o.id === this.hostId)?.name ?? '',
+      players: present.length,
+      phase: this.hand ? 'playing' : this.started ? 'paused' : 'lobby',
+    };
+  }
+
+  /** Milliseconds since the last person disconnected, or 0 while someone is here. */
+  idleFor(): number {
+    return this.listeners.size > 0 ? 0 : Date.now() - this.idleSince;
+  }
+
+  snapshot(): TableSnapshot {
+    return {
+      id: this.id,
+      settings: this.settings,
+      hostId: this.hostId,
+      started: this.started,
+      button: this.button,
+      handNumber: this.handNumber,
+      seats: this.seats.map((o) =>
+        o && !o.leaving ? { id: o.id, name: o.name, kind: o.kind, level: o.level, stack: o.stack, away: o.away } : null,
+      ),
+    };
+  }
+
+  close(): void {
+    this.closed = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  private save(): void {
+    if (!this.closed) this.hooks.save(this.snapshot());
+  }
+
+  private requireHost(userId: string): void {
+    if (userId !== this.hostId) throw new TableError('Only the host can do that.');
+  }
+
+  private find(id: string): Occupant | undefined {
+    return [...this.seats, ...this.waiting].find((o) => o?.id === id) ?? undefined;
+  }
+
+  private freeSeat(): number | null {
+    const order = [0, 4, 2, 6, 1, 7, 3, 5];
+    return order.find((seat) => !this.seats[seat]) ?? null;
+  }
+
+  private person(user: User): Occupant {
+    return {
+      id: user.id, name: user.username, kind: 'human', level: null, stack: this.settings.startingChips,
+      away: false, missedTurns: 0, leaving: false,
+    };
+  }
+
+  private bot(level: BotLevel): Occupant {
+    const taken = new Set(this.seats.map((o) => o?.name));
+    const names = BOT_NAMES.filter((name) => !taken.has(name));
+    const name = names[this.hooks.randomInt(names.length)]!;
+    return {
+      id: `bot:${name}`, name, kind: 'bot', level: BOT_LEVELS.includes(level) ? level : 'medium',
+      stack: this.settings.startingChips, away: false, missedTurns: 0, leaving: false,
+    };
+  }
+}

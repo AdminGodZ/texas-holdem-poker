@@ -1,0 +1,49 @@
+import { type BrowserContext, expect, type Page } from '@playwright/test';
+
+export const PASSWORD = 'dusty saloon 42';
+
+let counter = 0;
+export const newName = (): string => `p${Date.now().toString(36)}${(counter++).toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`.slice(0, 16);
+
+export async function fillSignUp(page: Page, name = newName()): Promise<string> {
+  await page.getByRole('button', { name: /^Create an account/ }).click();
+  await page.getByLabel('Username').fill(name);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  return name;
+}
+
+export async function signUp(page: Page): Promise<string> {
+  await page.goto('/');
+  const name = await fillSignUp(page);
+  await expect(page.getByText(`Good to see you, ${name}.`)).toBeVisible();
+  return name;
+}
+
+export async function startBotGame(page: Page, opponents: number, level = 'Easy'): Promise<void> {
+  await page.getByRole('button', { name: /^Play with bots/ }).click();
+  await page.getByRole('radio', { name: String(opponents), exact: true }).check({ force: true });
+  await page.getByRole('radio', { name: level }).check({ force: true });
+  await page.getByRole('button', { name: 'Deal me in' }).click();
+  await expect(page).toHaveURL(/\/table\/[a-z0-9]{6}$/);
+}
+
+export const myTurn = (page: Page) => page.getByRole('group', { name: 'Your turn', exact: true });
+
+/** Checks or calls whenever it is this player's turn, until the condition holds. */
+export async function playUntil(page: Page, done: () => Promise<boolean>): Promise<void> {
+  const move = page.getByRole('button', { name: /^(Check|Call)/ });
+  const rebuy = page.getByRole('button', { name: /new chips$/ });
+  await expect(async () => {
+    if (await rebuy.isVisible()) await rebuy.click({ timeout: 500 });
+    else if (await move.isVisible() && await move.isEnabled()) await move.click({ timeout: 500 });
+    expect(await done()).toBe(true);
+  }).toPass({ timeout: 40_000, intervals: [120] });
+}
+
+/** Fails the test on errors in the page that nobody handled. */
+export function watchErrors(context: BrowserContext): string[] {
+  const errors: string[] = [];
+  context.on('weberror', (event) => errors.push(event.error().message));
+  return errors;
+}
