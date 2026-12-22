@@ -61,32 +61,36 @@ export function Home({ account, onAccount, invited, notice, onRetry }: Props) {
 
   return (
     <motion.main className="home" exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
-      {account && page === 'menu' && (
-        <button type="button" aria-label={`${t.account}, ${account.username}`} className="profile" onClick={() => go('account')}>
-          <Portrait seat={0} />{account.username}<Icon name="back" />
-        </button>
-      )}
       <div className="home-corner">
         <LanguageSwitch compact />
         <IconButton icon={muted ? 'muted' : 'sound'} label={muted ? t.soundOn : t.soundOff} onClick={() => updateSettings({ muted: !muted })} />
         <IconButton icon="cards" label={t.rankings} onClick={() => setWindow('rankings')} />
         <IconButton icon="settings" label={t.settings} onClick={() => setWindow('settings')} />
       </div>
-      <div className="home-column" data-page={page}>
-        <Wordmark />
-        {notice && <p className="home-notice" role="status">{t.error(notice)}</p>}
-        <AnimatePresence mode="wait" initial={false}>
+      {/* Keep the logo, actions and their layout together until the outgoing screen is invisible. */}
+      <AnimatePresence mode="wait" initial={false}>
+        {content && (
           <motion.div
             key={account ? page : `${String(account)}-${page}`}
-            initial={{ opacity: 0, x: -18 }}
-            animate={{ opacity: 1, x: 0, transition: { duration: 0.4, ease: [0.2, 0.7, 0.2, 1] } }}
-            exit={{ opacity: 0, x: -14, transition: { duration: 0.14 } }}
+            className="home-page"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: { duration: 0.2, ease: 'easeOut' } }}
+            exit={{ opacity: 0, transition: { duration: 0.12, ease: 'easeIn' } }}
           >
-            {content}
+            {account && page === 'menu' && (
+              <button type="button" aria-label={`${t.account}, ${account.username}`} className="profile" onClick={() => go('account')}>
+                <Portrait seat={0} />{account.username}<Icon name="back" />
+              </button>
+            )}
+            <div className="home-column" data-page={page}>
+              <Wordmark />
+              {notice && <p className="home-notice" role="status">{t.error(notice)}</p>}
+              {content}
+            </div>
+            {page === 'menu' && <div className="play-money"><span aria-hidden>♠</span> {t.playMoney} <span aria-hidden>♠</span></div>}
           </motion.div>
-        </AnimatePresence>
-      </div>
-      {page === 'menu' && <div className="play-money"><span aria-hidden>♠</span> {t.playMoney} <span aria-hidden>♠</span></div>}
+        )}
+      </AnimatePresence>
       {window === 'settings' && <SettingsDialog onClose={() => setWindow(null)} />}
       {window === 'rankings' && <RankingsDialog onClose={() => setWindow(null)} />}
     </motion.main>
