@@ -1,4 +1,5 @@
 import type { Account } from '@poker/protocol';
+import { problems } from '@poker/protocol/messages';
 
 /** A message that can be shown to the player as it is. */
 export class ApiError extends Error {}
@@ -8,10 +9,10 @@ async function request<T>(path: string, body?: object): Promise<T> {
   try {
     response = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
   } catch {
-    throw new ApiError('The game server cannot be reached. Check your connection and try again.');
+    throw new ApiError(problems.unreachable);
   }
   const answer = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
-  if (!response.ok || !answer) throw new ApiError(answer?.error ?? 'The game server is not answering. Try again in a moment.');
+  if (!response.ok || !answer) throw new ApiError(answer?.error ?? problems.noReply);
   return answer;
 }
 

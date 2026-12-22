@@ -111,7 +111,7 @@ class Audio {
     this.music = context.createGain();
     this.effects.connect(limiter);
     this.music.connect(limiter);
-    this.applySettings();
+    this.applySettings(true);
     onSettings(() => this.applySettings());
 
     try {
@@ -130,9 +130,10 @@ class Audio {
 
   /** Patience is how late, in seconds, the sound may start and still make sense. */
   play(name: SoundName, delay = 0, level = 1, patience = 0.25): void {
-    const { context, effects } = this;
+    const { context } = this;
+    const output = name === 'title' ? this.music : this.effects;
     const takes = this.families.get(name);
-    if (!context || !effects || !takes || getSettings().muted) return;
+    if (!context || !output || !takes || getSettings().muted) return;
     let pick = Math.floor(Math.random() * takes.length);
     if (takes.length > 1 && pick === this.lastTake.get(name)) pick = (pick + 1) % takes.length;
     this.lastTake.set(name, pick);
@@ -144,7 +145,7 @@ class Audio {
       const gain = context.createGain();
       source.buffer = buffer;
       gain.gain.value = (this.entries.get(take)?.gain ?? 0.6) * level;
-      source.connect(gain).connect(effects);
+      source.connect(gain).connect(output);
       source.start(Math.max(at, context.currentTime));
       const voice = { source, gain };
       const voices = this.playing.get(name) ?? new Set();
@@ -183,11 +184,13 @@ class Audio {
     });
   }
 
-  private applySettings(): void {
+  private applySettings(initial = false): void {
     const { effects, music, muted } = getSettings();
     const now = this.context?.currentTime ?? 0;
     this.effects?.gain.setTargetAtTime(muted ? 0 : effects ** 1.5, now, 0.05);
-    this.music?.gain.setTargetAtTime(muted ? 0 : music ** 1.5, now, 0.05);
+    const musicLevel = muted ? 0 : music ** 1.5;
+    if (initial || musicLevel === 0) this.music?.gain.setValueAtTime(musicLevel, now);
+    else this.music?.gain.setTargetAtTime(musicLevel, now, 0.05);
   }
 
   private load(name: string): Promise<AudioBuffer | null> {

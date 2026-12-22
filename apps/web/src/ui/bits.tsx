@@ -1,4 +1,6 @@
+import { problems } from '@poker/protocol/messages';
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from 'react';
+import { useText } from '../i18n/index.ts';
 import { audio } from '../lib/audio.ts';
 
 const ICONS = {
@@ -54,6 +56,7 @@ export function IconButton({ icon, label, ...rest }: { icon: keyof typeof ICONS;
 
 /** A window over the picture. Escape, the close button and a click outside all close it. */
 export function Dialog({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const t = useText();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
   useEffect(() => {
@@ -74,7 +77,7 @@ export function Dialog({ title, onClose, children, wide = false }: { title: stri
       <div className="dialog-body">
         <header>
           <h2 id={heading}>{title}</h2>
-          <IconButton icon="close" label="Close" onClick={() => dialog.current?.close()} />
+          <IconButton icon="close" label={t.close} onClick={() => dialog.current?.close()} />
         </header>
         {children}
       </div>
@@ -120,7 +123,7 @@ export function Slider({ label, value, onChange }: { label: string; value: numbe
     <label className="slider">
       <span>{label}</span>
       <input
-        type="range" min={0} max={100} step={5} value={Math.round(value * 100)}
+        type="range" aria-label={label} min={0} max={100} step={5} value={Math.round(value * 100)}
         style={{ '--filled': `${value * 100}%` } as React.CSSProperties}
         onChange={(event) => onChange(Number(event.target.value) / 100)}
       />
@@ -168,7 +171,10 @@ export function Field({ label, hint, type = 'text', ...input }: FieldProps) {
   );
 }
 
-export const Problem = ({ children }: { children: string | null }) => (children ? <p className="problem" role="alert">{children}</p> : null);
+export function Problem({ children }: { children: string | null }) {
+  const t = useText();
+  return children ? <p className="problem" role="alert">{t.error(children)}</p> : null;
+}
 
 /** A plain message from anything that was thrown. */
-export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : 'Something went wrong. Try again.');
+export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : problems.unknown);

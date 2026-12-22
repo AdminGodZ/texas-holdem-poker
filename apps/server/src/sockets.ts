@@ -3,6 +3,7 @@ import {
   actSchema, addBotSchema, awaySchema, type ClientToServerEvents, createTableSchema, reactSchema, removeSeatSchema, type Reply,
   type ServerToClientEvents, tableIdSchema,
 } from '@poker/protocol';
+import { problems } from '@poker/protocol/messages';
 import { Server, type Socket } from 'socket.io';
 import { ZodError } from 'zod';
 import type { Accounts, User } from './accounts.ts';
@@ -74,19 +75,19 @@ export function attachSockets(server: HttpServer, accounts: Accounts, tables: Ta
         windowStart = Date.now();
         count = 0;
       }
-      if (++count > MESSAGES_PER_WINDOW) { reply({ ok: false, error: 'Slow down a little and try again.' }); return; }
+      if (++count > MESSAGES_PER_WINDOW) { reply({ ok: false, error: problems.slow }); return; }
       try {
         reply({ ok: true, ...(await run()) });
       } catch (error) {
         if (error instanceof TableError) { reply({ ok: false, error: error.message }); return; }
-        if (error instanceof ZodError) { reply({ ok: false, error: 'That did not work. Reload the page and try again.' }); return; }
+        if (error instanceof ZodError) { reply({ ok: false, error: problems.reload }); return; }
         console.error('Table request failed:', error);
-        reply({ ok: false, error: 'Something broke on our side. Try again.' });
+        reply({ ok: false, error: problems.failed });
       }
     };
 
     const current = (): Table => {
-      if (!table) throw new TableError('You are not at a table.');
+      if (!table) throw new TableError(problems.notAtTable);
       return table;
     };
 
@@ -97,7 +98,7 @@ export function attachSockets(server: HttpServer, accounts: Accounts, tables: Ta
       answer(ack, async () => {
         const id = tableIdSchema.safeParse(input?.tableId);
         const next = id.success ? await tables.get(id.data) : null;
-        if (!next) throw new TableError('This table does not exist any more.');
+        if (!next) throw new TableError(problems.gone);
         if (!socket.connected) return {};
         detach();
         stopListening = next.enter(user, {
@@ -138,7 +139,7 @@ export function attachSockets(server: HttpServer, accounts: Accounts, tables: Ta
     socket.on('table:remove-seat', (input, ack) =>
       answer(ack, () => {
         const removed = current().removeSeat(user.id, removeSeatSchema.parse(input).seat);
-        if (removed) io.to(`user:${removed}`).emit('table:closed', 'The host removed you from the table.');
+        if (removed) io.to(`user:${removed}`).emit('table:closed', problems.removed);
         return {};
       }),
     );

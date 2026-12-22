@@ -133,10 +133,14 @@ export function bestFive(cards: readonly Card[]): Card[] {
 
 const capitalise = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** Ranks used by hand names, kept beside the score encoding. */
+export function scoreRanks(value: number) {
+  return { first: (value >> 16) & 15, second: (value >> 12) & 15 };
+}
+
 /** Plain-language name for a score, such as "Full house, kings over fours". */
 export function describeScore(value: number): string {
-  const first = (value >> 16) & 15;
-  const second = (value >> 12) & 15;
+  const { first, second } = scoreRanks(value);
   switch (categoryOf(value)) {
     case Category.straightFlush:
       return first === ACE ? 'Royal flush' : `${capitalise(rankName(first))}-high straight flush`;

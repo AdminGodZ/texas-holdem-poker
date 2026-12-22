@@ -4,6 +4,7 @@ import fastifyCookie from '@fastify/cookie';
 import fastifyRateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import { changePasswordSchema, loginSchema, registerSchema } from '@poker/protocol';
+import { problems } from '@poker/protocol/messages';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import type { ZodType } from 'zod';
 import { Accounts, type User } from './accounts.ts';
@@ -59,7 +60,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.addHook('onRequest', async (request, reply) => {
     if (request.method !== 'GET' && !isSameOrigin(request.headers.origin, request.headers.host)) {
-      return reply.code(403).send({ error: 'This request did not come from the game.' });
+      return reply.code(403).send({ error: problems.foreignOrigin });
     }
   });
   app.addHook('onSend', async (_request, reply) => {
@@ -70,10 +71,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
   app.setErrorHandler((error: { statusCode?: number; message: string }, request, reply) => {
     const status = error.statusCode ?? 500;
-    if (status === 429) return reply.code(429).send({ error: 'Too many attempts. Wait a minute and try again.' });
-    if (status < 500) return reply.code(status).send({ error: 'That request could not be read.' });
+    if (status === 429) return reply.code(429).send({ error: problems.attempts });
+    if (status < 500) return reply.code(status).send({ error: problems.unreadable });
     console.error(`${request.method} ${request.url} failed:`, error);
-    return reply.code(500).send({ error: 'Something broke on our side. Try again.' });
+    return reply.code(500).send({ error: problems.failed });
   });
 
   const userOf = (request: FastifyRequest): Promise<User | null> => accounts.userForSession(request.cookies[SESSION_COOKIE]);
@@ -82,7 +83,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const parse = <T>(schema: ZodType<T>, request: FastifyRequest, reply: FastifyReply): T | null => {
     const result = schema.safeParse(request.body);
     if (result.success) return result.data;
-    reply.code(400).send({ error: result.error.issues[0]?.message ?? 'Check what you typed and try again.' });
+    reply.code(400).send({ error: result.error.issues[0]?.message ?? problems.invalidInput });
     return null;
   };
 
@@ -108,7 +109,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     const input = parse(registerSchema, request, reply);
     if (!input) return reply;
     const user = await accounts.register(input.username, input.password);
-    if (!user) return reply.code(409).send({ error: 'That username is taken. Try another one.' });
+    if (!user) return reply.code(409).send({ error: problems.taken });
     return signIn(user, reply);
   });
 
@@ -116,17 +117,17 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     const input = parse(loginSchema, request, reply);
     if (!input) return reply;
     const user = await accounts.verify(input.username, input.password);
-    if (!user) return reply.code(401).send({ error: 'Username or password is wrong.' });
+    if (!user) return reply.code(401).send({ error: problems.credentials });
     return signIn(user, reply);
   });
 
   app.post('/api/password', limited, async (request, reply) => {
     const user = await userOf(request);
-    if (!user) return reply.code(401).send({ error: 'Sign in first.' });
+    if (!user) return reply.code(401).send({ error: problems.signIn });
     const input = parse(changePasswordSchema, request, reply);
     if (!input) return reply;
     if (!(await accounts.changePassword(user, input.current, input.next))) {
-      return reply.code(401).send({ error: 'Your current password is wrong.' });
+      return reply.code(401).send({ error: problems.password });
     }
     sockets.disconnectUser(user.id);
     return signIn(user, reply);
@@ -149,7 +150,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     });
     app.setNotFoundHandler((request, reply) => {
       const isPage = request.method === 'GET' && !request.url.startsWith('/api/') && !/\.\w+$/.test(request.url);
-      return isPage ? reply.sendFile('index.html') : reply.code(404).send({ error: 'Not found.' });
+      return isPage ? reply.sendFile('index.html') : reply.code(404).send({ error: problems.missing });
     });
   }
 

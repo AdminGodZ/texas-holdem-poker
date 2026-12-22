@@ -1,5 +1,6 @@
 import type { TableView } from '@poker/protocol';
 import { memo, type ReactNode, useCallback, useEffect, useRef } from 'react';
+import { useText } from '../i18n/index.ts';
 import { CardDefs } from './Card.tsx';
 import { CardsLayer } from './CardsLayer.tsx';
 import { ChipTable } from './chips.ts';
@@ -35,6 +36,7 @@ export function Saloon({ still }: { still: boolean }) {
 }
 
 export const Scene = memo(function Scene({ view, layout, storm, cinema, still, sound, children }: Props) {
+  const t = useText();
   const flash = useRef<HTMLDivElement>(null);
   const { hand, you } = view;
 
@@ -59,7 +61,7 @@ export const Scene = memo(function Scene({ view, layout, storm, cinema, still, s
         <TableTop layout={layout} lobby={view.phase === 'lobby'} />
         <Chips view={view} layout={layout} still={still} sound={sound} />
         {button && (
-          <div className="dealer-button" title="Dealer" style={{ left: button.x, top: button.y, fontSize: 15 * layout.unit }}>
+          <div className="dealer-button" title={t.dealer} style={{ left: button.x, top: button.y, fontSize: 15 * layout.unit }}>
             D
           </div>
         )}

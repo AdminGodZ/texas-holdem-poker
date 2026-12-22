@@ -1,13 +1,15 @@
-import { type Card, cardName, rankLabel, suitOf } from '@poker/engine';
+import { type Card, suitOf } from '@poker/engine';
 import { memo } from 'react';
+import { cardText } from '../i18n/cards.ts';
+import { useText } from '../i18n/index.ts';
 import { SUIT_PATHS } from './suits.ts';
 
 /** The printed side. Big corner index and one big suit, so it reads at any size. */
 export const CardFace = memo(function CardFace({ card }: { card: Card }) {
   const suit = suitOf(card);
-  const label = rankLabel(card);
+  const { label, name } = cardText(card, useText().lang);
   return (
-    <svg className={`card-face suit-${suit}`} viewBox="0 0 100 140" role="img" aria-label={cardName(card)}>
+    <svg className={`card-face suit-${suit}`} viewBox="0 0 100 140" role="img" aria-label={name}>
       <text x={label === '10' ? 30 : 27} y="49" textAnchor="middle" className="card-rank" textLength={label === '10' ? 46 : undefined} lengthAdjust="spacingAndGlyphs">
         {label}
       </text>
@@ -49,9 +51,10 @@ export function CardDefs() {
 /** A small flat card for lists and tags. */
 export function MiniCard({ card }: { card: Card }) {
   const suit = suitOf(card);
+  const { label, name } = cardText(card, useText().lang);
   return (
-    <span className={`mini-card suit-${suit}`} role="img" aria-label={cardName(card)}>
-      <b>{rankLabel(card)}</b>
+    <span className={`mini-card suit-${suit}`} role="img" aria-label={name}>
+      <b>{label}</b>
       <svg viewBox="0 0 100 100" aria-hidden><path d={SUIT_PATHS[suit]} /></svg>
     </span>
   );

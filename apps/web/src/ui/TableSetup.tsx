@@ -2,14 +2,12 @@ import { BOT_LEVELS, type BotLevel } from '@poker/engine';
 import type { CreateTable } from '@poker/protocol';
 import { SEAT_COUNT, SMALL_BLINDS, STARTING_CHIPS, TURN_SECONDS } from '@poker/protocol/options';
 import { useState } from 'react';
+import { useText } from '../i18n/index.ts';
 import { ask } from '../lib/connection.ts';
 import { navigate, tablePath } from '../lib/route.ts';
-import { chips } from '../lib/story.ts';
 import { Button, Choice, messageOf, Problem } from './bits.tsx';
 
 type Skill = BotLevel | 'mixed';
-
-export const LEVEL_NAMES: Record<Skill, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard', mixed: 'Mixed' };
 
 const MIX: BotLevel[] = ['medium', 'easy', 'hard', 'medium', 'easy', 'hard', 'medium'];
 const SKILLS = [...BOT_LEVELS, 'mixed'] as const;
@@ -18,6 +16,7 @@ const range = (from: number, to: number) => Array.from({ length: to - from + 1 }
 
 /** Choices for a new table. With bots only it starts right away, with friends it opens a lobby first. */
 export function TableSetup({ friends, onBack }: { friends: boolean; onBack: () => void }) {
+  const t = useText();
   const [count, setCount] = useState(friends ? 0 : 4);
   const [skill, setSkill] = useState<Skill>('mixed');
   const [startingChips, setStartingChips] = useState<CreateTable['startingChips']>(1000);
@@ -43,19 +42,19 @@ export function TableSetup({ friends, onBack }: { friends: boolean; onBack: () =
 
   return (
     <div className="panel">
-      <h2>{friends ? 'Play with friends' : 'Play with bots'}</h2>
-      {friends && <p className="panel-intro">You get a link to share. Bots can fill the seats that stay empty.</p>}
-      <Choice label={friends ? 'Bots at the table' : 'Opponents'} options={range(friends ? 0 : 1, SEAT_COUNT - 1)} value={count} onChange={setCount} />
+      <h2>{friends ? t.friends : t.bots}</h2>
+      {friends && <p className="panel-intro">{t.friendsHint}</p>}
+      <Choice label={friends ? t.botsAtTable : t.opponents} options={range(friends ? 0 : 1, SEAT_COUNT - 1)} value={count} onChange={setCount} />
       {count > 0 && (
-        <Choice label="Bot difficulty" options={SKILLS.map((value) => ({ value, label: LEVEL_NAMES[value] }))} value={skill} onChange={setSkill} />
+        <Choice label={t.difficulty} options={SKILLS.map((value) => ({ value, label: t.levels[value] }))} value={skill} onChange={setSkill} />
       )}
-      <Choice label="Starting chips" options={STARTING_CHIPS.map((value) => ({ value, label: chips(value) }))} value={startingChips} onChange={setStartingChips} />
-      <Choice label="Blinds" options={SMALL_BLINDS.map((value) => ({ value, label: `${value} / ${value * 2}` }))} value={smallBlind} onChange={setSmallBlind} />
-      <Choice label="Turn timer" options={TURN_SECONDS.map((value) => ({ value, label: `${value} s` }))} value={turnSeconds} onChange={setTurnSeconds} />
+      <Choice label={t.starting} options={STARTING_CHIPS.map((value) => ({ value, label: t.chips(value) }))} value={startingChips} onChange={setStartingChips} />
+      <Choice label={t.blinds} options={SMALL_BLINDS.map((value) => ({ value, label: `${value} / ${value * 2}` }))} value={smallBlind} onChange={setSmallBlind} />
+      <Choice label={t.timer} options={TURN_SECONDS.map((value) => ({ value, label: `${value} s` }))} value={turnSeconds} onChange={setTurnSeconds} />
       <Problem>{problem}</Problem>
       <div className="panel-actions">
-        <Button look="ember" disabled={busy} onClick={() => void open()}>{friends ? 'Open the table' : 'Deal me in'}</Button>
-        <Button look="quiet" onClick={onBack}>Back</Button>
+        <Button look="ember" disabled={busy} onClick={() => void open()}>{friends ? t.open : t.start}</Button>
+        <Button look="quiet" onClick={onBack}>{t.back}</Button>
       </div>
     </div>
   );

@@ -3,6 +3,7 @@ import {
   type HandState, IllegalActionError, isRunout, legalActions, playerAt, potTotal, type RandomInt, shuffle, startHand,
 } from '@poker/engine';
 import { MAX_WAITING, type OpenTable, type Reaction, SEAT_COUNT, type SeatView, type TableSettings, type TableView } from '@poker/protocol';
+import { problems } from '@poker/protocol/messages';
 import type { HandRecord, User } from './accounts.ts';
 
 interface Occupant {
@@ -144,7 +145,7 @@ export class Table {
       present.leaving = false;
       return;
     }
-    if (this.waiting.length >= MAX_WAITING) throw new TableError('This table is full, and so is the queue.');
+    if (this.waiting.length >= MAX_WAITING) throw new TableError(problems.queueFull);
 
     const occupant = this.person(user);
     const free = this.freeSeat();
@@ -164,8 +165,8 @@ export class Table {
   removeSeat(byUserId: string, seat: number): string | null {
     this.requireHost(byUserId);
     const occupant = this.seats[seat];
-    if (!occupant) throw new TableError('That seat is already empty.');
-    if (occupant.id === byUserId) throw new TableError('Use "Leave table" to give up your own seat.');
+    if (!occupant) throw new TableError(problems.seatEmpty);
+    if (occupant.id === byUserId) throw new TableError(problems.ownSeat);
     this.listeners.delete(occupant.id);
     this.remove(occupant);
     return occupant.kind === 'human' ? occupant.id : null;
@@ -173,7 +174,7 @@ export class Table {
 
   addBot(byUserId: string, seat: number, level: BotLevel): void {
     this.requireHost(byUserId);
-    if (this.seats[seat]) throw new TableError('That seat is taken.');
+    if (this.seats[seat]) throw new TableError(problems.seatTaken);
     this.seats[seat] = this.bot(level);
     this.save();
     this.changed();
@@ -204,7 +205,7 @@ export class Table {
   start(byUserId: string): void {
     this.requireHost(byUserId);
     if (this.started) return;
-    if (this.seats.filter(Boolean).length < 2) throw new TableError('You need at least two players. Add a bot or invite a friend.');
+    if (this.seats.filter(Boolean).length < 2) throw new TableError(problems.players);
     this.started = true;
     this.save();
     this.changed();
@@ -213,7 +214,7 @@ export class Table {
   playerActs(userId: string, turnId: number, action: Action): void {
     const seat = this.seats.findIndex((o) => o?.id === userId);
     if (!this.turn || !this.hand || seat < 0 || this.hand.toAct !== seat || this.turn.id !== turnId) {
-      throw new TableError('It is not your turn any more.');
+      throw new TableError(problems.late);
     }
     const occupant = this.seats[seat]!;
     try {
@@ -228,9 +229,9 @@ export class Table {
   rebuy(userId: string): void {
     const occupant = this.find(userId);
     const seat = occupant ? this.seats.indexOf(occupant) : -1;
-    if (!occupant || seat < 0) throw new TableError('You do not have a seat at this table.');
+    if (!occupant || seat < 0) throw new TableError(problems.notSeated);
     const live = this.hand?.players.find((p) => p.seat === seat);
-    if (occupant.stack > 0 || (live && this.hand?.phase !== 'complete')) throw new TableError('You still have chips to play with.');
+    if (occupant.stack > 0 || (live && this.hand?.phase !== 'complete')) throw new TableError(problems.hasChips);
     occupant.stack = this.settings.startingChips;
     occupant.away = false;
     this.save();
@@ -239,7 +240,7 @@ export class Table {
 
   react(userId: string, reaction: Reaction): void {
     const seat = this.seats.findIndex((o) => o?.id === userId);
-    if (seat < 0) throw new TableError('Take a seat first.');
+    if (seat < 0) throw new TableError(problems.sit);
     this.showReaction(seat, reaction);
   }
 
@@ -251,7 +252,7 @@ export class Table {
 
   setAway(userId: string, away: boolean): void {
     const occupant = this.find(userId);
-    if (!occupant) throw new TableError('You do not have a seat at this table.');
+    if (!occupant) throw new TableError(problems.notSeated);
     occupant.away = away;
     occupant.missedTurns = 0;
     this.save();
@@ -545,7 +546,7 @@ export class Table {
   }
 
   private requireHost(userId: string): void {
-    if (userId !== this.hostId) throw new TableError('Only the host can do that.');
+    if (userId !== this.hostId) throw new TableError(problems.host);
   }
 
   private find(id: string): Occupant | undefined {

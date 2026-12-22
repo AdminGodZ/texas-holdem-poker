@@ -1,12 +1,11 @@
 import type { HandView, SeatView, TableView } from '@poker/protocol';
 import { AnimatePresence, motion } from 'motion/react';
 import { type CSSProperties, useEffect, useState } from 'react';
+import { holdingText, shownText } from '../i18n/cards.ts';
+import { useText, reactionText } from '../i18n/index.ts';
 import type { ShownReaction } from '../lib/connection.ts';
-import { chips } from '../lib/story.ts';
-import { Portrait } from '../scene/Portrait.tsx';
 import { type Layout, relativeSeat } from '../scene/layout.ts';
-
-const ACTION_WORDS = { 'small blind': 'Small blind', 'big blind': 'Big blind', fold: 'Fold', check: 'Check', call: 'Call', bet: 'Bet', raise: 'Raise to', 'all in': 'All in' } as const;
+import { Portrait } from '../scene/Portrait.tsx';
 
 /** Your own tag sits below your cards instead of on a figure. */
 export const myTagTop = (layout: Layout): number => {
@@ -16,13 +15,14 @@ export const myTagTop = (layout: Layout): number => {
 
 /** Names, chips, moves and turn clocks of everyone at the table, plus the pot. */
 export function Tags({ view, layout, reactions }: { view: TableView; layout: Layout; reactions: ShownReaction[] }) {
+  const t = useText();
   const { hand, you } = view;
   return (
     <div className="tags" data-portrait={layout.portrait || undefined} style={{ '--unit': layout.unit } as CSSProperties}>
       {hand && !hand.result && hand.pot > 0 && (
         <div className="pot" style={{ left: layout.pot.x, top: layout.pot.y }} data-chips={hand.collected > 0 || undefined}>
-          <span>Pot</span> <strong>{chips(hand.pot)}</strong>
-          {hand.sidePots.length > 1 && <small>{hand.sidePots.map((amount, i) => `${i ? 'Side' : 'Main'} ${chips(amount)}`).join(', ')}</small>}
+          <span>{t.pot}</span> <strong>{t.chips(hand.pot)}</strong>
+          {hand.sidePots.length > 1 && <small>{hand.sidePots.map((amount, i) => `${i ? t.side : t.main} ${t.chips(amount)}`).join(', ')}</small>}
         </div>
       )}
       {view.seats.map((seat) => {
@@ -34,7 +34,7 @@ export function Tags({ view, layout, reactions }: { view: TableView; layout: Lay
         const reaction = reactions.find((r) => r.seat === seat.seat);
         return (
           <div key={`${seat.seat}-${seat.name}`} className="tag-place" data-bottom={bottom || undefined} style={{ left: at.x, top: at.y }}>
-            <Tag seat={seat} hand={hand} mine={mine} holding={mine ? you.holding : null} />
+            <Tag seat={seat} hand={hand} mine={mine} holding={mine ? holdingText(view, t.lang) : null} />
             <AnimatePresence>
               {reaction && (
                 <motion.div
@@ -46,7 +46,7 @@ export function Tags({ view, layout, reactions }: { view: TableView; layout: Lay
                   animate={{ opacity: 1, scale: 1, y: 0, x: '-50%', transition: { type: 'spring', stiffness: 420, damping: 17 } }}
                   exit={{ opacity: 0, y: -34, x: '-50%', transition: { duration: 0.4 } }}
                 >
-                  {reaction.reaction}
+                  {reactionText(reaction.reaction, t)}
                 </motion.div>
               )}
             </AnimatePresence>
@@ -58,11 +58,13 @@ export function Tags({ view, layout, reactions }: { view: TableView; layout: Lay
 }
 
 function Tag({ seat, hand, mine, holding }: { seat: SeatView; hand: HandView | null; mine: boolean; holding: string | null }) {
+  const t = useText();
   const won = hand?.result?.payouts.find((p) => p.seat === seat.seat)?.amount;
   const acting = hand?.toAct === seat.seat && hand.turn;
   const last = seat.hand?.lastAction;
-  const shownHand = hand?.result?.shown.find((s) => s.seat === seat.seat)?.description;
-  const status = !seat.connected ? 'Disconnected' : seat.away ? 'Away' : seat.stack === 0 && !seat.hand ? 'Out of chips' : null;
+  const shown = hand?.result?.shown.find((s) => s.seat === seat.seat);
+  const shownHand = shown && shownText(shown, t.lang);
+  const status = !seat.connected ? t.disconnected : seat.away ? t.away : seat.stack === 0 && !seat.hand ? t.empty : null;
 
   return (
     <div
@@ -74,17 +76,17 @@ function Tag({ seat, hand, mine, holding }: { seat: SeatView; hand: HandView | n
     >
       {(!mine || !hand) && <Portrait seat={seat.seat} />}
       {acting && mine ? (
-        <span className="move" data-tone="turn">Your turn <Seconds key={acting.id} remaining={acting.remainingMs} /></span>
+        <span className="move" data-tone="turn">{t.turn} <Seconds key={acting.id} remaining={acting.remainingMs} /></span>
       ) : won !== undefined ? (
-        <span className="move" data-tone="won">+{chips(won)}</span>
+        <span className="move" data-tone="won">+{t.chips(won)}</span>
       ) : last && !hand?.result && !(acting && !last.label.endsWith('blind')) ? (
         <span className="move" data-tone={last.label}>
-          {ACTION_WORDS[last.label]}
-          {last.amount > 0 && last.label !== 'all in' && ` ${chips(last.amount)}`}
+          {t.moves[last.label]}
+          {last.amount > 0 && last.label !== 'all in' && ` ${t.chips(last.amount)}`}
         </span>
       ) : null}
-      <span className="tag-name" title={seat.name}>{mine ? 'You' : seat.name}</span>
-      <strong className="tag-stack">{chips(seat.stack)}</strong>
+      <span className="tag-name" title={seat.name}>{mine ? t.you : seat.name}</span>
+      <strong className="tag-stack">{t.chips(seat.stack)}</strong>
       {status && !mine ? <span className="tag-note">{status}</span> : (shownHand ?? holding) && <span className="tag-note">{shownHand ?? holding}</span>}
       {acting && <Clock key={acting.id} remaining={acting.remainingMs} total={acting.totalMs} />}
     </div>
