@@ -2,18 +2,6 @@ import { type Card, cardName, rankLabel, suitOf } from '@poker/engine';
 import { memo } from 'react';
 import { SUIT_PATHS } from './suits.ts';
 
-const STAR = Array.from({ length: 10 }, (_, i) => {
-  const radius = i % 2 ? 10.5 : 26;
-  const angle = -Math.PI / 2 + (i * Math.PI) / 5;
-  return `${(50 + Math.cos(angle) * radius).toFixed(2)},${(70 + Math.sin(angle) * radius).toFixed(2)}`;
-}).join(' ');
-
-const RAYS = Array.from({ length: 20 }, (_, i) => {
-  const angle = (i / 20) * Math.PI * 2;
-  const at = (offset: number) => `${(50 + Math.cos(angle + offset) * 120).toFixed(1)},${(70 + Math.sin(angle + offset) * 120).toFixed(1)}`;
-  return `50,70 ${at(-0.07)} ${at(0.07)}`;
-});
-
 /** The printed side. Big corner index and one big suit, so it reads at any size. */
 export const CardFace = memo(function CardFace({ card }: { card: Card }) {
   const suit = suitOf(card);
@@ -29,31 +17,30 @@ export const CardFace = memo(function CardFace({ card }: { card: Card }) {
   );
 });
 
-/** The back: a lone star with the sun coming up behind it. */
+/** The same gilt spade and crimson linen as the deck in the saloon illustration. */
 export const CardBack = memo(function CardBack() {
   return (
     <svg className="card-back" viewBox="0 0 100 140" aria-hidden>
-      <g clipPath="url(#card-back-clip)">
-        <rect width="100" height="140" fill="url(#card-back-sky)" />
-        {RAYS.map((points) => <polygon key={points} points={points} fill="#ffe8c8" opacity=".14" />)}
-      </g>
-      <rect x="9.5" y="9.5" width="81" height="121" rx="3.5" fill="none" stroke="#fdf0dc" strokeOpacity=".7" strokeWidth="1.2" />
-      <polygon points={STAR} fill="#fdf0dc" />
+      <rect x="4" y="4" width="92" height="132" rx="6" fill="url(#crimson)" />
+      <rect x="9" y="9" width="82" height="122" rx="4" stroke="#ffd175" strokeWidth="2" fill="url(#brocade)" />
+      <path d="M50 18Q60 42 87 70Q60 98 50 122Q40 98 13 70Q40 42 50 18Z" fill="#7a0b17" stroke="#f9c068" strokeWidth="2" />
+      <path d={SUIT_PATHS.spades} fill="#ffcd70" transform="translate(21 40) scale(.58)" />
+      <path d="M50 56L53 66L63 69L53 72L50 82L47 72L37 69L47 66Z" fill="#920f1c" />
     </svg>
   );
 });
 
-/** Shared colours for all card backs. Rendered once per page. */
 export function CardDefs() {
   return (
     <svg className="defs" aria-hidden>
       <defs>
-        <linearGradient id="card-back-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#2b1f63" />
-          <stop offset=".55" stopColor="#93376f" />
-          <stop offset="1" stopColor="#ff8f4f" />
+        <linearGradient id="crimson" x2=".3" y2="1">
+          <stop stopColor="#c72728" />
+          <stop offset="1" stopColor="#570713" />
         </linearGradient>
-        <clipPath id="card-back-clip"><rect x="5.5" y="5.5" width="89" height="129" rx="5.5" /></clipPath>
+        <pattern id="brocade" width="16" height="20" patternUnits="userSpaceOnUse">
+          <path d="M0 10L8 0L16 10L8 20Z" fill="none" stroke="#ffd183" strokeOpacity=".42" strokeWidth="1.4" />
+        </pattern>
       </defs>
     </svg>
   );

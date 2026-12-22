@@ -21,7 +21,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       <div className="sample-cards">{SAMPLE.map((card) => <MiniCard key={card} card={card} />)}</div>
       <Toggle
         label="Calm picture"
-        hint="No camera moves, flashes or swaying. Cards and chips appear in place."
+        hint="No camera moves or flashes. Cards and chips appear in place."
         checked={settings.motion === 'calm'}
         onChange={(on) => updateSettings({ motion: on ? 'calm' : 'full' })}
       />

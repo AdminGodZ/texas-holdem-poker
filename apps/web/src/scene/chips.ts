@@ -8,8 +8,8 @@ const LOOKS: Record<Value, { top: string; side: string; spot: string }> = {
   5000: { top: '#1f94a0', side: '#125c66', spot: '#fff1d8' },
   1000: { top: '#ec9436', side: '#a85a18', spot: '#fff1d8' },
   500: { top: '#7a4cb8', side: '#472a75', spot: '#ffd9a0' },
-  100: { top: '#3b2c52', side: '#1c1430', spot: '#f5b565' },
-  25: { top: '#2a8a66', side: '#16523c', spot: '#fff1d8' },
+  100: { top: '#1a2635', side: '#080f17', spot: '#eab364' },
+  25: { top: '#278db0', side: '#0b3c5d', spot: '#fff1d8' },
   5: { top: '#cc2f4b', side: '#7e1830', spot: '#fff1d8' },
   1: { top: '#f7eedd', side: '#b9a78c', spot: '#a0688c' },
 };
@@ -110,7 +110,7 @@ export class ChipTable {
     for (const seat of view.seats) {
       const place = seat && layout.places[relativeSeat(seat.seat, you.seat)];
       if (!place) continue;
-      if (layout.showStacks && view.phase !== 'lobby') pile(`stack-${seat.seat}`, seat.stack, place.stack, 15, 7);
+      if (layout.showStacks && view.phase !== 'lobby') pile(`stack-${seat.seat}`, seat.stack, place.stack, 10, 6);
       pile(`bet-${seat.seat}`, paid ? 0 : (seat.hand?.bet ?? 0), place.bet, 2, 5);
     }
     pile('pot', paid ? 0 : (hand?.collected ?? 0), { x: layout.pot.x - layout.chip * 3.1, y: layout.pot.y + layout.chip * 0.1 }, 4, 5);
@@ -193,7 +193,7 @@ export class ChipTable {
     const [column, row] = COLUMNS[Math.floor(index / pile.perColumn) % COLUMNS.length] as readonly [number, number];
     chip.level = index % pile.perColumn;
     // Nobody stacks chips perfectly straight.
-    const wobble = Math.sin(index * 12.9898 + pile.at.x) * size * 0.035;
+    const wobble = Math.sin(index * 12.9898 + pile.at.x) * size * 0.045;
     const to = { x: pile.at.x + column * size + wobble, y: pile.at.y + row * size * 0.72 - chip.level * size * THICKNESS };
     if (Math.hypot(to.x - chip.to.x, to.y - chip.to.y) < 0.5 && chip.duration > 0) return;
     Object.assign(chip, { from: { ...chip.now }, to, time: 0, duration, delay, arc });
@@ -321,7 +321,7 @@ function drawSprite(value: Value, size: number): HTMLCanvasElement {
   ctx.fill();
   ctx.restore();
   ctx.strokeStyle = 'rgba(255, 240, 215, .4)';
-  ctx.lineWidth = Math.max(1, size * 0.03);
+  ctx.lineWidth = Math.max(1, size * 0.04);
   ctx.beginPath();
   ctx.ellipse(0, -thick / 2, rx - ctx.lineWidth / 2, ry - ctx.lineWidth / 2, 0, Math.PI * 1.05, Math.PI * 1.75);
   ctx.stroke();

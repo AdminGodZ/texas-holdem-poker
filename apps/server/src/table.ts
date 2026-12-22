@@ -107,8 +107,8 @@ export class Table {
       hooks,
     );
     table.seats[0] = table.person(host);
-    // Spread bots around the table instead of bunching them up on one side.
-    const order = [4, 2, 6, 1, 7, 3, 5];
+    // Seat opponents in pairs. With an odd count one sits directly opposite the host.
+    const order = bots.length % 2 === 1 ? [4, 2, 6, 1, 7, 3, 5] : [3, 5, 1, 7, 2, 6];
     bots.forEach((level, i) => {
       table.seats[order[i]!] = table.bot(level);
     });

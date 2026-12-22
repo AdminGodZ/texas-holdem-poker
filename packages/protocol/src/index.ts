@@ -1,14 +1,9 @@
 import { type ActionLabel, BOT_LEVELS, type BotLevel, type Card, type HandResult, type LegalActions, type Street } from '@poker/engine';
 import { z } from 'zod';
 
-export const SEAT_COUNT = 8;
-/** People who can watch a full table. They get the next free seat in the order they came. */
-export const MAX_WAITING = 17;
-export const STARTING_CHIPS = [1000, 2000, 5000, 10000] as const;
-export const SMALL_BLINDS = [5, 10, 25, 50] as const;
-export const TURN_SECONDS = [15, 30, 60, 90] as const;
+import { REACTIONS, SEAT_COUNT, SMALL_BLINDS, STARTING_CHIPS, TURN_SECONDS } from './options.ts';
 
-export const REACTIONS = ['😂', '😮', '😎', '😭', '🤔', '👏', '🔥', 'Nice hand', 'Bluff?', 'So close'] as const;
+export * from './options.ts';
 export type Reaction = (typeof REACTIONS)[number];
 
 // ---------------------------------------------------------------------------

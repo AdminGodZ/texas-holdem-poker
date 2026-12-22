@@ -1,254 +1,74 @@
-/* Registered colours can fade, so the whole sky changes smoothly from hand to hand. */
-@property --sky-top { syntax: '<color>'; inherits: true; initial-value: #2b1f63; }
-@property --sky-mid { syntax: '<color>'; inherits: true; initial-value: #93376f; }
-@property --sky-low { syntax: '<color>'; inherits: true; initial-value: #ff8f4f; }
-@property --sky-glow { syntax: '<color>'; inherits: true; initial-value: #ffd07a; }
-@property --sky-far { syntax: '<color>'; inherits: true; initial-value: #b4526a; }
-@property --sky-near { syntax: '<color>'; inherits: true; initial-value: #7c3a63; }
-@property --sky-field { syntax: '<color>'; inherits: true; initial-value: #5a2448; }
-@property --sky-ink { syntax: '<color>'; inherits: true; initial-value: #1c1030; }
-@property --sky-rim { syntax: '<color>'; inherits: true; initial-value: #ffb36b; }
-
 .scene {
-  --px: 0;
-  --py: 0;
-  --horizon: 31dvh;
-  --crane: 2.6s cubic-bezier(0.62, 0.02, 0.16, 1);
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: var(--sky-ink);
-  transition: --sky-top 5s, --sky-mid 5s, --sky-low 5s, --sky-glow 5s, --sky-far 5s, --sky-near 5s, --sky-field 5s, --sky-ink 5s, --sky-rim 5s;
+  background: #040c11;
   user-select: none;
+  pointer-events: none;
 }
-.scene[data-storm] {
-  transition-duration: 1.8s;
-}
-.scene > *,
-.table-zoom > * {
-  position: absolute;
-}
-.defs {
-  width: 0;
-  height: 0;
-}
+.scene > *, .table-zoom > * { position: absolute; }
+.defs { width: 0; height: 0; }
 
-/* Sky */
-.sky {
-  inset: -4%;
-  background: linear-gradient(to bottom, var(--sky-top) 0%, color-mix(in oklab, var(--sky-top) 40%, var(--sky-mid)) 24%, var(--sky-mid) 44%, var(--sky-low) 68%, var(--sky-glow) 84%);
-  transform: translateY(-34%);
-  transition: transform var(--crane);
+.key-art {
+  inset: 0;
+  background: url('/art/saloon.webp') center center / cover no-repeat;
+  animation: arrive 1.3s cubic-bezier(0.2,0.7,0.2,1);
 }
-.scene[data-shot='home'] .sky {
-  transform: none;
+.key-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #020b11a8, #04131e29 34%, transparent 56%),
+              linear-gradient(0deg, #0008, transparent 15%);
+}
+@keyframes arrive { from { opacity: .2; scale: 1.045; } }
+@media (min-aspect-ratio: 19/10) {
+  .key-art { background-size: 100% auto; background-position: center 32%; }
+}
+@media (max-aspect-ratio: 3/2) {
+  .key-art { background-position: 58% 50%; }
+  .key-art::after { background: linear-gradient(90deg, #020b11eb, #020b119c 39%, transparent 64%); }
+}
+.saloon .fireflies { opacity: .64; }
+.room {
+  inset: 0;
+  background: linear-gradient(#02091266, transparent 20%, #02080d80 55%, #030b11 98%), url('/art/room.webp') center top / 100% 100%;
+  transition: filter 1.4s;
 }
 .sky-canvas {
-  inset: 0;
-  width: 100%;
-  height: 66%;
+  left: 35%;
+  width: 30%;
+  height: 24%;
+  mask-image: radial-gradient(ellipse, black 32%, transparent 71%);
 }
-
-/* Everything standing on the horizon. It moves as one when the camera goes up or down. */
-.outdoors {
-  top: 0;
-  left: -3%;
-  width: 106%;
-  height: 100dvh;
-  transform: translate3d(calc(var(--px) * 14px), calc(var(--py) * 6px), 0);
-  transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.scene[data-shot='home'] .outdoors {
-  transform: translate3d(calc(var(--px) * 14px), calc(33dvh + var(--py) * 6px), 0);
-}
-.scene:not([data-settled]) .outdoors {
-  transition: transform var(--crane);
-}
-.outdoors > * {
-  position: absolute;
-  bottom: calc(100% - var(--horizon));
-}
-.sun {
-  left: 56%;
-  width: 90vmin;
-  height: 90vmin;
-  margin: 0 0 -45vmin -45vmin;
-  background: radial-gradient(circle, color-mix(in srgb, var(--sky-glow) 90%, white) 0, color-mix(in srgb, var(--sky-glow) 75%, transparent) 9%, color-mix(in srgb, var(--sky-glow) 26%, transparent) 30%, transparent 68%);
-  opacity: calc(1 - var(--sky-moon) * 0.75);
-}
-.moon {
-  right: 24%;
-  bottom: calc(100% - var(--horizon) + 24dvh) !important;
-  width: 9.5vmin;
-  height: 9.5vmin;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 62% 34%, rgb(140 130 170 / 0.4) 0 9%, transparent 10%),
-    radial-gradient(circle at 36% 60%, rgb(140 130 170 / 0.32) 0 13%, transparent 14%),
-    radial-gradient(circle at 64% 70%, rgb(140 130 170 / 0.28) 0 7%, transparent 8%),
-    #fbeed6;
-  box-shadow: 0 0 6vmin 1vmin rgb(255 236 200 / 0.35), 0 0 22vmin 6vmin rgb(150 170 255 / 0.22);
-  opacity: var(--sky-moon);
-  transition: opacity 5s;
-}
-.clouds {
-  left: 0;
-  width: 100%;
-  height: 34dvh;
-}
-.clouds svg {
-  position: absolute;
-  overflow: visible;
-  fill: color-mix(in oklab, var(--sky-low) 62%, var(--sky-mid));
-  opacity: 0.5;
-  animation: drift 190s ease-in-out infinite alternate;
-}
-.clouds svg:nth-child(2) { animation-duration: 260s; opacity: 0.36; }
-.clouds svg:nth-child(3) { animation-duration: 150s; fill: var(--sky-glow); opacity: 0.4; }
-.clouds svg:nth-child(4) { animation-duration: 220s; opacity: 0.3; }
-@keyframes drift { from { transform: translateX(-60px); } to { transform: translateX(90px); } }
-
-.mesas { left: 0; width: 100%; height: 19dvh; margin-bottom: -1px; }
-.mesas-far { fill: color-mix(in oklab, var(--sky-far) 74%, var(--sky-low)); }
-.mesas-near { height: 13dvh; fill: var(--sky-near); }
-.poles { left: -2%; height: 40dvh; margin-bottom: -1.2dvh; fill: color-mix(in oklab, var(--sky-ink) 82%, var(--sky-near)); }
-.poles .wire { fill: none; stroke: color-mix(in oklab, var(--sky-ink) 74%, var(--sky-near)); stroke-width: 0.9; }
-.house { right: 33%; height: 5.4dvh; margin-bottom: -0.4dvh; fill: color-mix(in oklab, var(--sky-ink) 72%, var(--sky-near)); }
-.house .window { fill: #ffd68a; filter: drop-shadow(0 0 7px #ffae4a); }
-.windmill { right: 11%; height: 43dvh; margin-bottom: -1dvh; overflow: visible; fill: color-mix(in oklab, var(--sky-ink) 88%, var(--sky-near)); }
-.windmill .lattice { fill: none; stroke: color-mix(in oklab, var(--sky-ink) 88%, var(--sky-near)); stroke-width: 3; }
-.windmill .ring { fill: none; stroke: color-mix(in oklab, var(--sky-ink) 88%, var(--sky-near)); stroke-width: 2.4; }
-.rotor { animation: spin 21s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-
-.field {
-  top: var(--horizon);
-  bottom: auto !important;
-  left: 0;
-  width: 100%;
-  height: 130dvh;
-  background: linear-gradient(to bottom, color-mix(in oklab, var(--sky-field) 60%, var(--sky-low)) 0, var(--sky-field) 9%, color-mix(in oklab, var(--sky-field) 34%, var(--sky-ink)) 38%, var(--sky-ink) 74%);
-}
-.grass {
-  position: absolute;
-  left: -4%;
-  width: 108%;
-  transform-origin: 50% 100%;
-  animation: sway 7s ease-in-out infinite alternate;
-}
-.grass-0 { top: -2.2dvh; height: 5dvh; --blade: color-mix(in oklab, var(--sky-field) 78%, var(--sky-low)); }
-.grass-1 { top: 2.4dvh; height: 10dvh; --blade: color-mix(in oklab, var(--sky-field) 80%, var(--sky-ink)); animation-duration: 5.6s; animation-delay: -2s; }
-.grass-2 { top: 10dvh; height: 19dvh; --blade: color-mix(in oklab, var(--sky-field) 42%, var(--sky-ink)); animation-duration: 4.8s; animation-delay: -1s; }
-@keyframes sway { from { transform: skewX(-1.6deg); } to { transform: skewX(3.4deg); } }
-.scene[data-storm] .grass { animation-name: sway-storm; animation-duration: 1.7s; }
-@keyframes sway-storm { from { transform: skewX(2deg); } to { transform: skewX(12deg); } }
-
-/* The storm waits below the horizon until someone goes all in. */
-.storm {
-  left: 0;
-  width: 100%;
-  height: 44dvh;
-  overflow: hidden;
-  opacity: 0;
-  transition: opacity 1.4s;
-}
-.storm svg {
-  position: absolute;
-  bottom: 0;
-  left: -5%;
-  width: 110%;
-  height: 100%;
-  transform: translateY(80%);
-  transition: transform 4.5s cubic-bezier(0.16, 0.7, 0.2, 1);
-}
-.storm path { stroke: color-mix(in srgb, var(--sky-rim) 22%, transparent); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
-.storm-0 { fill: color-mix(in oklab, var(--sky-top) 55%, #5a4a86); }
-.storm-1 { fill: color-mix(in oklab, var(--sky-top) 62%, #3a2f66); }
-.storm-2 { fill: color-mix(in oklab, var(--sky-top) 60%, #1a1434); }
-.scene[data-storm] .storm { opacity: 1; }
-.scene[data-storm] .storm svg { transform: none; }
-.scene[data-storm] .storm-1 { transition-delay: 0.25s; }
-.scene[data-storm] .storm-2 { transition-delay: 0.5s; }
-
-/* Bulbs over the table */
-.bulbs {
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 25dvh;
-  overflow: visible;
-  transform: translate3d(calc(var(--px) * 34px), calc(var(--py) * 14px - 5dvh), 0);
-  transition: transform var(--crane);
-}
-.scene[data-shot='home'] .bulbs { transform: translate3d(calc(var(--px) * 34px), calc(var(--py) * 14px + 1dvh), 0) scale(1.06); }
-.bulbs path { fill: none; stroke: var(--sky-ink); stroke-width: 2.4; }
-.cable { transform-origin: 50% 0; animation: swing 6.5s ease-in-out infinite alternate; }
-@keyframes swing { from { transform: translateX(-3px) rotate(-0.25deg); } to { transform: translateX(4px) rotate(0.3deg); } }
-.bulbs circle { animation: shimmer 5s ease-in-out infinite; }
-@keyframes shimmer { 0%, 100% { opacity: 1; } 46% { opacity: 0.86; } 52% { opacity: 0.96; } }
-.scene[data-storm] .cable { animation-duration: 1.5s; }
-.scene[data-storm] .bulbs circle { animation: flicker 2.3s steps(1) infinite; }
-@keyframes flicker { 0%, 100% { opacity: 0.92; } 41% { opacity: 0.5; } 44% { opacity: 0.95; } 47% { opacity: 0.35; } 52% { opacity: 0.9; } }
-
-/* Table and everyone around it */
-.table-group {
-  inset: 0;
-  transform: translate3d(calc(var(--px) * 26px), calc(var(--py) * 10px), 0);
-  transition: transform var(--crane);
-}
-.scene[data-shot='home'] .table-group {
-  transform: translate3d(calc(23vw + var(--px) * 40px), calc(47dvh + var(--py) * 14px), 0) scale(1.05);
-}
+.scene[data-storm] .room { filter: brightness(.58) saturate(.6) hue-rotate(15deg); }
 .table-zoom {
-  position: absolute;
   inset: 0;
-  transform-origin: 50% 46%;
-  transition: transform 1.4s cubic-bezier(0.3, 0, 0.2, 1);
+  transform-origin: 50% 48%;
+  transition: transform 1s ease-out;
+  animation: take-seat .52s cubic-bezier(.18,.76,.36,1);
 }
-.scene[data-storm] .table-zoom { transform: scale(1.035); transition-duration: 5s; }
-.lamp {
-  position: absolute;
-  width: 130vmax;
-  height: 86vmax;
-  margin: -43vmax 0 0 -65vmax;
-  background: radial-gradient(closest-side, rgb(255 180 100 / 0.3), rgb(255 160 90 / 0.1) 46%, transparent 74%);
-  pointer-events: none;
+@keyframes take-seat { from { opacity: 0; transform: translateY(4%) scale(.96); } }
+.scene[data-storm] .table-zoom { transform: scale(1.014); transition-duration: 4s; }
+.table-top, .chips, .cards-layer { isolation: isolate; top: 0; left: 0; }
+.portrait {
+  display: block;
+  width: 42px;
+  aspect-ratio: 1;
+  padding: 2px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fff3b7 3%, #d59344 30%, #6f3516 55%, #ebaf50 81%, #ffe395);
+  box-shadow: 0 0 0 2px #221205, 0 4px 12px #000b;
 }
-.table-top,
-.chips,
-.cards-layer {
-  isolation: isolate;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-}
-.figure-place {
-  transform: translate(-50%, -100%);
-  pointer-events: none;
-}
-.figure {
+.portrait > span {
   display: block;
   width: 100%;
   height: 100%;
-  overflow: visible;
-  transform-origin: 50% 100%;
-  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.6s, opacity 0.6s;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px #0d110f, inset 0 -6px 10px #0006;
+  background: url('/art/players.webp') no-repeat;
+  background-size: 300% 300%;
 }
-.figure-rim { fill: var(--sky-rim); }
-.figure-body { fill: color-mix(in oklab, var(--sky-ink) 90%, var(--sky-near)); }
-.figure-hat { transform-box: fill-box; transform-origin: 30% 80%; transition: transform 0.6s cubic-bezier(0.3, 1.5, 0.5, 1); }
-g > path.figure-hat { fill: color-mix(in oklab, var(--sky-ink) 70%, var(--sky-near)); transition: none; }
-.figure-breath { animation: breathe 4.6s ease-in-out infinite; animation-delay: inherit; }
-@keyframes breathe { 0%, 100% { transform: none; } 50% { transform: translateY(-2.6px); } }
-.figure-eyes { fill: var(--accent); }
-.figure-pupil { fill: color-mix(in srgb, var(--accent) 35%, white); }
-.figure-eyes { animation: blink 5.4s infinite; animation-delay: inherit; transform-box: fill-box; transform-origin: center; }
-@keyframes blink { 0%, 95%, 100% { transform: none; } 97% { transform: scaleY(0.08); } }
-.figure[data-state='acting'] { transform: translateY(-3%) scale(1.07); filter: brightness(1.22); }
-.figure[data-state='out'] { transform: translateY(9%) scale(0.96); filter: saturate(0.5) brightness(0.68); }
-.figure[data-state='out'] .figure-eyes { opacity: 0.25; }
-.figure[data-state='winner'] { transform: translateY(-4%) scale(1.09); filter: brightness(1.3); }
-.figure[data-state='winner'] .figure-hat:not(path) { transform: translateY(-34px) rotate(-14deg); }
 
 /* Cards */
 .table-card {
@@ -269,34 +89,36 @@ g > path.figure-hat { fill: color-mix(in oklab, var(--sky-ink) 70%, var(--sky-ne
   inset: 0;
   overflow: hidden;
   border-radius: 8.5% / 6.1%;
-  background: #fdf8ee;
+  background: linear-gradient(120deg,#fff,#fffaf0 65%,#f4e7d1);
   box-shadow: 0 0.35em 0.9em rgb(5 2 20 / 0.5), 0 0 0 0.5px rgb(30 10 40 / 0.35);
   backface-visibility: hidden;
   transition: filter 0.4s, box-shadow 0.4s;
 }
 .card-reverse { transform: rotateY(180deg); }
 .card-side svg { display: block; width: 100%; height: 100%; }
-.card-rank { font: 780 60px 'Rokkitt Variable', Rokkitt, serif; }
-.suit-spades, .suit-clubs { fill: #1d1433; color: #1d1433; }
+.card-rank { font: 830 54px 'Hanken Grotesk Variable', sans-serif; }
+.suit-spades, .suit-clubs { fill: #101b26; color: #101b26; }
 .suit-hearts, .suit-diamonds { fill: #cf2340; color: #cf2340; }
 [data-deck='four'] .suit-clubs { fill: #177a4c; color: #177a4c; }
 [data-deck='four'] .suit-diamonds { fill: #1f5fc4; color: #1f5fc4; }
 .table-card[data-look='dim'] .card-side { filter: brightness(0.5) saturate(0.7); }
 .table-card[data-look='best'] .card-side { box-shadow: 0 0 0 2px #ffd48a, 0 0 1.6em rgb(255 180 90 / 0.75), 0 0.5em 1.1em rgb(5 2 20 / 0.5); }
 
-.dealer-button {
-  top: 0;
-  left: 0;
-  padding: 0.42em 0.72em;
-  border-radius: 99px;
-  background: linear-gradient(#fffaf0, #ecd9bd);
-  box-shadow: 0 0.22em 0 #a98d6c, 0 0.5em 0.8em rgb(5 2 20 / 0.45);
-  color: #2b1838;
-  font-weight: 700;
-  line-height: 1;
-  transition: transform 0.7s cubic-bezier(0.4, 0, 0.2, 1);
-}
 
+.dealer-button {
+  width: 2.1em;
+  aspect-ratio: 1;
+  border: 2px solid #fff8de;
+  border-radius: 50%;
+  display: grid;
+  place-content: center;
+  background: linear-gradient(#fffbf1, #ecd9bd);
+  color: #211a12;
+  box-shadow: inset 0 0 0 1px #8b602f, 0 3px #b69364, 0 5px 9px #0008;
+  transform: translate(-50%,-50%);
+  font-weight: 900;
+  transition: left .6s, top .6s;
+}
 /* Lens */
 .fireflies { inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .flash {
@@ -306,20 +128,6 @@ g > path.figure-hat { fill: color-mix(in oklab, var(--sky-ink) 70%, var(--sky-ne
   opacity: 0;
   pointer-events: none;
 }
-.vignette {
-  inset: 0;
-  background: radial-gradient(115% 100% at 50% 48%, transparent 56%, rgb(10 4 26 / 0.6) 100%);
-  pointer-events: none;
-}
-.grain {
-  inset: -60px;
-  opacity: 0.085;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .9 0 0 0 1.6 -.55'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
-  animation: grain 0.9s steps(1) infinite;
-  pointer-events: none;
-}
-@keyframes grain { 0% { transform: none; } 25% { transform: translate(-38px, 22px); } 50% { transform: translate(26px, -41px); } 75% { transform: translate(44px, 35px); } }
-
 .letterbox {
   inset: 0;
   pointer-events: none;
@@ -339,20 +147,7 @@ g > path.figure-hat { fill: color-mix(in oklab, var(--sky-ink) 70%, var(--sky-ne
 .letterbox[data-on]::before,
 .letterbox[data-on]::after { transform: none; }
 
-@media (max-aspect-ratio: 85/100) {
-  .scene { --horizon: 19dvh; }
-  .scene[data-shot='home'] .outdoors { transform: translate3d(0, 47dvh, 0); }
-  .scene[data-shot='home'] .table-group { transform: translate3d(0, 63dvh, 0); }
-  .sky-canvas { height: 72%; }
-  .windmill { right: 3%; height: 26dvh; }
-  .poles { left: -26%; height: 25dvh; }
-  .house { right: 42%; height: 3.2dvh; }
-  .mesas { height: 10dvh; }
-  .mesas-near { height: 6dvh; }
-  .moon { right: 34%; bottom: calc(100% - var(--horizon) + 12dvh) !important; }
-}
-
-.scene[data-still] *,
+.scene[data-still] *:not(.clock),
 .scene[data-still] {
   animation: none !important;
   transition: none !important;

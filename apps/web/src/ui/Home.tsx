@@ -6,7 +6,10 @@ import { audio } from '../lib/audio.ts';
 import { ask, closeSocket } from '../lib/connection.ts';
 import { navigate, readTableCode, tablePath } from '../lib/route.ts';
 import { chips } from '../lib/story.ts';
-import { Button, Field, IconButton, messageOf, Problem } from './bits.tsx';
+import { updateSettings, useSettings } from '../lib/settings.ts';
+import { Portrait } from '../scene/Portrait.tsx';
+import { Wordmark } from './Wordmark.tsx';
+import { Button, Field, Icon, IconButton, messageOf, Problem } from './bits.tsx';
 import { RankingsDialog } from './Rankings.tsx';
 import { SettingsDialog } from './Settings.tsx';
 import { TableSetup } from './TableSetup.tsx';
@@ -24,6 +27,7 @@ interface Props {
 }
 
 export function Home({ account, onAccount, invited, notice, onRetry }: Props) {
+  const { muted } = useSettings();
   const [page, setPage] = useState<Page>('menu');
   const [window, setWindow] = useState<'settings' | 'rankings' | null>(null);
   const go = (next: Page) => {
@@ -39,12 +43,12 @@ export function Home({ account, onAccount, invited, notice, onRetry }: Props) {
   let content: ReactNode;
   if (account === undefined) content = onRetry ? <Unreachable onRetry={onRetry} /> : null;
   else if (account === null) {
-    if (page === 'register' || page === 'login') content = <SignIn key={page} mode={page} onDone={signedIn} onSwitch={go} />;
+    if (page === 'register' || page === 'login') content = <SignIn key={page} mode={page} onDone={signedIn} onSwitch={go} onBack={back} />;
     else {
       content = (
-        <Menu intro={invited ? 'You are invited to a table. Create an account or sign in, and you go straight there.' : 'Free, with play money. Pick a username and sit down.'}>
-          <MenuItem title="Create an account" detail="A username and a password. That is all." onClick={() => go('register')} />
-          <MenuItem title="Sign in" detail="Your chips and results are waiting." onClick={() => go('login')} />
+        <Menu intro={invited ? 'You are invited to a table. Sign in or create an account to join.' : 'Play with friends, bots, or both.'}>
+          <MenuItem title="Create an account" icon="addUser" onClick={() => go('register')} />
+          <MenuItem title="Sign in" icon="login" onClick={() => go('login')} />
         </Menu>
       );
     }
@@ -54,15 +58,19 @@ export function Home({ account, onAccount, invited, notice, onRetry }: Props) {
   else content = <MainMenu account={account} go={go} />;
 
   return (
-    <motion.main className="home" exit={{ opacity: 0, x: -40 }} transition={{ duration: 0.45 }}>
+    <motion.main className="home" exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
+      {account && page === 'menu' && (
+        <button type="button" aria-label={`Your account, ${account.username}`} className="profile" onClick={() => go('account')}>
+          <Portrait seat={0} />{account.username}<Icon name="back" />
+        </button>
+      )}
       <div className="home-corner">
+        <IconButton icon={muted ? 'muted' : 'sound'} label={muted ? 'Turn sound on' : 'Turn sound off'} onClick={() => updateSettings({ muted: !muted })} />
         <IconButton icon="cards" label="Which hand wins" onClick={() => setWindow('rankings')} />
         <IconButton icon="settings" label="Settings" onClick={() => setWindow('settings')} />
       </div>
       <div className="home-column" data-page={page}>
-        <motion.h1 initial={{ opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1.3, ease: [0.2, 0.7, 0.2, 1] }}>
-          Texas Hold&rsquo;em <span>Poker</span>
-        </motion.h1>
+        <Wordmark />
         {notice && <p className="home-notice" role="status">{notice}</p>}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
@@ -75,6 +83,7 @@ export function Home({ account, onAccount, invited, notice, onRetry }: Props) {
           </motion.div>
         </AnimatePresence>
       </div>
+      {page === 'menu' && <div className="play-money"><span aria-hidden>♠</span> Play money only <span aria-hidden>♠</span></div>}
       {window === 'settings' && <SettingsDialog onClose={() => setWindow(null)} />}
       {window === 'rankings' && <RankingsDialog onClose={() => setWindow(null)} />}
     </motion.main>
@@ -90,12 +99,17 @@ function Menu({ intro, children }: { intro: string; children: ReactNode }) {
   );
 }
 
-function MenuItem({ title, detail, onClick }: { title: string; detail: string; onClick: () => void }) {
+function MenuItem({ title, detail, icon, onClick }: {
+  title: string;
+  detail?: string;
+  icon: Parameters<typeof Icon>[0]['name'];
+  onClick: () => void;
+}) {
   return (
     <li>
       <button type="button" onClick={onClick}>
-        <strong>{title}</strong>
-        <small>{detail}</small>
+        <Icon name={icon} />
+        <span><strong>{title}</strong>{detail && <small>{detail}</small>}</span>
       </button>
     </li>
   );
@@ -119,36 +133,36 @@ function MainMenu({ account, go }: { account: Account; go: (page: Page) => void 
       {open.map((table) => (
         <MenuItem
           key={table.id}
-          title="Back to your table"
+          icon="cards" title="Back to your table"
           detail={`${table.hostName === account.username ? 'Your' : `${table.hostName}'s`} table ${table.id}, ${table.players} ${table.players === 1 ? 'player' : 'players'}`}
           onClick={() => navigate(tablePath(table.id))}
         />
       ))}
-      <MenuItem title="Play with bots" detail="Up to seven opponents, dealt right away" onClick={() => go('bots')} />
-      <MenuItem title="Play with friends" detail="Share a link, fill empty seats with bots" onClick={() => go('friends')} />
-      <MenuItem title="Join a table" detail="With a code or link from a friend" onClick={() => go('join')} />
-      <MenuItem title="Your account" detail="Results, password and signing out" onClick={() => go('account')} />
+      <MenuItem icon="bot" title="Play with bots" onClick={() => go('bots')} />
+      <MenuItem icon="people" title="Play with friends" onClick={() => go('friends')} />
+      <MenuItem icon="link" title="Join a table" onClick={() => go('join')} />
     </Menu>
   );
 }
 
-function SignIn({ mode, onDone, onSwitch }: { mode: 'register' | 'login'; onDone: (account: Account) => void; onSwitch: (page: Page) => void }) {
+function SignIn({ mode, onDone, onSwitch, onBack }: { onBack: () => void; mode: 'register' | 'login'; onDone: (account: Account) => void; onSwitch: (page: Page) => void }) {
   const fresh = mode === 'register';
   const { busy, problem, submit } = useForm(async (values) => {
     onDone(await (fresh ? register : login)(values.username ?? '', values.password ?? ''));
   });
   return (
     <form className="panel" onSubmit={submit}>
+      <IconButton icon="close" label="Back" onClick={onBack} />
       <h2>{fresh ? 'Create an account' : 'Sign in'}</h2>
-      <Field label="Username" name="username" autoComplete="username" autoFocus maxLength={fresh ? 16 : 64} {...(fresh && { hint: 'This is the name others see at the table.' })} />
+      <Field label="Username" name="username" autoComplete="username" autoFocus maxLength={fresh ? 16 : 64} {...(fresh && { hint: '3–16 letters, numbers, hyphens or underscores.' })} />
       <Field
         label="Password" name="password" type="password" autoComplete={fresh ? 'new-password' : 'current-password'} maxLength={128}
-        {...(fresh && { hint: 'At least 8 characters. There is no email to reset it, so keep it somewhere safe.' })}
+        {...(fresh && { hint: 'Use at least 8 characters. Save your password, as there’s no email reset.' })}
       />
       <Problem>{problem}</Problem>
       <div className="panel-actions">
         <Button look="ember" type="submit" disabled={busy}>{fresh ? 'Create account' : 'Sign in'}</Button>
-        <Button look="quiet" onClick={() => onSwitch(fresh ? 'login' : 'register')}>{fresh ? 'I have an account' : 'I am new here'}</Button>
+        <Button look="quiet" onClick={() => onSwitch(fresh ? 'login' : 'register')}>{fresh ? 'I have an account' : 'Create an account'}</Button>
       </div>
     </form>
   );

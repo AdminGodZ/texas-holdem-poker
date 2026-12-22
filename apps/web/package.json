@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "npm run dev -w @poker/server",
     "build": "vite build",
     "typecheck": "tsc -p ."
   },

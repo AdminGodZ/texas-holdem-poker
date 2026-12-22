@@ -1,5 +1,6 @@
 import type { Action, BotLevel } from '@poker/engine';
-import { type ClientToServerEvents, REACTIONS, type Reply, type TableView } from '@poker/protocol';
+import type { ClientToServerEvents, Reply, TableView } from '@poker/protocol';
+import { REACTIONS } from '@poker/protocol/options';
 import { AnimatePresence, motion } from 'motion/react';
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
@@ -7,7 +8,7 @@ import { audio } from '../lib/audio.ts';
 import { ask, type TableConnection } from '../lib/connection.ts';
 import { navigate } from '../lib/route.ts';
 import { updateSettings, useSettings } from '../lib/settings.ts';
-import type { Caption } from '../lib/story.ts';
+import { type Caption, chips } from '../lib/story.ts';
 import type { Layout } from '../scene/layout.ts';
 import { Button, Dialog, IconButton, messageOf } from './bits.tsx';
 import { Controls } from './Controls.tsx';
@@ -77,12 +78,15 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
     <motion.main
       className="table-screen" data-portrait={layout.portrait || undefined}
       style={{ '--unit': layout.unit, '--tag-top': `${myTagTop(layout)}px` } as CSSProperties}
-      initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 1.1, duration: 0.7 } }} exit={{ opacity: 0, transition: { duration: 0.3 } }}
+      initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: .18, duration: .32 } }} exit={{ opacity: 0, transition: { duration: 0.3 } }}
     >
       <h1 className="sr-only">Poker table {view.id}</h1>
       <div className="bar">
         <IconButton icon="back" label="Leave the table" onClick={() => setOpen('leave')} />
-        <span className="table-code">Table <b>{view.id}</b></span>
+        <div className="table-code">
+          <span>Table <b>{view.id}</b></span>
+          <span>Blinds {view.settings.smallBlind} / {view.settings.smallBlind * 2}</span>
+        </div>
         <span className="spacer" />
         <IconButton icon="cards" label="Which hand wins" onClick={() => setOpen('rankings')} />
         <IconButton icon="people" label="Players and invites" onClick={() => setOpen('players')} />
@@ -91,10 +95,16 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
       </div>
 
       {view.phase === 'lobby' && <Lobby view={view} host={host} onStart={() => tell((socket, ack) => socket.emit('table:start', ack))} />}
-      <Title caption={connection.caption} top={layout.pot.y} />
+      <Title key={view.hand?.number} caption={connection.caption} top={layout.pot.y} pot={view.hand?.pot ?? 0} />
 
       {seated && view.phase !== 'lobby' && (
         <div className="corner">
+          {view.hand && (
+            <div className="hand-stage">
+              <span>Hand #{view.hand.number}</span>
+              <strong>{view.hand.result ? 'Result' : view.hand.street === 'preflop' ? 'Pre-flop' : view.hand.street}</strong>
+            </div>
+          )}
           <Reactions onPick={(reaction) => tell((socket, ack) => socket.emit('table:react', { reaction }, ack))} />
           {!you.away && !you.outOfChips && (
             <IconButton icon="away" label="Take a break" onClick={() => tell((socket, ack) => socket.emit('table:away', { away: true }, ack))} />
@@ -139,11 +149,12 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
 
 function Lobby({ view, host, onStart }: { view: TableView; host: HostActions; onStart: () => void }) {
   const players = view.seats.filter(Boolean).length;
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
   const hostName = view.seats.find((seat) => seat?.isHost)?.name ?? 'the host';
   return (
     <section className="lobby">
       <h2>{players < 2 ? 'Who is playing?' : `${players} at the table`}</h2>
-      <p>Send this link to your friends. They sit down as soon as they open it.</p>
+      <p>{local ? 'Local game. Open the link in another browser on this computer to join.' : 'Share this link to invite friends to your table.'}</p>
       <Invite tableId={view.id} />
       {view.you.isHost ? (
         <>
@@ -158,7 +169,7 @@ function Lobby({ view, host, onStart }: { view: TableView; host: HostActions; on
 }
 
 /** Big words across the table, like a title card in a film. */
-function Title({ caption, top }: { caption: Caption | null; top: number }) {
+function Title({ caption, top, pot }: { caption: Caption | null; top: number; pot: number }) {
   const [gone, setGone] = useState<string | null>(null);
   const key = caption?.key;
   const passing = caption?.tone === 'allIn';
@@ -178,6 +189,7 @@ function Title({ caption, top }: { caption: Caption | null; top: number }) {
           exit={{ opacity: 0, transition: { duration: 0.25 } }}
         >
           <strong>{caption.text}</strong>
+          {passing && <span>Pot {chips(pot)}</span>}
           {caption.detail && <span>{caption.detail}</span>}
         </motion.div>
       )}

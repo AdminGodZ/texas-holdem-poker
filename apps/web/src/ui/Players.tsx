@@ -1,8 +1,8 @@
 import { BOT_LEVELS, type BotLevel } from '@poker/engine';
 import type { TableView } from '@poker/protocol';
-import { type CSSProperties, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { chips } from '../lib/story.ts';
-import { PLAYER_COLORS } from '../scene/Figure.tsx';
+import { Portrait } from '../scene/Portrait.tsx';
 import { Button, Dialog, Icon, IconButton } from './bits.tsx';
 import { LEVEL_NAMES } from './TableSetup.tsx';
 
@@ -39,12 +39,12 @@ export function Invite({ tableId }: { tableId: string }) {
 }
 
 export function AddBots({ view, onAddBot }: { view: TableView; onAddBot: HostActions['onAddBot'] }) {
-  const full = view.seats.every(Boolean);
+  if (view.seats.every(Boolean)) return null;
   return (
     <div className="add-bots" role="group" aria-label="Add a bot">
-      <span>{full ? 'Every seat is taken' : 'Add a bot'}</span>
+      <span>Add a bot</span>
       {BOT_LEVELS.map((level) => (
-        <Button key={level} disabled={full} onClick={() => onAddBot(level)}>{LEVEL_NAMES[level]}</Button>
+        <Button key={level} onClick={() => onAddBot(level)}>{LEVEL_NAMES[level]}</Button>
       ))}
     </div>
   );
@@ -56,7 +56,8 @@ export function PlayersDialog({ view, onClose, onAddBot, onRemove }: { view: Tab
     <Dialog title="At this table" onClose={onClose}>
       <ul className="people">
         {view.seats.map((seat) => seat && (
-          <li key={seat.seat} style={{ '--accent': PLAYER_COLORS[seat.seat] } as CSSProperties}>
+          <li key={seat.seat}>
+            <Portrait seat={seat.seat} />
             <span>
               <strong>{seat.name}{seat.seat === view.you.seat && ' (you)'}</strong>
               <small>

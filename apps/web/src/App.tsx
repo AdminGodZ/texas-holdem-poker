@@ -7,17 +7,13 @@ import { closeSocket, useTableConnection } from './lib/connection.ts';
 import { navigate, useTableId } from './lib/route.ts';
 import { sceneSound } from './lib/score.ts';
 import { useSettings } from './lib/settings.ts';
-import { DEMO_VIEW } from './scene/demo.ts';
-import { Scene } from './scene/Scene.tsx';
+import { Saloon, Scene } from './scene/Scene.tsx';
 import { useLayout } from './scene/useLayout.ts';
 import { Home } from './ui/Home.tsx';
 import { TableScreen } from './ui/TableScreen.tsx';
 import { Tags } from './ui/Tags.tsx';
 
 const NOTICE_MS = 8000;
-
-/** The game behind the home screen makes no noise. */
-const silence = () => undefined;
 
 export function App() {
   const settings = useSettings();
@@ -63,12 +59,11 @@ export function App() {
   const still = settings.motion === 'calm';
   return (
     <MotionConfig reducedMotion={still ? 'always' : 'never'}>
-      <Scene
-        view={view ?? DEMO_VIEW} layout={layout} shot={view ? 'table' : 'home'} still={still} sound={view ? sceneSound : silence}
-        storm={storm} cinema={Boolean(hand?.runout && !hand.result)}
-      >
-        {view && <Tags view={view} layout={layout} reactions={connection.reactions} />}
-      </Scene>
+      {view ? (
+        <Scene view={view} layout={layout} still={still} sound={sceneSound} storm={storm} cinema={Boolean(hand?.runout && !hand.result)}>
+          <Tags view={view} layout={layout} reactions={connection.reactions} />
+        </Scene>
+      ) : <Saloon still={still} />}
       <AnimatePresence>
         {view ? (
           <TableScreen key="table" view={view} layout={layout} connection={connection} />

@@ -12,14 +12,18 @@ Made for desktop browsers. Tested in Chromium and Firefox.
 
 ## Run it
 
-You need Node 24 or newer.
+You need Node 24 or newer. On macOS, double-click **Play Poker.command** in Finder. It starts the game and opens your browser. Leave the Terminal window open while playing. Press Control-C in that window to stop the game.
+
+From a terminal in the project directory, run
 
 ```sh
 npm install
 npm run dev
 ```
 
-Open http://localhost:5173. No database setup is needed: without `DATABASE_URL`, the server keeps its data in a small built-in Postgres in `apps/server/.data`.
+Once the terminal prints the address, open http://localhost:5173/. You can also run `npm run play` to open the browser automatically. The local server listens on this computer only. An invite link works in a second browser on the same computer. For friends on other computers, use the hosting setup below.
+
+No database setup is needed. Without `DATABASE_URL`, the server keeps its data in a small built-in Postgres in `apps/server/.data`.
 
 ## Check it
 

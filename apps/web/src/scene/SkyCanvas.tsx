@@ -1,12 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { seeded } from './sky.ts';
 
 interface Props {
-  /** How visible the stars are, from 0 to 1. */
-  stars: number;
   storm: boolean;
-  /** Turns off twinkling, shooting stars and lightning. */
-  still: boolean;
   onThunder: () => void;
 }
 
@@ -16,7 +11,8 @@ interface Bolt {
   born: number;
 }
 
-const STAR_COUNT = 190;
+const STAR_COUNT = 90;
+const BRIGHTNESS = 0.42;
 const FRAME_MS = 1000 / 24;
 
 function jagged(from: [number, number], to: [number, number], spread: number): [number, number][] {
@@ -34,20 +30,18 @@ function jagged(from: [number, number], to: [number, number], spread: number): [
 }
 
 /** Stars, the odd shooting star, and lightning while the storm is up. */
-export function SkyCanvas({ stars, storm, still, onThunder }: Props) {
+export function SkyCanvas({ storm, onThunder }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const latest = useRef({ stars, storm, onThunder });
+  const latest = useRef({ storm, onThunder });
   useEffect(() => {
-    latest.current = { stars, storm, onThunder };
+    latest.current = { storm, onThunder };
   });
 
-  // A still picture is drawn once, so it has to be drawn again when the stars change.
-  const drawnFor = still ? stars : 0;
   useEffect(() => {
     const element = canvas.current;
     const context = element?.getContext('2d');
     if (!element || !context) return;
-    const random = seeded(5);
+    const random = Math.random;
     const field = Array.from({ length: STAR_COUNT }, () => ({
       x: random(), y: random() ** 1.25, size: 0.5 + random() ** 5 * 1.7, phase: random() * 6.28, speed: 0.5 + random() * 1.8, warm: random() > 0.75,
     }));
@@ -63,13 +57,10 @@ export function SkyCanvas({ stars, storm, still, onThunder }: Props) {
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
     };
     resize();
-    const observer = new ResizeObserver(() => {
-      resize();
-      if (still) draw(0);
-    });
+    const observer = new ResizeObserver(resize);
     observer.observe(element);
 
-    let visible = latest.current.stars;
+    let visible = BRIGHTNESS;
     let comet: { x: number; y: number; born: number } | null = null;
     let nextComet = 9000 + Math.random() * 15_000;
     let bolt: Bolt | null = null;
@@ -86,11 +77,11 @@ export function SkyCanvas({ stars, storm, still, onThunder }: Props) {
 
     const draw = (time: number) => {
       const state = latest.current;
-      visible += ((state.storm ? state.stars * 0.15 : state.stars) - visible) * (still ? 1 : 0.03);
+      visible += ((state.storm ? 0.06 : BRIGHTNESS) - visible) * 0.03;
       context.clearRect(0, 0, width, height);
       if (visible > 0.02) {
         for (const star of field) {
-          const twinkle = still ? 0.8 : 0.62 + 0.38 * Math.sin(time * 0.001 * star.speed + star.phase);
+          const twinkle = 0.62 + 0.38 * Math.sin(time * 0.001 * star.speed + star.phase);
           context.globalAlpha = visible * twinkle * (1 - star.y * 0.7);
           context.fillStyle = star.warm ? '#ffe3c0' : '#eef0ff';
           context.beginPath();
@@ -98,7 +89,6 @@ export function SkyCanvas({ stars, storm, still, onThunder }: Props) {
           context.fill();
         }
       }
-      if (still) return;
 
       if (time > nextComet && visible > 0.35) {
         comet = { x: (0.1 + Math.random() * 0.5) * width, y: Math.random() * height * 0.25, born: time };
@@ -152,10 +142,6 @@ export function SkyCanvas({ stars, storm, still, onThunder }: Props) {
       context.globalAlpha = 1;
     };
 
-    if (still) {
-      draw(0);
-      return () => observer.disconnect();
-    }
     let frame = 0;
     let last = 0;
     const loop = (time: number) => {
@@ -169,7 +155,7 @@ export function SkyCanvas({ stars, storm, still, onThunder }: Props) {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [still, drawnFor]);
+  }, []);
 
   return <canvas ref={canvas} className="sky-canvas" aria-hidden />;
 }

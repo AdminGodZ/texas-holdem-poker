@@ -12,20 +12,20 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "concurrently -k -n server,web -c blue,magenta \"npm run dev -w @poker/server\" \"npm run dev -w @poker/web\"",
+    "dev": "npm run dev -w @poker/server",
     "build": "npm run build -w @poker/web",
     "start": "npm run start -w @poker/server",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p . && tsc -p e2e",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
     "test:e2e": "npm run build && playwright test",
-    "check": "npm run lint && npm run typecheck && npm test && npm run test:e2e"
+    "check": "npm run lint && npm run typecheck && npm test && npm run test:e2e",
+    "play": "npm run dev -w @poker/server -- --open"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
-    "concurrently": "^10.1.0",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.1",
