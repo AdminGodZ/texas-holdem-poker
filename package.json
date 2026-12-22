@@ -1,0 +1,36 @@
+{
+  "name": "texas-holdem-poker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Online Texas Hold'em against friends or bots, with play money.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @poker/server",
+    "build": "npm run build -w @poker/web",
+    "start": "npm run start -w @poker/server",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p . && tsc -p e2e",
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run",
+    "test:e2e": "npm run build && playwright test",
+    "check": "npm run lint && npm run typecheck && npm test && npm run test:e2e",
+    "play": "npm run dev -w @poker/server -- --open"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}
