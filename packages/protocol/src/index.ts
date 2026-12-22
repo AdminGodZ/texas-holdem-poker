@@ -1,6 +1,6 @@
 import { type ActionLabel, BOT_LEVELS, type BotLevel, type Card, type HandResult, type LegalActions, type Street } from '@poker/engine';
 import { z } from 'zod';
-
+import { problems } from './messages.ts';
 import { REACTIONS, SEAT_COUNT, SMALL_BLINDS, STARTING_CHIPS, TURN_SECONDS } from './options.ts';
 
 export * from './options.ts';
@@ -13,14 +13,14 @@ export type Reaction = (typeof REACTIONS)[number];
 export const usernameSchema = z
   .string()
   .trim()
-  .min(3, 'Use at least 3 characters for your username.')
-  .max(16, 'Use at most 16 characters for your username.')
-  .regex(/^[A-Za-z0-9_-]+$/, 'Usernames can only have letters, numbers, hyphens and underscores.');
+  .min(3, problems.shortName)
+  .max(16, problems.longName)
+  .regex(/^[A-Za-z0-9_-]+$/, problems.invalidName);
 
 export const passwordSchema = z
   .string()
-  .min(8, 'Use at least 8 characters for your password.')
-  .max(128, 'Use at most 128 characters for your password.');
+  .min(8, problems.shortPassword)
+  .max(128, problems.longPassword);
 
 export const registerSchema = z.object({ username: usernameSchema, password: passwordSchema });
 /** Looser than registration, so sign-in never hints at which part of the input was wrong. */

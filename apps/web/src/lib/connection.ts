@@ -1,8 +1,10 @@
 import type { ClientToServerEvents, Reaction, Reply, ServerToClientEvents, TableView } from '@poker/protocol';
+import { problems } from '@poker/protocol/messages';
 import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
+import { useText } from '../i18n/index.ts';
 import { playEvents } from './score.ts';
-import { type Caption, captionAfter, describe, eventsBetween } from './story.ts';
+import { type Caption, captionAfter, type CaptionEvent, describe, eventsBetween, type StoryEvent } from './story.ts';
 
 type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -24,7 +26,7 @@ class Refusal extends Error {}
 /** Sends a request and resolves with the answer, or throws with a message for the player. */
 export function ask<T extends object = object>(send: (socket: GameSocket, ack: (reply: Reply<T>) => void) => void): Promise<T> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('The game server is not answering. Check your connection.')), TIMEOUT_MS);
+    const timer = setTimeout(() => reject(new Error(problems.timeout)), TIMEOUT_MS);
     send(getSocket(), (reply) => {
       clearTimeout(timer);
       if (reply.ok) resolve(reply);
@@ -58,7 +60,8 @@ interface Handlers {
 
 /** Joins a table and keeps up with it, also through lost connections. The handlers must not change between renders. */
 export function useTableConnection(tableId: string | null, { onSignedOut, onClosed }: Handlers): TableConnection {
-  const [state, setState] = useState<{ view: TableView; caption: Caption | null; news: string } | null>(null);
+  const t = useText();
+  const [state, setState] = useState<{ view: TableView; caption: CaptionEvent | null; news: StoryEvent[] } | null>(null);
   const [online, setOnline] = useState(true);
   const [reactions, setReactions] = useState<ShownReaction[]>([]);
   const counter = useRef(0);
@@ -92,11 +95,10 @@ export function useTableConnection(tableId: string | null, { onSignedOut, onClos
       last = view;
       playEvents(events, view);
       const caption = captionAfter(events, view);
-      const news = events.map((event) => describe(event, view)).map((words) => words && [words.text, words.detail].filter(Boolean).join(', ')).filter(Boolean);
       setState((before) => ({
         view,
         caption: caption === undefined ? (before?.caption ?? null) : caption,
-        news: news.length ? `${news.join('. ')}.` : (before?.news ?? ''),
+        news: events.length ? events : (before?.news ?? []),
       }));
     };
     const reacted = (event: { seat: number; reaction: Reaction }) => {
@@ -127,10 +129,14 @@ export function useTableConnection(tableId: string | null, { onSignedOut, onClos
   }, [tableId, onSignedOut, onClosed]);
 
   const mine = state?.view.id === tableId ? state : null;
+  const caption = mine?.caption;
+  const words = mine && caption && describe(caption.event, mine.view, t);
+  const news = mine?.news.map((event) => describe(event, mine.view, t))
+    .map((item) => item && [item.text, item.detail].filter(Boolean).join(', ')).filter(Boolean);
   return {
     view: mine?.view ?? null,
-    caption: mine?.caption ?? null,
-    news: mine?.news ?? '',
+    caption: caption && words ? { key: caption.key, tone: caption.tone, ...words } : null,
+    news: news?.length ? `${news.join('. ')}.` : '',
     online,
     reactions,
   };

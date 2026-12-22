@@ -6,6 +6,7 @@ import { audio } from './lib/audio.ts';
 import { closeSocket, useTableConnection } from './lib/connection.ts';
 import { navigate, useTableId } from './lib/route.ts';
 import { sceneSound } from './lib/score.ts';
+import { texts } from './i18n/index.ts';
 import { useSettings } from './lib/settings.ts';
 import { Saloon, Scene } from './scene/Scene.tsx';
 import { useLayout } from './scene/useLayout.ts';
@@ -17,6 +18,7 @@ const NOTICE_MS = 8000;
 
 export function App() {
   const settings = useSettings();
+  const t = texts[settings.language];
   const layout = useLayout();
   const tableId = useTableId();
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
@@ -56,6 +58,11 @@ export function App() {
     document.documentElement.dataset.deck = settings.deck;
   }, [settings.deck]);
 
+  useEffect(() => {
+    document.documentElement.lang = t.lang;
+    document.querySelector('meta[name="description"]')?.setAttribute('content', t.description);
+  }, [t]);
+
   const still = settings.motion === 'calm';
   return (
     <MotionConfig reducedMotion={still ? 'always' : 'never'}>
@@ -76,7 +83,7 @@ export function App() {
           )
         )}
       </AnimatePresence>
-      {tableId && account && !view && <p className="notice connecting" role="status">Connecting to the table.</p>}
+      {tableId && account && !view && <p className="notice connecting" role="status">{t.connecting}</p>}
     </MotionConfig>
   );
 }

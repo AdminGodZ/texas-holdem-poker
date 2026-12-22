@@ -1,18 +1,19 @@
 import type { Account, OpenTable } from '@poker/protocol';
+import { problems } from '@poker/protocol/messages';
 import { AnimatePresence, motion } from 'motion/react';
 import { type ReactNode, type SubmitEvent, useEffect, useState } from 'react';
+import { useText } from '../i18n/index.ts';
 import { ApiError, changePassword, login, logout, register } from '../lib/api.ts';
 import { audio } from '../lib/audio.ts';
 import { ask, closeSocket } from '../lib/connection.ts';
 import { navigate, readTableCode, tablePath } from '../lib/route.ts';
-import { chips } from '../lib/story.ts';
 import { updateSettings, useSettings } from '../lib/settings.ts';
 import { Portrait } from '../scene/Portrait.tsx';
-import { Wordmark } from './Wordmark.tsx';
 import { Button, Field, Icon, IconButton, messageOf, Problem } from './bits.tsx';
 import { RankingsDialog } from './Rankings.tsx';
-import { SettingsDialog } from './Settings.tsx';
+import { LanguageSwitch, SettingsDialog } from './Settings.tsx';
 import { TableSetup } from './TableSetup.tsx';
+import { Wordmark } from './Wordmark.tsx';
 
 type Page = 'menu' | 'register' | 'login' | 'bots' | 'friends' | 'join' | 'account';
 
@@ -27,6 +28,7 @@ interface Props {
 }
 
 export function Home({ account, onAccount, invited, notice, onRetry }: Props) {
+  const t = useText();
   const { muted } = useSettings();
   const [page, setPage] = useState<Page>('menu');
   const [window, setWindow] = useState<'settings' | 'rankings' | null>(null);
@@ -46,9 +48,9 @@ export function Home({ account, onAccount, invited, notice, onRetry }: Props) {
     if (page === 'register' || page === 'login') content = <SignIn key={page} mode={page} onDone={signedIn} onSwitch={go} onBack={back} />;
     else {
       content = (
-        <Menu intro={invited ? 'You are invited to a table. Sign in or create an account to join.' : 'Play with friends, bots, or both.'}>
-          <MenuItem title="Create an account" icon="addUser" onClick={() => go('register')} />
-          <MenuItem title="Sign in" icon="login" onClick={() => go('login')} />
+        <Menu intro={invited ? t.invited : t.intro}>
+          <MenuItem title={t.create} icon="addUser" onClick={() => go('register')} />
+          <MenuItem title={t.login} icon="login" onClick={() => go('login')} />
         </Menu>
       );
     }
@@ -60,18 +62,19 @@ export function Home({ account, onAccount, invited, notice, onRetry }: Props) {
   return (
     <motion.main className="home" exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
       {account && page === 'menu' && (
-        <button type="button" aria-label={`Your account, ${account.username}`} className="profile" onClick={() => go('account')}>
+        <button type="button" aria-label={`${t.account}, ${account.username}`} className="profile" onClick={() => go('account')}>
           <Portrait seat={0} />{account.username}<Icon name="back" />
         </button>
       )}
       <div className="home-corner">
-        <IconButton icon={muted ? 'muted' : 'sound'} label={muted ? 'Turn sound on' : 'Turn sound off'} onClick={() => updateSettings({ muted: !muted })} />
-        <IconButton icon="cards" label="Which hand wins" onClick={() => setWindow('rankings')} />
-        <IconButton icon="settings" label="Settings" onClick={() => setWindow('settings')} />
+        <LanguageSwitch compact />
+        <IconButton icon={muted ? 'muted' : 'sound'} label={muted ? t.soundOn : t.soundOff} onClick={() => updateSettings({ muted: !muted })} />
+        <IconButton icon="cards" label={t.rankings} onClick={() => setWindow('rankings')} />
+        <IconButton icon="settings" label={t.settings} onClick={() => setWindow('settings')} />
       </div>
       <div className="home-column" data-page={page}>
         <Wordmark />
-        {notice && <p className="home-notice" role="status">{notice}</p>}
+        {notice && <p className="home-notice" role="status">{t.error(notice)}</p>}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={account ? page : `${String(account)}-${page}`}
@@ -83,7 +86,7 @@ export function Home({ account, onAccount, invited, notice, onRetry }: Props) {
           </motion.div>
         </AnimatePresence>
       </div>
-      {page === 'menu' && <div className="play-money"><span aria-hidden>♠</span> Play money only <span aria-hidden>♠</span></div>}
+      {page === 'menu' && <div className="play-money"><span aria-hidden>♠</span> {t.playMoney} <span aria-hidden>♠</span></div>}
       {window === 'settings' && <SettingsDialog onClose={() => setWindow(null)} />}
       {window === 'rankings' && <RankingsDialog onClose={() => setWindow(null)} />}
     </motion.main>
@@ -116,6 +119,7 @@ function MenuItem({ title, detail, icon, onClick }: {
 }
 
 function MainMenu({ account, go }: { account: Account; go: (page: Page) => void }) {
+  const t = useText();
   const [open, setOpen] = useState<OpenTable[]>([]);
   useEffect(() => {
     let current = true;
@@ -129,40 +133,41 @@ function MainMenu({ account, go }: { account: Account; go: (page: Page) => void 
   }, []);
 
   return (
-    <Menu intro={`Good to see you, ${account.username}.`}>
+    <Menu intro={t.welcome(account.username)}>
       {open.map((table) => (
         <MenuItem
           key={table.id}
-          icon="cards" title="Back to your table"
-          detail={`${table.hostName === account.username ? 'Your' : `${table.hostName}'s`} table ${table.id}, ${table.players} ${table.players === 1 ? 'player' : 'players'}`}
+          icon="cards" title={t.resume}
+          detail={t.resumeDetail(table.hostName === account.username ? null : table.hostName, table.id, table.players)}
           onClick={() => navigate(tablePath(table.id))}
         />
       ))}
-      <MenuItem icon="bot" title="Play with bots" onClick={() => go('bots')} />
-      <MenuItem icon="people" title="Play with friends" onClick={() => go('friends')} />
-      <MenuItem icon="link" title="Join a table" onClick={() => go('join')} />
+      <MenuItem icon="bot" title={t.bots} onClick={() => go('bots')} />
+      <MenuItem icon="people" title={t.friends} onClick={() => go('friends')} />
+      <MenuItem icon="link" title={t.join} onClick={() => go('join')} />
     </Menu>
   );
 }
 
 function SignIn({ mode, onDone, onSwitch, onBack }: { onBack: () => void; mode: 'register' | 'login'; onDone: (account: Account) => void; onSwitch: (page: Page) => void }) {
+  const t = useText();
   const fresh = mode === 'register';
   const { busy, problem, submit } = useForm(async (values) => {
     onDone(await (fresh ? register : login)(values.username ?? '', values.password ?? ''));
   });
   return (
     <form className="panel" onSubmit={submit}>
-      <IconButton icon="close" label="Back" onClick={onBack} />
-      <h2>{fresh ? 'Create an account' : 'Sign in'}</h2>
-      <Field label="Username" name="username" autoComplete="username" autoFocus maxLength={fresh ? 16 : 64} {...(fresh && { hint: '3–16 letters, numbers, hyphens or underscores.' })} />
+      <IconButton icon="close" label={t.back} onClick={onBack} />
+      <h2>{fresh ? t.create : t.login}</h2>
+      <Field label={t.username} name="username" autoComplete="username" autoFocus maxLength={fresh ? 16 : 64} {...(fresh && { hint: t.usernameHint })} />
       <Field
-        label="Password" name="password" type="password" autoComplete={fresh ? 'new-password' : 'current-password'} maxLength={128}
-        {...(fresh && { hint: 'Use at least 8 characters. Save your password, as there’s no email reset.' })}
+        label={t.password} name="password" type="password" autoComplete={fresh ? 'new-password' : 'current-password'} maxLength={128}
+        {...(fresh && { hint: t.passwordHint })}
       />
       <Problem>{problem}</Problem>
       <div className="panel-actions">
-        <Button look="ember" type="submit" disabled={busy}>{fresh ? 'Create account' : 'Sign in'}</Button>
-        <Button look="quiet" onClick={() => onSwitch(fresh ? 'login' : 'register')}>{fresh ? 'I have an account' : 'Create an account'}</Button>
+        <Button look="ember" type="submit" disabled={busy}>{fresh ? t.register : t.login}</Button>
+        <Button look="quiet" onClick={() => onSwitch(fresh ? 'login' : 'register')}>{fresh ? t.existing : t.create}</Button>
       </div>
     </form>
   );
@@ -188,26 +193,28 @@ function useForm(send: (values: Partial<Record<string, string>>) => Promise<void
 }
 
 function JoinTable({ onBack }: { onBack: () => void }) {
+  const t = useText();
   const { busy, problem, submit } = useForm(({ code }) => {
     const id = readTableCode(code ?? '');
-    if (!id) return Promise.reject(new ApiError('That is not a table code. It has six letters and numbers.'));
+    if (!id) return Promise.reject(new ApiError(problems.invalidCode));
     navigate(tablePath(id));
     return Promise.resolve();
   });
   return (
     <form className="panel" onSubmit={submit}>
-      <h2>Join a table</h2>
-      <Field label="Table code or link" name="code" autoComplete="off" autoFocus hint="Whoever opened the table can see it at the top of their screen." />
+      <h2>{t.join}</h2>
+      <Field label={t.code} name="code" autoComplete="off" autoFocus hint={t.codeHint} />
       <Problem>{problem}</Problem>
       <div className="panel-actions">
-        <Button look="ember" type="submit" disabled={busy}>Take a seat</Button>
-        <Button look="quiet" onClick={onBack}>Back</Button>
+        <Button look="ember" type="submit" disabled={busy}>{t.sit}</Button>
+        <Button look="quiet" onClick={onBack}>{t.back}</Button>
       </div>
     </form>
   );
 }
 
 function AccountPanel({ account, onAccount, onBack }: { account: Account; onAccount: (account: Account | null) => void; onBack: () => void }) {
+  const t = useText();
   const [changing, setChanging] = useState(false);
   const [changed, setChanged] = useState(false);
   const [leaving, setLeaving] = useState<string | null>(null);
@@ -234,29 +241,29 @@ function AccountPanel({ account, onAccount, onBack }: { account: Account; onAcco
     <div className="panel">
       <h2>{account.username}</h2>
       <dl className="stats">
-        <div><dt>Hands played</dt><dd>{chips(stats.handsPlayed)}</dd></div>
-        <div><dt>Hands won</dt><dd>{chips(stats.handsWon)}{share}</dd></div>
-        <div><dt>Biggest pot won</dt><dd>{chips(stats.biggestPot)}</dd></div>
-        <div><dt>Chips won or lost</dt><dd>{stats.netChips > 0 ? '+' : ''}{chips(stats.netChips)}</dd></div>
+        <div><dt>{t.handsPlayed}</dt><dd>{t.chips(stats.handsPlayed)}</dd></div>
+        <div><dt>{t.handsWon}</dt><dd>{t.chips(stats.handsWon)}{share}</dd></div>
+        <div><dt>{t.biggestPot}</dt><dd>{t.chips(stats.biggestPot)}</dd></div>
+        <div><dt>{t.netChips}</dt><dd>{stats.netChips > 0 ? '+' : ''}{t.chips(stats.netChips)}</dd></div>
       </dl>
       {changing ? (
         <form onSubmit={submit}>
-          <Field label="Current password" name="current" type="password" autoComplete="current-password" autoFocus />
-          <Field label="New password" name="next" type="password" autoComplete="new-password" hint="At least 8 characters." />
+          <Field label={t.currentPassword} name="current" type="password" autoComplete="current-password" autoFocus />
+          <Field label={t.newPassword} name="next" type="password" autoComplete="new-password" hint={t.minimumPassword} />
           <Problem>{problem}</Problem>
           <div className="panel-actions">
-            <Button look="ember" type="submit" disabled={busy}>Save password</Button>
-            <Button look="quiet" onClick={() => setChanging(false)}>Cancel</Button>
+            <Button look="ember" type="submit" disabled={busy}>{t.savePassword}</Button>
+            <Button look="quiet" onClick={() => setChanging(false)}>{t.cancel}</Button>
           </div>
         </form>
       ) : (
         <>
-          {changed && <p className="panel-intro" role="status">Your password is changed. Other devices are signed out.</p>}
+          {changed && <p className="panel-intro" role="status">{t.changed}</p>}
           <Problem>{leaving}</Problem>
           <div className="panel-actions">
-            <Button look="cream" onClick={onBack}>Back</Button>
-            <Button look="quiet" onClick={() => setChanging(true)}>Change password</Button>
-            <Button look="quiet" onClick={() => void signOut()}>Sign out</Button>
+            <Button look="cream" onClick={onBack}>{t.back}</Button>
+            <Button look="quiet" onClick={() => setChanging(true)}>{t.changePassword}</Button>
+            <Button look="quiet" onClick={() => void signOut()}>{t.logout}</Button>
           </div>
         </>
       )}
@@ -265,11 +272,12 @@ function AccountPanel({ account, onAccount, onBack }: { account: Account; onAcco
 }
 
 function Unreachable({ onRetry }: { onRetry: () => void }) {
+  const t = useText();
   return (
     <div className="panel">
-      <h2>No connection</h2>
-      <p className="panel-intro">The game server cannot be reached. Check your connection and try again.</p>
-      <div className="panel-actions"><Button look="ember" onClick={onRetry}>Try again</Button></div>
+      <h2>{t.noConnection}</h2>
+      <p className="panel-intro">{t.error(problems.unreachable)}</p>
+      <div className="panel-actions"><Button look="ember" onClick={onRetry}>{t.retry}</Button></div>
     </div>
   );
 }

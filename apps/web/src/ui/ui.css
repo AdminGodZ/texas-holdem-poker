@@ -665,3 +665,47 @@ input[type='range']::-moz-range-thumb {
 @media (prefers-reduced-motion: reduce) {
   .dialog[open], .reaction-picker, .move { animation: none; }
 }
+
+.language {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 620;
+}
+.language:not(.compact) {
+  margin-top: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.languages {
+  display: flex;
+  padding: 4px;
+  gap: 2px;
+  border-radius: 24px;
+  background: #05141cea;
+  box-shadow: 0 2px 10px #0006;
+  border: 1px solid #dfb57280;
+}
+.languages button {
+  padding: 0 15px;
+  min-height: 34px;
+  border-radius: 20px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--cream);
+  font-size: 15px;
+}
+.compact .languages button { width: 40px; padding: 0; font-size: 14px; font-weight: 780; }
+.languages button:hover { color: var(--ember); }
+.languages button[aria-pressed='true'] {
+  background: linear-gradient(#ffdc8a, #eda444);
+  color: #24170b;
+  font-weight: 780;
+}
+:lang(de) .moves .button { font-size: 15px; }
+:lang(de) .moves .button kbd { top: 2px; right: 5px; font-size: 10px; }
+:lang(de) .reaction-picker { grid-template-columns: repeat(7, 50px); }
+:lang(de) .reaction-picker button[data-words] { font-size: 14px; }
+:lang(de) .tag-note { font-size: .85em; }
+:lang(de) .tag:not([data-mine]) .tag-note { max-width: 100%; white-space: normal; text-wrap: balance; }

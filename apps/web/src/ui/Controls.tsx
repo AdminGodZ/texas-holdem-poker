@@ -1,8 +1,8 @@
 import type { Action } from '@poker/engine';
 import type { TableView } from '@poker/protocol';
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { useText } from '../i18n/index.ts';
 import { audio } from '../lib/audio.ts';
-import { chips } from '../lib/story.ts';
 import { Button } from './bits.tsx';
 import { Clock } from './Tags.tsx';
 
@@ -21,6 +21,7 @@ const highestBet = (view: TableView): number => Math.max(0, ...view.seats.map((s
 
 /** Everything you can do at this moment, always in the same corner. */
 export function Controls({ view, onAct, onRebuy, onBack }: Props) {
+  const t = useText();
   const { hand, you } = view;
   const me = you.seat === null ? null : view.seats[you.seat];
   const [plan, setPlan] = useState<{ street: string; plan: Plan } | null>(null);
@@ -28,19 +29,19 @@ export function Controls({ view, onAct, onRebuy, onBack }: Props) {
   const current = plan?.street === street ? plan.plan : null;
 
   if (you.seat === null) {
-    return <Note title="You are watching">{you.queue ? `This table is full. You are number ${you.queue} in line for the next free seat.` : 'This table is full.'}</Note>;
+    return <Note title={t.watch}>{you.queue ? t.queue(you.queue) : t.full}</Note>;
   }
   if (you.outOfChips) {
     return (
       // Comes in late, so it does not cover the hand that just cost you everything.
-      <Note late title="You are out of chips" action={<Button look="ember" onClick={onRebuy}>Get {chips(view.settings.startingChips)} new chips</Button>} />
+      <Note late title={t.broke} action={<Button look="ember" onClick={onRebuy}>{t.rebuy(t.chips(view.settings.startingChips))}</Button>} />
     );
   }
   if (you.away) {
-    return <Note title="You are taking a break" action={<Button look="ember" onClick={onBack}>I am back</Button>}>You keep your seat, and hands go on without you.</Note>;
+    return <Note title={t.onBreak} action={<Button look="ember" onClick={onBack}>{t.return}</Button>}>{t.onBreakHint}</Note>;
   }
-  if (view.phase === 'paused') return <Note title="Waiting for another player">The next hand starts as soon as someone sits down.</Note>;
-  if (!hand || !me?.hand) return hand ? <Note title="You are in with the next hand">This one started without you.</Note> : null;
+  if (view.phase === 'paused') return <Note title={t.waiting}>{t.waitingHint}</Note>;
+  if (!hand || !me?.hand) return hand ? <Note title={t.next}>{t.nextHint}</Note> : null;
   if (hand.result || hand.runout || me.hand.folded || me.hand.allIn) return null;
   if (you.legal && hand.turn) {
     return <Turn key={hand.turn.id} view={view} legal={you.legal} turn={hand.turn} plan={current} onAct={onAct} />;
@@ -57,9 +58,9 @@ export function Controls({ view, onAct, onRebuy, onBack }: Props) {
   const settled = me.hand.lastAction && !me.hand.lastAction.label.endsWith('blind') && toCall === 0;
   if (settled || !hand.turn) return null;
   return (
-    <div className="controls plans" role="group" aria-label="Decide before your turn">
-      <PlanBox label="Check or fold" checked={current?.kind === 'check or fold'} onChange={(on) => choose({ kind: 'check or fold' }, on)} />
-      <PlanBox label={toCall > 0 ? `Call ${chips(toCall)}` : 'Check'} checked={secondOn} onChange={(on) => choose(second, on)} />
+    <div className="controls plans" role="group" aria-label={t.decide}>
+      <PlanBox label={t.checkFold} checked={current?.kind === 'check or fold'} onChange={(on) => choose({ kind: 'check or fold' }, on)} />
+      <PlanBox label={toCall > 0 ? `${t.call} ${t.chips(toCall)}` : t.check} checked={secondOn} onChange={(on) => choose(second, on)} />
     </div>
   );
 }
@@ -94,6 +95,7 @@ function resolve(plan: Plan | null, legal: Legal): Action | null {
 const STEPS = 1000;
 
 function Turn({ view, legal, turn, plan, onAct }: { view: TableView; legal: Legal; turn: { id: number; remainingMs: number; totalMs: number }; plan: Plan | null; onAct: Props['onAct'] }) {
+  const t = useText();
   const { raise } = legal;
   const [to, setTo] = useState(raise?.min ?? 0);
   const [sent, setSent] = useState(false);
@@ -171,15 +173,15 @@ function Turn({ view, legal, turn, plan, onAct }: { view: TableView; legal: Lega
   const portion = (share: number) => bet + (pot + legal.callAmount) * share;
   const presets = raise
     ? [
-        { label: 'Min', amount: raise.min },
-        { label: 'Half pot', amount: portion(0.5) },
-        { label: 'Pot', amount: portion(1) },
-        { label: 'All in', amount: raise.max },
+        { label: t.min, amount: raise.min },
+        { label: t.half, amount: portion(0.5) },
+        { label: t.pot, amount: portion(1) },
+        { label: t.allIn, amount: raise.max },
       ]
     : [];
 
   return (
-    <div className="controls turn" role="group" aria-label="Your turn" data-sent={sent || planned ? true : undefined}>
+    <div className="controls turn" role="group" aria-label={t.turn} data-sent={sent || planned ? true : undefined}>
       <Clock remaining={turn.remainingMs} total={turn.totalMs} />
       {raise && span > 0 && (
         <div className="sizing">
@@ -189,7 +191,7 @@ function Turn({ view, legal, turn, plan, onAct }: { view: TableView; legal: Lega
             ))}
           </div>
           <input
-            type="range" min={0} max={STEPS} value={position} aria-label="Amount to bet" aria-valuetext={chips(to)}
+            type="range" min={0} max={STEPS} value={position} aria-label={t.amount} aria-valuetext={t.chips(to)}
             style={{ '--filled': `${(position / STEPS) * 100}%` } as CSSProperties}
             onKeyDown={slideByKey}
             onChange={(event) => pick(raise.min + span * (Number(event.target.value) / STEPS) ** 2)}
@@ -198,16 +200,16 @@ function Turn({ view, legal, turn, plan, onAct }: { view: TableView; legal: Lega
       )}
       <div className="moves">
         <Button look="plum" disabled={sent || legal.canCheck} onClick={() => act({ type: 'fold' })}>
-          <span>Fold</span><kbd>F</kbd>
+          <span>{t.fold}</span><kbd>F</kbd>
         </Button>
         <Button look="cream" disabled={sent} onClick={() => act({ type: legal.canCheck ? 'check' : 'call' })}>
-          <span>{legal.canCheck ? 'Check' : 'Call'}</span>
-          {!legal.canCheck && <b>{chips(legal.callAmount)}</b>}
+          <span>{legal.canCheck ? t.check : t.call}</span>
+          {!legal.canCheck && <b>{t.chips(legal.callAmount)}</b>}
           <kbd>C</kbd>
         </Button>
         <Button look="ember" disabled={sent || !raise} onClick={() => act({ type: 'raise', to })}>
-          <span>{!raise ? 'Raise' : allIn ? 'All in' : bet > 0 ? 'Raise to' : 'Bet'}</span>
-          {raise && <b>{chips(to)}</b>}
+          <span>{!raise ? t.raise : allIn ? t.allIn : bet > 0 ? t.raiseTo : t.bet}</span>
+          {raise && <b>{t.chips(to)}</b>}
           <kbd>R</kbd>
         </Button>
       </div>

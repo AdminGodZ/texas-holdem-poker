@@ -10,6 +10,8 @@ Texas Hold'em in the browser, with friends, bots or both. Free, with play money.
 
 Made for desktop browsers. Tested in Chromium and Firefox.
 
+Use **EN** or **DE** on the home screen, or switch languages in **Settings** during a hand. Each browser remembers its own choice. Music starts at 15%. Turn it down to zero to silence the opening theme and background music while keeping the game sounds.
+
 ## Run it
 
 You need Node 24 or newer. On macOS, double-click **Play Poker.command** in Finder. It starts the game and opens your browser. Leave the Terminal window open while playing. Press Control-C in that window to stop the game.

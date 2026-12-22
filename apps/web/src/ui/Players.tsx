@@ -1,10 +1,9 @@
 import { BOT_LEVELS, type BotLevel } from '@poker/engine';
 import type { TableView } from '@poker/protocol';
 import { useRef, useState } from 'react';
-import { chips } from '../lib/story.ts';
+import { useText } from '../i18n/index.ts';
 import { Portrait } from '../scene/Portrait.tsx';
 import { Button, Dialog, Icon, IconButton } from './bits.tsx';
-import { LEVEL_NAMES } from './TableSetup.tsx';
 
 export const inviteLink = (tableId: string): string => `${window.location.origin}/table/${tableId}`;
 
@@ -15,6 +14,7 @@ export interface HostActions {
 
 /** Copies the link with one click. The field also works by hand. */
 export function Invite({ tableId }: { tableId: string }) {
+  const t = useText();
   const [copied, setCopied] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const link = inviteLink(tableId);
@@ -29,55 +29,57 @@ export function Invite({ tableId }: { tableId: string }) {
   };
   return (
     <div className="invite">
-      <input ref={field} readOnly value={link} aria-label="Invite link" onFocus={(event) => event.target.select()} />
+      <input ref={field} readOnly value={link} aria-label={t.inviteLink} onFocus={(event) => event.target.select()} />
       <Button look="cream" onClick={() => void share()}>
         <Icon name={copied ? 'check' : 'link'} />
-        <span aria-live="polite">{copied ? 'Copied' : 'Copy link'}</span>
+        <span aria-live="polite">{copied ? t.copied : t.copy}</span>
       </Button>
     </div>
   );
 }
 
 export function AddBots({ view, onAddBot }: { view: TableView; onAddBot: HostActions['onAddBot'] }) {
+  const t = useText();
   if (view.seats.every(Boolean)) return null;
   return (
-    <div className="add-bots" role="group" aria-label="Add a bot">
-      <span>Add a bot</span>
+    <div className="add-bots" role="group" aria-label={t.addBot}>
+      <span>{t.addBot}</span>
       {BOT_LEVELS.map((level) => (
-        <Button key={level} onClick={() => onAddBot(level)}>{LEVEL_NAMES[level]}</Button>
+        <Button key={level} onClick={() => onAddBot(level)}>{t.levels[level]}</Button>
       ))}
     </div>
   );
 }
 
 export function PlayersDialog({ view, onClose, onAddBot, onRemove }: { view: TableView; onClose: () => void } & HostActions) {
+  const t = useText();
   const { isHost } = view.you;
   return (
-    <Dialog title="At this table" onClose={onClose}>
+    <Dialog title={t.atTable} onClose={onClose}>
       <ul className="people">
         {view.seats.map((seat) => seat && (
           <li key={seat.seat}>
             <Portrait seat={seat.seat} />
             <span>
-              <strong>{seat.name}{seat.seat === view.you.seat && ' (you)'}</strong>
+              <strong>{seat.name}{seat.seat === view.you.seat && ` (${t.you.toLowerCase()})`}</strong>
               <small>
                 {[
-                  seat.level ? `${LEVEL_NAMES[seat.level]} bot` : seat.isHost ? 'Host' : 'Player',
-                  seat.connected ? (seat.away ? 'away' : null) : 'disconnected',
+                  seat.level ? t.botLevel[seat.level] : seat.isHost ? t.host : t.player,
+                  seat.connected ? (seat.away ? t.away.toLowerCase() : null) : t.disconnected.toLowerCase(),
                 ].filter(Boolean).join(', ')}
               </small>
             </span>
-            <b>{chips(seat.stack)}</b>
-            {isHost && seat.seat !== view.you.seat && <IconButton icon="close" label={`Remove ${seat.name}`} onClick={() => onRemove(seat.seat)} />}
+            <b>{t.chips(seat.stack)}</b>
+            {isHost && seat.seat !== view.you.seat && <IconButton icon="close" label={t.remove(seat.name)} onClick={() => onRemove(seat.seat)} />}
           </li>
         ))}
       </ul>
-      {view.watching > 0 && <p className="dialog-intro">{view.watching} {view.watching === 1 ? 'person is' : 'people are'} waiting for a seat.</p>}
+      {view.watching > 0 && <p className="dialog-intro">{t.waitingCount(view.watching)}</p>}
       {isHost && <AddBots view={view} onAddBot={onAddBot} />}
-      <h3>Invite friends</h3>
+      <h3>{t.inviteFriends}</h3>
       <Invite tableId={view.id} />
       <p className="dialog-intro">
-        Blinds {view.settings.smallBlind} / {view.settings.smallBlind * 2}, {chips(view.settings.startingChips)} chips to start, {view.settings.turnSeconds} seconds per move.
+        {t.summary(view.settings.smallBlind, t.chips(view.settings.startingChips), view.settings.turnSeconds)}
       </p>
     </Dialog>
   );

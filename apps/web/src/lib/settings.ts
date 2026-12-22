@@ -1,6 +1,9 @@
 import { useSyncExternalStore } from 'react';
 
+export type Language = 'en' | 'de';
+
 export interface Settings {
+  language: Language;
   /** From 0 to 1. */
   effects: number;
   music: number;
@@ -14,8 +17,9 @@ export interface Settings {
 const KEY = 'poker-settings';
 
 const defaults = (): Settings => ({
+  language: /^de(?:-|$)/i.test(navigator.language) ? 'de' : 'en',
   effects: 0.8,
-  music: 0.55,
+  music: 0.15,
   muted: false,
   deck: 'two',
   motion: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'calm' : 'full',
@@ -23,7 +27,11 @@ const defaults = (): Settings => ({
 
 function load(): Settings {
   try {
-    return { ...defaults(), ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>) };
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
+    // Older clients saved every slider when any setting changed, including the old 55% default.
+    if (saved.language === undefined && saved.music === 0.55) delete saved.music;
+    if (saved.language !== 'de' && saved.language !== 'en') delete saved.language;
+    return { ...defaults(), ...saved };
   } catch {
     return defaults();
   }

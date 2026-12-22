@@ -1,7 +1,7 @@
 import type { HandResult } from '@poker/engine';
 import type { HandView, SeatView, TableView } from '@poker/protocol';
-
-export const chips = (amount: number): string => amount.toLocaleString('en-US');
+import { shownText } from '../i18n/cards.ts';
+import type { Text } from '../i18n/index.ts';
 
 /** A title across the table for the moments that matter. */
 export interface Caption {
@@ -63,51 +63,52 @@ export function eventsBetween(before: TableView | null, now: TableView): StoryEv
 }
 
 /** The event in words, for the title on the table and for screen readers. */
-export function describe(event: StoryEvent, view: TableView): { text: string; detail?: string | undefined } | null {
+export function describe(event: StoryEvent, view: TableView, t: Text): { text: string; detail?: string | undefined } | null {
   if (event.kind === 'action') {
     const { label, amount } = event.seat.hand?.lastAction ?? { label: 'check', amount: 0 };
-    const who = event.mine ? 'You' : event.seat.name;
-    const verb = (plain: string) => (event.mine ? plain : `${plain}s`);
-    const said: Record<string, string> = {
-      fold: verb('fold'),
-      check: verb('check'),
-      call: `${verb('call')} ${chips(amount)}`,
-      bet: `${verb('bet')} ${chips(amount)}`,
-      raise: `${verb('raise')} to ${chips(amount)}`,
-      'all in': `${event.mine ? 'are' : 'is'} all in`,
-    };
-    return { text: `${who} ${said[label] ?? label}` };
+    const who = event.mine ? t.you : event.seat.name;
+    if (label === 'small blind' || label === 'big blind') return null;
+    return { text: `${who} ${t.action(event.mine, t.chips(amount))[label]}` };
   }
   if (event.kind === 'result') {
     const { payouts, shown } = event.result;
     const mine = (seat: number) => seat === view.you.seat;
-    const nameOf = (seat: number) => (mine(seat) ? 'You' : (view.seats[seat]?.name ?? 'Someone'));
+    const nameOf = (seat: number) => (mine(seat) ? t.you : (view.seats[seat]?.name ?? t.someone));
     const best = payouts.toSorted((a, b) => Number(mine(b.seat)) - Number(mine(a.seat)) || b.amount - a.amount);
     // With side pots the biggest winner leads, even if you picked up a smaller one.
     if (best.length > 1 && new Set(best.map((p) => p.amount)).size > 1) best.sort((a, b) => b.amount - a.amount);
     const [first, second] = best;
     if (!first) return null;
-    const detail = shown.find((s) => s.seat === first.seat)?.description;
+    const winner = shown.find((s) => s.seat === first.seat);
+    const detail = winner && shownText(winner, t.lang);
     const even = second && first.amount - second.amount <= payouts.length;
-    if (even && best.length === 2) return { text: `${nameOf(first.seat)} and ${mine(second.seat) ? 'you' : nameOf(second.seat)} share the pot`, detail };
-    if (even) return { text: `${best.length} players share the pot`, detail };
-    return { text: `${nameOf(first.seat)} ${mine(first.seat) ? 'win' : 'wins'} ${chips(first.amount)}`, detail };
+    if (even && best.length === 2) {
+      const other = (seat: number) => mine(seat) ? null : nameOf(seat);
+      return { text: t.splitTwo(other(first.seat), other(second.seat)), detail };
+    }
+    if (even) return { text: t.splitMany(best.length), detail };
+    return { text: t.win(nameOf(first.seat), mine(first.seat), t.chips(first.amount)), detail };
   }
-  if (event.kind === 'myTurn') return { text: 'It is your turn' };
+  if (event.kind === 'myTurn') return { text: t.yourMove };
   return null;
 }
 
-/** The title to show after these events: a new one, none, or undefined to leave the old one alone. */
-export function captionAfter(events: readonly StoryEvent[], view: TableView): Caption | null | undefined {
-  let caption: Caption | null | undefined;
+export interface CaptionEvent {
+  key: string;
+  tone: Caption['tone'];
+  event: StoryEvent;
+}
+
+/** Keep events untranslated until render, so changing language never has to rejoin a table. */
+export function captionAfter(events: readonly StoryEvent[], view: TableView): CaptionEvent | null | undefined {
+  let caption: CaptionEvent | null | undefined;
   for (const event of events) {
     const key = `${view.hand?.number}-${event.kind}`;
     if (event.kind === 'hand') caption = null;
     else if (event.kind === 'action' && event.seat.hand?.lastAction?.label === 'all in') {
-      caption = { key: `${key}-${event.seat.seat}`, tone: 'allIn', text: describe(event, view)?.text ?? '' };
+      caption = { key: `${key}-${event.seat.seat}`, tone: 'allIn', event };
     } else if (event.kind === 'result') {
-      const words = describe(event, view);
-      if (words) caption = { key, tone: 'win', ...words };
+      caption = { key, tone: 'win', event };
     }
   }
   return caption;

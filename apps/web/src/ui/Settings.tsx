@@ -1,4 +1,5 @@
 import { parseCards } from '@poker/engine';
+import { useText } from '../i18n/index.ts';
 import { updateSettings, useSettings } from '../lib/settings.ts';
 import { MiniCard } from '../scene/Card.tsx';
 import { Dialog, Slider, Toggle } from './bits.tsx';
@@ -6,25 +7,47 @@ import { Dialog, Slider, Toggle } from './bits.tsx';
 const SAMPLE = parseCards('As Kh Qc Jd');
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
+  const t = useText();
   const settings = useSettings();
   return (
-    <Dialog title="Settings" onClose={onClose}>
-      <Toggle label="Sound" checked={!settings.muted} onChange={(on) => updateSettings({ muted: !on })} />
-      <Slider label="Effects" value={settings.effects} onChange={(effects) => updateSettings({ effects })} />
-      <Slider label="Music" value={settings.music} onChange={(music) => updateSettings({ music })} />
+    <Dialog title={t.settings} onClose={onClose}>
+      <LanguageSwitch />
+      <Toggle label={t.sound} checked={!settings.muted} onChange={(on) => updateSettings({ muted: !on })} />
+      <Slider label={t.effects} value={settings.effects} onChange={(effects) => updateSettings({ effects })} />
+      <Slider label={t.music} value={settings.music} onChange={(music) => updateSettings({ music })} />
       <Toggle
-        label="Four-colour deck"
-        hint="Clubs turn green and diamonds turn blue, so no two suits look alike."
+        label={t.fourColors}
+        hint={t.fourHint}
         checked={settings.deck === 'four'}
         onChange={(on) => updateSettings({ deck: on ? 'four' : 'two' })}
       />
       <div className="sample-cards">{SAMPLE.map((card) => <MiniCard key={card} card={card} />)}</div>
       <Toggle
-        label="Calm picture"
-        hint="No camera moves or flashes. Cards and chips appear in place."
+        label={t.calm}
+        hint={t.calmHint}
         checked={settings.motion === 'calm'}
         onChange={(on) => updateSettings({ motion: on ? 'calm' : 'full' })}
       />
     </Dialog>
+  );
+}
+
+export function LanguageSwitch({ compact = false }: { compact?: boolean }) {
+  const t = useText();
+  return (
+    <div className={compact ? 'language compact' : 'language'}>
+      {!compact && <span>{t.language}</span>}
+      <div className="languages" role="group" aria-label={t.language}>
+        {(['en', 'de'] as const).map((lang) => {
+          const label = lang === 'de' ? 'Deutsch' : 'English';
+          return (
+            <button key={lang} type="button" lang={lang} aria-label={label} title={label} aria-pressed={lang === t.lang}
+              onClick={() => updateSettings({ language: lang })}>
+              {compact ? lang.toUpperCase() : label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

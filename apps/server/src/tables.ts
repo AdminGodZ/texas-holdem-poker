@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
 import type { CreateTable, OpenTable } from '@poker/protocol';
+import { problems } from '@poker/protocol/messages';
 import type { Accounts, User } from './accounts.ts';
 import type { Db } from './db.ts';
 import { Table, TableError, type TableHooks, type TableSnapshot } from './table.ts';
@@ -32,15 +33,15 @@ export class Tables {
 
   create(host: User, input: CreateTable): Table {
     const own = [...this.live.values()].filter((table) => table.has(host.id)).length;
-    if (own >= MAX_TABLES_PER_USER) throw new TableError('You are already at five tables. Leave one first.');
-    if (this.live.size >= MAX_TABLES) throw new TableError('All tables are busy right now. Try again in a few minutes.');
+    if (own >= MAX_TABLES_PER_USER) throw new TableError(problems.tooMany);
+    if (this.live.size >= MAX_TABLES) throw new TableError(problems.busy);
     let id: string;
     do {
       id = Array.from({ length: ID_LENGTH }, () => ID_ALPHABET[randomInt(ID_ALPHABET.length)]).join('');
     } while (this.live.has(id));
 
     const { bots, startNow, ...settings } = input;
-    if (startNow && bots.length === 0) throw new TableError('Add at least one bot to start right away.');
+    if (startNow && bots.length === 0) throw new TableError(problems.noBot);
     const table = Table.create(id, host, settings, bots, this.hooks(id));
     if (startNow) table.start(host.id);
     this.live.set(id, table);

@@ -1,32 +1,34 @@
 import { parseCards } from '@poker/engine';
+import { useText } from '../i18n/index.ts';
 import { MiniCard } from '../scene/Card.tsx';
 import { Dialog } from './bits.tsx';
 
-const HANDS = [
-  ['Royal flush', 'As Ks Qs Js Ts', 'Ten to ace, all one suit'],
-  ['Straight flush', '9h 8h 7h 6h 5h', 'Five in a row, all one suit'],
-  ['Four of a kind', 'Qs Qh Qd Qc 7s', 'Four cards of the same rank'],
-  ['Full house', 'Kh Kc Ks 4d 4s', 'Three of a kind and a pair'],
-  ['Flush', 'Ad Jd 8d 6d 3d', 'Five cards of one suit'],
-  ['Straight', 'Tc 9d 8s 7h 6c', 'Five in a row, any suits'],
-  ['Three of a kind', '8s 8d 8c Kh 4c', 'Three cards of the same rank'],
-  ['Two pair', 'Jh Jc 5s 5d As', 'Two different pairs'],
-  ['Pair', 'Th Ts Ad 7c 2h', 'Two cards of the same rank'],
-  ['High card', 'Ah Qd 9c 6s 3h', 'None of the above. The highest card counts'],
+const hands = [
+  { cards: 'As Ks Qs Js Ts', en: ['Royal flush', 'Ten to ace, all one suit'], de: ['Royal Flush', 'Zehn bis Ass in einer Farbe'] },
+  { cards: '9h 8h 7h 6h 5h', en: ['Straight flush', 'Five in a row, all one suit'], de: ['Straight Flush', 'Fünf aufeinanderfolgende Karten einer Farbe'] },
+  { cards: 'Qs Qh Qd Qc 7s', en: ['Four of a kind', 'Four cards of the same rank'], de: ['Vierling', 'Vier Karten desselben Werts'] },
+  { cards: 'Kh Kc Ks 4d 4s', en: ['Full house', 'Three of a kind and a pair'], de: ['Full House', 'Ein Drilling und ein Paar'] },
+  { cards: 'Ad Jd 8d 6d 3d', en: ['Flush', 'Five cards of one suit'], de: ['Flush', 'Fünf Karten derselben Farbe'] },
+  { cards: 'Tc 9d 8s 7h 6c', en: ['Straight', 'Five in a row, any suits'], de: ['Straße', 'Fünf aufeinanderfolgende Karten'] },
+  { cards: '8s 8d 8c Kh 4c', en: ['Three of a kind', 'Three cards of the same rank'], de: ['Drilling', 'Drei Karten desselben Werts'] },
+  { cards: 'Jh Jc 5s 5d As', en: ['Two pair', 'Two different pairs'], de: ['Zwei Paare', 'Zwei verschiedene Paare'] },
+  { cards: 'Th Ts Ad 7c 2h', en: ['Pair', 'Two cards of the same rank'], de: ['Ein Paar', 'Zwei Karten desselben Werts'] },
+  { cards: 'Ah Qd 9c 6s 3h', en: ['High card', 'None of the above. The highest card counts'], de: ['Hohe Karte', 'Keine der Kombinationen oben. Die höchste Karte zählt.'] },
 ] as const;
 
-const ROWS = HANDS.map(([name, cards, meaning]) => ({ name, cards: parseCards(cards), meaning }));
+const ROWS = hands.map((row) => ({ ...row, cards: parseCards(row.cards) }));
 
 export function RankingsDialog({ onClose }: { onClose: () => void }) {
+  const t = useText();
   return (
-    <Dialog title="Which hand wins" onClose={onClose} wide>
-      <p className="dialog-intro">Best hand first. You use the best five out of your two cards and the five on the table.</p>
+    <Dialog title={t.rankings} onClose={onClose} wide>
+      <p className="dialog-intro">{t.rankIntro}</p>
       <ol className="rankings">
         {ROWS.map((row) => (
-          <li key={row.name}>
+          <li key={row.en[0]}>
             <div>
-              <strong>{row.name}</strong>
-              <small>{row.meaning}</small>
+              <strong>{row[t.lang][0]}</strong>
+              <small>{row[t.lang][1]}</small>
             </div>
             <span className="rank-cards">{row.cards.map((card) => <MiniCard key={card} card={card} />)}</span>
           </li>
