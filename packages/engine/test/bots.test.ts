@@ -62,7 +62,54 @@ function winRates(levels: BotLevel[], hands: number, seed: number): number[] {
   return won.map((chips) => chips / 20 / (hands / 100));
 }
 
+/** Someone opens every hand with a normal raise and then checks or calls. Counts what the bots do about it. */
+function againstRaises(levels: BotLevel[], hands: number, seed: number): { folded: number; gaveUp: number } {
+  const random = seeded(seed);
+  const int = (max: number) => Math.floor(random() * max);
+  let folds = 0;
+  let decisions = 0;
+  let raised = 0;
+  let gaveUp = 0;
+  for (let n = 0; n < hands; n++) {
+    let opened = false;
+    let hand: HandState = startHand({
+      seats: [0, ...levels.map((_, i) => i + 1)].map((seat) => ({ seat, stack: 1000 })),
+      button: n % (levels.length + 1), smallBlind: 5, bigBlind: 10, deck: shuffle(createDeck(), int),
+    });
+    while (hand.phase !== 'complete') {
+      if (hand.phase === 'dealing') {
+        hand = advance(hand);
+        continue;
+      }
+      const view = botView(hand);
+      if (hand.toAct === 0) {
+        const opens = hand.street === 'preflop' && hand.raises === 0 && view.legal.raise !== null;
+        opened ||= opens;
+        hand = applyAction(hand, opens ? { type: 'raise', to: 30 } : { type: view.legal.canCheck ? 'check' : 'call' });
+        continue;
+      }
+      const action = decide(view, levels[hand.toAct! - 1]!, random);
+      if (hand.street === 'preflop') {
+        decisions++;
+        if (action.type === 'fold') folds++;
+      }
+      hand = applyAction(hand, action);
+    }
+    if (opened) raised++;
+    if (opened && hand.board.length === 0) gaveUp++;
+  }
+  return { folded: folds / decisions, gaveUp: gaveUp / raised };
+}
+
 describe('bots', () => {
+  it('play along instead of folding most hands', () => {
+    // The first four bots of a mixed table, which is what a new table starts with.
+    expect(againstRaises(['medium', 'easy', 'hard', 'medium'], 800, 31).folded).toBeLessThan(0.45);
+    for (const level of ['easy', 'medium', 'hard'] as const) {
+      expect(againstRaises([level], 800, 32).gaveUp, `${level} bot folding to a raise`).toBeLessThan(0.3);
+    }
+  });
+
   it('cannot be influenced by cards they should not see', () => {
     const random = seeded(11);
     const int = (max: number) => Math.floor(random() * max);

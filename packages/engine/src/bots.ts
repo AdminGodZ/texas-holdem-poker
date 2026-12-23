@@ -53,6 +53,10 @@ export function botView(state: HandState): BotView {
   };
 }
 
+/**
+ * Every level plays more hands than a careful player would. Bots that fold their way through the
+ * evening are correct and no fun, so the levels differ in how well they play a hand, not in how few.
+ */
 interface Style {
   iterations: number;
   /** Random error added to the bot's read of its own hand. */
@@ -78,12 +82,12 @@ const STYLES: Record<BotLevel, Style> = {
     iterations: 150,
     misread: 0.14,
     readsOpponents: false,
-    open: 0.6,
+    open: 0.7,
     openLate: 0.1,
     openRaise: 0.15,
-    callRaise: 0.42,
+    callRaise: 0.6,
     reraise: 0.015,
-    callMargin: -0.09,
+    callMargin: -0.1,
     valueEdge: 0.42,
     bluff: 0.04,
   },
@@ -91,12 +95,12 @@ const STYLES: Record<BotLevel, Style> = {
     iterations: 400,
     misread: 0.05,
     readsOpponents: false,
-    open: 0.24,
-    openLate: 0.1,
-    openRaise: 0.75,
-    callRaise: 0.2,
+    open: 0.44,
+    openLate: 0.14,
+    openRaise: 0.5,
+    callRaise: 0.46,
     reraise: 0.035,
-    callMargin: 0.04,
+    callMargin: -0.02,
     valueEdge: 0.3,
     bluff: 0.1,
   },
@@ -104,12 +108,12 @@ const STYLES: Record<BotLevel, Style> = {
     iterations: 900,
     misread: 0,
     readsOpponents: true,
-    open: 0.18,
-    openLate: 0.3,
-    openRaise: 1,
-    callRaise: 0.2,
+    open: 0.38,
+    openLate: 0.26,
+    openRaise: 0.75,
+    callRaise: 0.44,
     reraise: 0.06,
-    callMargin: 0.015,
+    callMargin: -0.04,
     valueEdge: 0.24,
     bluff: 0.26,
   },
