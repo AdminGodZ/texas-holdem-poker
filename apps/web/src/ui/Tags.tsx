@@ -4,11 +4,13 @@ import { type CSSProperties, useEffect, useState } from 'react';
 import { holdingText, shownText } from '../i18n/cards.ts';
 import { useText, reactionText } from '../i18n/index.ts';
 import type { ShownReaction } from '../lib/connection.ts';
+import { belowBet } from '../scene/chips.ts';
 import { type Layout, relativeSeat } from '../scene/layout.ts';
 import { Portrait } from '../scene/Portrait.tsx';
 
-/** Your own tag sits below your cards instead of on a figure. */
+/** Your own tag sits at your cards instead of on a figure. */
 export const myTagTop = (layout: Layout): number => {
+  if (!layout.portrait) return layout.places[0]!.tag.y;
   const cards = (layout.places[0]!).cards;
   return cards.y + cards.width * 0.7 + 10 * layout.unit;
 };
@@ -25,6 +27,12 @@ export function Tags({ view, layout, reactions }: { view: TableView; layout: Lay
           {hand.sidePots.length > 1 && <small>{hand.sidePots.map((amount, i) => `${i ? t.side : t.main} ${t.chips(amount)}`).join(', ')}</small>}
         </div>
       )}
+      {!layout.portrait && !hand?.result && view.seats.map((seat) => {
+        const place = seat && layout.places[relativeSeat(seat.seat, you.seat)];
+        if (!place || !seat.hand?.bet) return null;
+        const at = belowBet(seat.hand.bet, place.bet, layout.chip);
+        return <span key={seat.seat} className="bet" style={{ left: at.x, top: at.y }}>{t.chips(seat.hand.bet)}</span>;
+      })}
       {view.seats.map((seat) => {
         const place = seat && layout.places[relativeSeat(seat.seat, you.seat)];
         if (!seat || !place) return null;
@@ -34,7 +42,7 @@ export function Tags({ view, layout, reactions }: { view: TableView; layout: Lay
         const reaction = reactions.find((r) => r.seat === seat.seat);
         return (
           <div key={`${seat.seat}-${seat.name}`} className="tag-place" data-bottom={bottom || undefined} style={{ left: at.x, top: at.y }}>
-            <Tag seat={seat} hand={hand} mine={mine} holding={mine ? holdingText(view, t.lang) : null} />
+            <Tag seat={seat} hand={hand} mine={mine} amounts={layout.portrait} holding={mine ? holdingText(view, t.lang) : null} />
             <AnimatePresence>
               {reaction && (
                 <motion.div
@@ -57,7 +65,8 @@ export function Tags({ view, layout, reactions }: { view: TableView; layout: Lay
   );
 }
 
-function Tag({ seat, hand, mine, holding }: { seat: SeatView; hand: HandView | null; mine: boolean; holding: string | null }) {
+/** `amounts` adds what a move cost. Without it, the number is written next to the chips on the table. */
+function Tag({ seat, hand, mine, amounts, holding }: { seat: SeatView; hand: HandView | null; mine: boolean; amounts: boolean; holding: string | null }) {
   const t = useText();
   const won = hand?.result?.payouts.find((p) => p.seat === seat.seat)?.amount;
   const acting = hand?.toAct === seat.seat && hand.turn;
@@ -81,8 +90,8 @@ function Tag({ seat, hand, mine, holding }: { seat: SeatView; hand: HandView | n
         <span className="move" data-tone="won">+{t.chips(won)}</span>
       ) : last && !hand?.result && !(acting && !last.label.endsWith('blind')) ? (
         <span className="move" data-tone={last.label}>
-          {t.moves[last.label]}
-          {last.amount > 0 && last.label !== 'all in' && ` ${t.chips(last.amount)}`}
+          {last.label === 'raise' && !amounts ? t.raised : t.moves[last.label]}
+          {amounts && last.amount > 0 && last.label !== 'all in' && ` ${t.chips(last.amount)}`}
         </span>
       ) : null}
       <span className="tag-name" title={seat.name}>{mine ? t.you : seat.name}</span>

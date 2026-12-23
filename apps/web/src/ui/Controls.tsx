@@ -19,7 +19,7 @@ interface Props {
 /** The highest bet anyone has in front of them right now. */
 const highestBet = (view: TableView): number => Math.max(0, ...view.seats.map((seat) => seat?.hand?.bet ?? 0));
 
-/** Everything you can do at this moment, always in the same corner. */
+/** Everything you can do at this moment, always in the same row right below your cards. */
 export function Controls({ view, onAct, onRebuy, onBack }: Props) {
   const t = useText();
   const { hand, you } = view;
@@ -77,8 +77,10 @@ function PlanBox({ label, checked, onChange }: { label: string; checked: boolean
 function Note({ title, children, action, late = false }: { title: string; children?: ReactNode; action?: ReactNode; late?: boolean }) {
   return (
     <div className="controls note" role="status" data-late={late || undefined}>
-      <strong>{title}</strong>
-      {children && <p>{children}</p>}
+      <div>
+        <strong>{title}</strong>
+        {children && <p>{children}</p>}
+      </div>
       {action}
     </div>
   );
@@ -162,6 +164,7 @@ function Turn({ view, legal, turn, plan, onAct }: { view: TableView; legal: Lega
 
   // Small bets get most of the slider, because that is where precision matters.
   const span = raise ? raise.max - raise.min : 0;
+  const sizes = raise !== null && span > 0;
   const position = span ? Math.round(Math.sqrt((to - (raise?.min ?? 0)) / span) * STEPS) : STEPS;
   const slideByKey = (event: KeyboardEvent) => {
     const direction = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[event.key];
@@ -183,35 +186,37 @@ function Turn({ view, legal, turn, plan, onAct }: { view: TableView; legal: Lega
   return (
     <div className="controls turn" role="group" aria-label={t.turn} data-sent={sent || planned ? true : undefined}>
       <Clock remaining={turn.remainingMs} total={turn.totalMs} />
-      {raise && span > 0 && (
-        <div className="sizing">
-          <div className="presets">
-            {presets.map(({ label, amount }) => (
-              <button key={label} type="button" disabled={amount < raise.min} onClick={() => { audio.play('ui-tap'); pick(amount); }}>{label}</button>
-            ))}
-          </div>
-          <input
-            type="range" min={0} max={STEPS} value={position} aria-label={t.amount} aria-valuetext={t.chips(to)}
-            style={{ '--filled': `${(position / STEPS) * 100}%` } as CSSProperties}
-            onKeyDown={slideByKey}
-            onChange={(event) => pick(raise.min + span * (Number(event.target.value) / STEPS) ** 2)}
-          />
-        </div>
-      )}
-      <div className="moves">
-        <Button look="plum" disabled={sent || legal.canCheck} onClick={() => act({ type: 'fold' })}>
+      <div className="moves" data-sizing={sizes || undefined}>
+        <Button look="plum" className="fold" disabled={sent || legal.canCheck} onClick={() => act({ type: 'fold' })}>
           <span>{t.fold}</span><kbd>F</kbd>
         </Button>
-        <Button look="cream" disabled={sent} onClick={() => act({ type: legal.canCheck ? 'check' : 'call' })}>
+        <Button look="cream" className="stay" disabled={sent} onClick={() => act({ type: legal.canCheck ? 'check' : 'call' })}>
           <span>{legal.canCheck ? t.check : t.call}</span>
           {!legal.canCheck && <b>{t.chips(legal.callAmount)}</b>}
           <kbd>C</kbd>
         </Button>
-        <Button look="ember" disabled={sent || !raise} onClick={() => act({ type: 'raise', to })}>
-          <span>{!raise ? t.raise : allIn ? t.allIn : bet > 0 ? t.raiseTo : t.bet}</span>
-          {raise && <b>{t.chips(to)}</b>}
-          <kbd>R</kbd>
-        </Button>
+        {sizes && (
+          <div className="sizing">
+            <div className="presets">
+              {presets.map(({ label, amount }) => (
+                <button key={label} type="button" disabled={amount < raise.min} onClick={() => { audio.play('ui-tap'); pick(amount); }}>{label}</button>
+              ))}
+            </div>
+            <input
+              type="range" min={0} max={STEPS} value={position} aria-label={t.amount} aria-valuetext={t.chips(to)}
+              style={{ '--filled': `${(position / STEPS) * 100}%` } as CSSProperties}
+              onKeyDown={slideByKey}
+              onChange={(event) => pick(raise.min + span * (Number(event.target.value) / STEPS) ** 2)}
+            />
+          </div>
+        )}
+        {raise && (
+          <Button look="ember" className="raise" disabled={sent} onClick={() => act({ type: 'raise', to })}>
+            <span>{allIn ? t.allIn : bet > 0 ? t.raiseTo : t.bet}</span>
+            <b>{t.chips(to)}</b>
+            <kbd>R</kbd>
+          </Button>
+        )}
       </div>
     </div>
   );

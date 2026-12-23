@@ -86,9 +86,15 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
       <div className="bar">
         <IconButton icon="back" label={t.leaveTable} onClick={() => setOpen('leave')} />
         <div className="table-code">
-          <span>{t.table} <b>{view.id}</b></span>
           <span>{t.blinds} {view.settings.smallBlind} / {view.settings.smallBlind * 2}</span>
+          <span>{t.table} <b>{view.id}</b></span>
         </div>
+        {view.hand && (
+          <div className="hand-stage">
+            <strong>{view.hand.result ? t.result : view.hand.street === 'preflop' ? 'Pre-flop' : view.hand.street}</strong>
+            <span>{t.hand} {view.hand.number}</span>
+          </div>
+        )}
         <span className="spacer" />
         <IconButton icon="cards" label={t.rankings} onClick={() => setOpen('rankings')} />
         <IconButton icon="people" label={t.players} onClick={() => setOpen('players')} />
@@ -101,12 +107,6 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
 
       {seated && view.phase !== 'lobby' && (
         <div className="corner">
-          {view.hand && (
-            <div className="hand-stage">
-              <span>{t.hand} #{view.hand.number}</span>
-              <strong>{view.hand.result ? t.result : view.hand.street === 'preflop' ? 'Pre-flop' : view.hand.street}</strong>
-            </div>
-          )}
           <Reactions onPick={(reaction) => tell((socket, ack) => socket.emit('table:react', { reaction }, ack))} />
           {!you.away && !you.outOfChips && (
             <IconButton icon="away" label={t.break} onClick={() => tell((socket, ack) => socket.emit('table:away', { away: true }, ack))} />

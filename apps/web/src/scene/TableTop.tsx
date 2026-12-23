@@ -1,8 +1,5 @@
 import { memo } from 'react';
 import { CARD_RATIO, type Layout } from './layout.ts';
-import { SUIT_PATHS } from './suits.ts';
-
-const inlays = Array.from({ length: 32 }, (_, i) => Math.PI * (i + .5) / 16);
 
 /** The playing surface and the rail share the same ellipse as the seat layout. */
 export const TableTop = memo(function TableTop({ layout, lobby }: { layout: Layout; lobby: boolean }) {
@@ -13,11 +10,11 @@ export const TableTop = memo(function TableTop({ layout, lobby }: { layout: Layo
     <svg className="table-top" width={width} height={height} aria-hidden>
       <defs>
         <radialGradient id="felt" cx=".5" cy=".42" r=".6">
-          <stop stopColor="#228967" />
-          <stop offset=".44" stopColor="#11684e" />
-          <stop offset=".76" stopColor="#064638" />
-          <stop offset=".89" stopColor="#022e28" />
-          <stop offset="1" stopColor="#001917" />
+          <stop stopColor="#1c7a5c" />
+          <stop offset=".34" stopColor="#115c47" />
+          <stop offset=".68" stopColor="#063c31" />
+          <stop offset=".88" stopColor="#032822" />
+          <stop offset="1" stopColor="#011714" />
         </radialGradient>
         <linearGradient id="leather" x2="0.1" y2="1">
           <stop stopColor="#693322" />
@@ -56,31 +53,18 @@ export const TableTop = memo(function TableTop({ layout, lobby }: { layout: Layo
         </radialGradient>
       </defs>
       <ellipse {...ring(rail * 3, rail * 1.2)} fill="url(#ground-shadow)" />
-      <ellipse {...ring(rail, rail * .56)} fill="#130905" stroke="#080808" strokeWidth={4 * unit} />
-      <ellipse {...ring(rail, rail * .38)} fill="#402115" stroke="url(#brass)" strokeWidth={1.6 * unit} />
-      <ellipse {...ring(rail, rail * .29)} fill="#190e0d" />
-      <ellipse {...ring(rail)} fill="url(#leather)" stroke="url(#brass)" strokeWidth={2.2 * unit} />
-      <ellipse {...ring(rail * .84)} stroke="#f4c285" strokeOpacity=".43" strokeDasharray={4 * unit} fill="none" />
-      <ellipse {...ring(rail * .52)} fill="url(#wood)" stroke="#100b0a" strokeWidth={5 * unit} />
-      <ellipse {...ring(rail * .5)} fill="none" stroke="url(#brass)" strokeWidth={1.4 * unit} />
-      <ellipse {...ring(rail * .11)} fill="#1b0a06" />
-      <ellipse {...ring(0)} fill="url(#felt)" stroke="url(#brass)" strokeWidth={3 * unit} />
-      <ellipse {...ring(rail)} fill="url(#texture)" opacity=".36" style={{ mixBlendMode: 'soft-light' }} />
-      {inlays.map((angle) => {
-        const dx = Math.cos(angle) * (rx + rail * .31);
-        const dy = Math.sin(angle) * (ry + rail * .31);
-        const turn = Math.atan2(ry * Math.cos(angle), -rx * Math.sin(angle)) * 180 / Math.PI;
-        return <path key={angle} d="M-8 0 0-3 8 0 0 3Z" fill="#ffe4a3" transform={`translate(${x + dx} ${y + dy}) rotate(${turn}) scale(${unit})`} />;
-      })}
-      <g fill="none" stroke="#ffe09f" opacity={lobby ? 0 : .35}>
-        <ellipse cx={x} cy={y} rx={rx * .725} ry={ry * .66} strokeWidth={1.6 * unit} />
-        <ellipse cx={x} cy={y} rx={rx * .725 + 5 * unit} ry={ry * .66 + 4 * unit} strokeDasharray={3 * unit} />
-      </g>
+      <ellipse {...ring(rail, rail * .42)} fill="#0d0706" />
+      <ellipse {...ring(rail)} fill="url(#leather)" stroke="url(#brass)" strokeOpacity=".5" strokeWidth={1.4 * unit} />
+      <ellipse {...ring(rail * .4)} fill="url(#wood)" stroke="#100b0a" strokeWidth={4 * unit} />
+      <ellipse {...ring(rail * .1)} fill="#150805" />
+      <ellipse {...ring(0)} fill="url(#felt)" stroke="url(#brass)" strokeOpacity=".7" strokeWidth={1.8 * unit} />
+      <ellipse {...ring(rail)} fill="url(#texture)" opacity=".3" style={{ mixBlendMode: 'soft-light' }} />
+      <ellipse cx={x} cy={y} rx={rx * .725} ry={ry * .66} fill="none" stroke="#ffe09f" strokeWidth={1.4 * unit} opacity={lobby ? 0 : .13} />
       {!lobby && board.map((pos) => (
-        <g key={pos.x} transform={`translate(${pos.x} ${pos.y}) scale(${pos.width / 100})`}>
-          <rect x="-50" y={-50 * CARD_RATIO} width="100" height={100 * CARD_RATIO} rx="9" fill="#00271e" fillOpacity=".16" stroke="#ffeeab" strokeOpacity=".27" strokeWidth="1.6" />
-          <path d={SUIT_PATHS.spades} transform="translate(-17 -17) scale(.34)" fill="#ffeda5" opacity=".13" />
-        </g>
+        <rect
+          key={pos.x} x={pos.x - pos.width / 2} y={pos.y - (pos.width * CARD_RATIO) / 2} width={pos.width} height={pos.width * CARD_RATIO} rx={pos.width * .09}
+          fill="#00271e" fillOpacity=".22" stroke="#ffeeab" strokeOpacity=".13" strokeWidth={1.4 * unit}
+        />
       ))}
     </svg>
   );

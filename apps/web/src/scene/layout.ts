@@ -11,7 +11,8 @@ export interface Place {
   cards: Point & { width: number; turn: number };
   /** Where cards go when they are shown at the end. */
   shown: Point & { width: number };
-  stack: Point;
+  /** Where chips come from when they are bet, and where winnings go. */
+  purse: Point;
   bet: Point;
   button: Point;
 }
@@ -29,8 +30,6 @@ export interface Layout {
   deck: Point;
   muck: Point;
   chip: number;
-  /** On narrow screens only bets are drawn as chips. Everyone's stack is written on their tag anyway. */
-  showStacks: boolean;
 }
 
 export const CARD_RATIO = 1.4;
@@ -48,30 +47,44 @@ export function createLayout(width: number, height: number): Layout {
   return portrait ? tall(width, height) : wide(width, height);
 }
 
+/** Height of the row of buttons along the bottom edge, before it grows with the table. */
+const DOCK = 98;
+/** How much the buttons grow along with the table. They never shrink below their normal size. */
+export const dockScale = (unit: number): number => clamp(unit, 1, 1.4);
+
+/**
+ * Everything you need for a decision sits on one line down the middle: the board, the pot, your
+ * cards and right below them the buttons. The table keeps clear of the space the buttons need.
+ */
 function wide(width: number, height: number): Layout {
   const unit = clamp(Math.min(width / 1440, height / 810), 0.5, 1.6);
-  const rail = 40 * unit;
+  const rail = 34 * unit;
   const rx = Math.min(width * .375, height * .76);
-  const ry = Math.min(height * .275, rx * .54);
-  const table = { x: width / 2, y: height * .50, rx, ry, rail };
-  const cardWidth = 82 * unit;
+  const ry = Math.min(height * .262, rx * .54);
+  const table = { x: width / 2, y: height * .468, rx, ry, rail };
+  const cardWidth = 88 * unit;
   const gap = 9 * unit;
-  const boardY = table.y - 35 * unit;
+  const boardY = table.y - 38 * unit;
+  const mine = 110 * unit;
+  const plaque = height - DOCK * dockScale(unit) - 62 * unit;
+  const mineY = plaque + 50 * unit - (mine * CARD_RATIO) / 2;
+  // Your bet and the button lie on either side of your cards, but still on the felt.
+  const besideMine = Math.min(mineY - 87 * unit, table.y + ry - 62 * unit);
 
   const places = WIDE.map(([fx, fy], at): Place => {
     const edge = { x: table.x + fx * rx, y: table.y + fy * ry };
     const side = Math.sign(-fx);
     if (at === 0) {
       return {
-        tag: { x: table.x, y: table.y + ry + 62 * unit },
-        cards: { x: table.x, y: table.y + ry * .98, width: 102 * unit, turn: 0 },
-        shown: { x: table.x, y: table.y + ry * .98, width: 102 * unit },
-        stack: { x: table.x + 143 * unit, y: table.y + ry * 0.86 },
-        bet: { x: table.x, y: table.y + 130 * unit },
-        button: { x: table.x - 142 * unit, y: table.y + ry * 0.79 },
+        tag: { x: table.x, y: plaque },
+        cards: { x: table.x, y: mineY, width: mine, turn: 0 },
+        shown: { x: table.x, y: mineY, width: mine },
+        purse: { x: table.x, y: mineY },
+        bet: { x: table.x + 156 * unit, y: besideMine },
+        button: { x: table.x - 156 * unit, y: besideMine + 12 * unit },
       };
     }
-    // Keep stacks outside the gap reserved for a revealed pair, even at showdown.
+    // Bets and the button stay outside the gap reserved for a revealed pair, even at showdown.
     const top = Math.abs(fx) < .7;
     const cards = top
       ? { x: edge.x, y: edge.y + 94 * unit }
@@ -80,13 +93,11 @@ function wide(width: number, height: number): Layout {
     const lower = fy > 0;
     return {
       tag: edge,
-      cards: { ...cards, width: 44 * unit, turn: side * 4 },
+      cards: { ...cards, width: 38 * unit, turn: side * 4 },
       shown: { ...cards, y: cards.y + (top ? 33 : 0) * unit, width: 57 * unit },
-      stack: top
-        ? { x: edge.x + (across * 97 - 14) * unit, y: cards.y + 14 * unit }
-        : { x: cards.x + side * (lower ? 104 : -6) * unit - 14 * unit, y: cards.y + (lower ? 7 : 78) * unit },
+      purse: { x: edge.x, y: edge.y + 24 * unit },
       bet: top
-        ? { x: edge.x + (side ? 0 : -96) * unit, y: cards.y + (side ? 88 : 42) * unit }
+        ? { x: edge.x + across * 88 * unit, y: cards.y - 4 * unit }
         : { x: cards.x + side * (lower ? 124 : 93) * unit, y: edge.y + (lower ? -57 : 64) * unit },
       button: top
         ? { x: edge.x - across * 82 * unit, y: cards.y - 15 * unit }
@@ -97,11 +108,10 @@ function wide(width: number, height: number): Layout {
   return {
     width, height, portrait: false, unit, table, places,
     board: [0, 1, 2, 3, 4].map((i) => ({ x: table.x + (i - 2) * (cardWidth + gap), y: boardY, width: cardWidth })),
-    pot: { x: table.x, y: boardY + (cardWidth * CARD_RATIO) / 2 + 54 * unit },
+    pot: { x: table.x, y: boardY + (cardWidth * CARD_RATIO) / 2 + 38 * unit },
     deck: { x: table.x - 3.6 * (cardWidth + gap) * 0.86, y: boardY - 8 * unit },
     muck: { x: table.x - 3.6 * (cardWidth + gap) * 0.86, y: boardY + 30 * unit },
     chip: 27 * unit,
-    showStacks: true,
   };
 }
 
@@ -126,7 +136,7 @@ function tall(width: number, height: number): Layout {
         tag: edge,
         cards: { x: table.x, y, width: 66 * unit, turn: 0 },
         shown: { x: table.x, y, width: 66 * unit },
-        stack: { x: table.x + 92 * unit, y: y + 18 * unit },
+        purse: { x: table.x, y },
         bet: { x: table.x, y: table.y + ry * 0.43 },
         button: { x: table.x - 86 * unit, y: y + 22 * unit },
       };
@@ -140,7 +150,7 @@ function tall(width: number, height: number): Layout {
       tag: { x: clamp(figure.x, 49 * unit, width - 49 * unit), y: figure.y + 8 * unit },
       cards: { ...cards, width: 24 * unit, turn: side * 4 },
       shown: { x: cards.x + side * 8 * unit, y: besideBoard ? figure.y + 34 * unit : cards.y - 2 * unit, width: 38 * unit },
-      stack: topSeat ? { x: edge.x + 58 * unit, y: edge.y + 36 * unit } : { x: figure.x + side * 58 * unit, y: figure.y + 14 * unit },
+      purse: { x: figure.x, y: figure.y + 24 * unit },
       bet: topSeat ? { x: edge.x + 40 * unit, y: edge.y + 84 * unit } : { x: figure.x + side * 92 * unit, y: figure.y + 12 * unit },
       button: topSeat ? { x: edge.x - 40 * unit, y: edge.y + 74 * unit } : { x: figure.x + side * 52 * unit, y: figure.y - 48 * unit },
     };
@@ -153,7 +163,6 @@ function tall(width: number, height: number): Layout {
     deck: { x: table.x - 40 * unit, y: table.y - ry * 0.5 },
     muck: { x: table.x + 40 * unit, y: table.y - ry * 0.5 },
     chip: 17 * unit,
-    showStacks: false,
   };
 }
 

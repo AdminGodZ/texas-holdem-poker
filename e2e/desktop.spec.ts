@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signUp, startBotGame } from './helpers.ts';
+import { myTurn, signUp, startBotGame } from './helpers.ts';
 
 test('keeps setup and every seat on screen in a short laptop window and at full HD', async ({ page }) => {
   const short = { width: 1280, height: 620 };
@@ -21,6 +21,27 @@ test('keeps setup and every seat on screen in a short laptop window and at full 
         return rect.top >= 0 && rect.left >= 0 && rect.bottom <= innerHeight && rect.right <= innerWidth;
       }),
     )).toBe(true);
+  }
+});
+
+test('keeps the buttons right below your cards, clear of every player', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signUp(page);
+  await startBotGame(page, 7);
+  await expect(myTurn(page)).toBeVisible({ timeout: 20_000 });
+  for (const size of [{ width: 1280, height: 620 }, { width: 1024, height: 768 }, { width: 1920, height: 1080 }]) {
+    await page.setViewportSize(size);
+    await expect.poll(() => page.evaluate(() => {
+      const boxes = (selector: string) => [...document.querySelectorAll(selector)].map((item) => item.getBoundingClientRect());
+      const controls = boxes('.controls')[0]!;
+      const apart = (box: DOMRect) => box.bottom <= controls.top || box.right <= controls.left || box.left >= controls.right;
+      return {
+        centered: Math.abs(controls.left + controls.right - innerWidth) < 2,
+        onScreen: controls.bottom <= innerHeight && controls.left >= 0,
+        belowCards: boxes('.table-card[data-mine]').every((card) => card.bottom <= controls.top),
+        clear: boxes('.tag, .corner .icon-button').every(apart),
+      };
+    }), `${size.width} x ${size.height}`).toEqual({ centered: true, onScreen: true, belowCards: true, clear: true });
   }
 });
 
