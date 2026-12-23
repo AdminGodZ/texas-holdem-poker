@@ -51,7 +51,7 @@ export const Scene = memo(function Scene({ view, layout, storm, cinema, still, s
   const button = hand ? layout.places[relativeSeat(hand.button, you.seat)]?.button : undefined;
 
   return (
-    <div className="scene" data-storm={storm || undefined} data-still={still || undefined}>
+    <div className="scene" data-storm={storm || undefined} data-turn={you.legal !== null || undefined} data-still={still || undefined}>
       <CardDefs />
       <div className="room" />
       {!still && <SkyCanvas storm={storm} onThunder={strike} />}

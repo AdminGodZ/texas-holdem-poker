@@ -32,16 +32,19 @@
 .saloon .fireflies { opacity: .64; }
 .room {
   inset: 0;
-  background: linear-gradient(#02091266, transparent 20%, #02080d80 55%, #030b11 98%), url('/art/room.webp') center top / 100% 100%;
+  background: linear-gradient(#02091266, transparent 20%, #02080d80 55%, #030b11 90%), url('/art/room.webp') center top / 100% 100%;
+  /* The room sets the mood, but the lamps and the moon must not outshine the cards. */
+  filter: brightness(.68) saturate(.8);
   transition: filter 1.4s;
 }
+.scene[data-turn] .room { filter: brightness(.5) saturate(.72); transition-duration: .5s; }
 .sky-canvas {
   left: 35%;
   width: 30%;
   height: 24%;
   mask-image: radial-gradient(ellipse, black 32%, transparent 71%);
 }
-.scene[data-storm] .room { filter: brightness(.58) saturate(.6) hue-rotate(15deg); }
+.scene[data-storm] .room { filter: brightness(.36) saturate(.55) hue-rotate(15deg); }
 .table-zoom {
   inset: 0;
   transform-origin: 50% 48%;
@@ -57,8 +60,8 @@
   aspect-ratio: 1;
   padding: 2px;
   border-radius: 50%;
-  background: linear-gradient(145deg, #fff3b7 3%, #d59344 30%, #6f3516 55%, #ebaf50 81%, #ffe395);
-  box-shadow: 0 0 0 2px #221205, 0 4px 12px #000b;
+  background: #6d5233;
+  box-shadow: 0 0 0 2px #120b06, 0 4px 12px #000b;
 }
 .portrait > span {
   display: block;
@@ -71,6 +74,10 @@
 }
 
 /* Cards */
+/* Your cards lie on top of your plaque, not behind it. */
+@media (min-aspect-ratio: 85/100) {
+  .cards-layer { z-index: 1; }
+}
 .table-card {
   position: absolute;
   top: 0;

@@ -44,6 +44,18 @@ export function toChips(amount: number, atLeast: number): Value[] {
   return chips;
 }
 
+const BET_CHIPS = 2;
+const POT_CHIPS = 4;
+const COLUMN = 5;
+
+const columnsOf = (amount: number, atLeast: number): number => Math.ceil(toChips(amount, atLeast).length / COLUMN);
+
+/** Where to write what a bet is worth: centred right below its pile. */
+export function belowBet(amount: number, at: Point, chip: number): Point {
+  const columns = columnsOf(amount, BET_CHIPS);
+  return { x: at.x + (columns > 1 ? 0.53 * chip : 0), y: at.y + (columns > 2 ? 1.25 : 0.9) * chip };
+}
+
 interface Chip {
   value: Value;
   pile: string;
@@ -63,7 +75,6 @@ interface Pile {
   key: string;
   chips: Value[];
   at: Point;
-  perColumn: number;
 }
 
 export type ChipSound = (kind: 'bet' | 'raise' | 'allIn' | 'collect' | 'win', delay: number) => void;
@@ -103,17 +114,19 @@ export class ChipTable {
     const paid = hand?.result != null;
     const next = new Map<string, number>();
     const piles: Pile[] = [];
-    const pile = (key: string, amount: number, at: Point, atLeast: number, perColumn: number) => {
+    const pile = (key: string, amount: number, at: Point, atLeast: number) => {
       next.set(key, amount);
-      piles.push({ key, chips: toChips(amount, atLeast), at, perColumn });
+      piles.push({ key, chips: toChips(amount, atLeast), at });
     };
     for (const seat of view.seats) {
       const place = seat && layout.places[relativeSeat(seat.seat, you.seat)];
       if (!place) continue;
-      if (layout.showStacks && view.phase !== 'lobby') pile(`stack-${seat.seat}`, seat.stack, place.stack, 10, 6);
-      pile(`bet-${seat.seat}`, paid ? 0 : (seat.hand?.bet ?? 0), place.bet, 2, 5);
+      pile(`bet-${seat.seat}`, paid ? 0 : (seat.hand?.bet ?? 0), place.bet, BET_CHIPS);
     }
-    pile('pot', paid ? 0 : (hand?.collected ?? 0), { x: layout.pot.x - layout.chip * 3.1, y: layout.pot.y + layout.chip * 0.1 }, 4, 5);
+    const collected = paid ? 0 : (hand?.collected ?? 0);
+    // The pile grows to the left, so it never runs into the number beside it.
+    const reach = Math.max(0, ...COLUMNS.slice(0, columnsOf(collected, POT_CHIPS)).map(([column]) => column));
+    pile('pot', collected, { x: layout.pot.x - layout.chip * (1.7 + reach), y: layout.pot.y + layout.chip * 0.1 }, POT_CHIPS);
 
     const same = !relayout && next.size === this.amounts.size && [...next].every(([key, amount]) => this.amounts.get(key) === amount);
     if (same) return;
@@ -123,6 +136,9 @@ export class ChipTable {
     // Show the winning hand first, then push the chips.
     const wait = paid && hand.result?.shown.length ? 1.5 : 0;
     if (!instant && !relayout) this.playSounds(view, before, next, paid, wait, sound);
+
+    // Only chips that are at stake lie on the table. What someone owns is written on their tag.
+    const winners = paid ? hand.result!.payouts.flatMap((p) => layout.places[relativeSeat(p.seat, you.seat)]?.purse ?? []) : [];
 
     const spare: Chip[] = [];
     const kept: Chip[] = [];
@@ -154,9 +170,13 @@ export class ChipTable {
       this.send(chip, target, index, now ? 0 : 0.42, now ? 0 : wait + Math.min(n * 0.014, 0.3), 26 * layout.unit);
     });
     const vanishing = instant || relayout ? [] : spare;
-    for (const chip of vanishing) {
-      Object.assign(chip, { leaving: true, time: 0, delay: wait, duration: 0.16, from: { ...chip.now }, to: { ...chip.now }, arc: 0 });
-    }
+    vanishing.forEach((chip, n) => {
+      const winner = winners[n % winners.length];
+      Object.assign(chip, {
+        leaving: true, time: 0, from: { ...chip.now }, to: { ...(winner ?? chip.now) },
+        delay: wait + (winner ? Math.min(n * 0.02, 0.3) : 0), duration: winner ? 0.5 : 0.16, arc: winner ? 26 * layout.unit : 0,
+      });
+    });
     this.chips = [...kept, ...vanishing, ...this.chips.filter((chip) => chip.leaving && !vanishing.includes(chip))];
     this.wake();
   }
@@ -177,11 +197,11 @@ export class ChipTable {
     }
   }
 
-  /** New chips for a bet come from the stack behind it, winnings come from the pot. */
+  /** New chips for a bet come from the player who made it. */
   private sourceOf(pile: Pile, view: TableView, layout: Layout): Point {
     const [kind, seat] = pile.key.split('-');
-    if (kind === 'bet') return layout.places[relativeSeat(Number(seat), view.you.seat)]?.stack ?? pile.at;
-    return kind === 'stack' && view.hand?.result ? layout.pot : pile.at;
+    if (kind !== 'bet') return pile.at;
+    return layout.places[relativeSeat(Number(seat), view.you.seat)]?.purse ?? pile.at;
   }
 
   private spawn(value: Value, at: Point): Chip {
@@ -190,8 +210,8 @@ export class ChipTable {
 
   private send(chip: Chip, pile: Pile, index: number, duration: number, delay: number, arc: number): void {
     const size = this.layout?.chip ?? 20;
-    const [column, row] = COLUMNS[Math.floor(index / pile.perColumn) % COLUMNS.length] as readonly [number, number];
-    chip.level = index % pile.perColumn;
+    const [column, row] = COLUMNS[Math.floor(index / COLUMN) % COLUMNS.length] as readonly [number, number];
+    chip.level = index % COLUMN;
     // Nobody stacks chips perfectly straight.
     const wobble = Math.sin(index * 12.9898 + pile.at.x) * size * 0.045;
     const to = { x: pile.at.x + column * size + wobble, y: pile.at.y + row * size * 0.72 - chip.level * size * THICKNESS };
