@@ -5,7 +5,7 @@ import { type CSSProperties, useEffect, useState } from 'react';
 import { holdingText, shortText, shownText } from '../i18n/cards.ts';
 import { useText, reactionText } from '../i18n/index.ts';
 import type { ShownReaction } from '../lib/connection.ts';
-import { isBeingDealt } from '../lib/story.ts';
+import { championOf, isBeingDealt, isBetweenGames } from '../lib/story.ts';
 import { belowBet } from '../scene/chips.ts';
 import { type Layout, relativeSeat } from '../scene/layout.ts';
 import { Portrait } from '../scene/Portrait.tsx';
@@ -19,12 +19,12 @@ export const myTagTop = ({ console, portrait, unit }: Layout): number => console
 export function Tags({ view, layout, reactions }: { view: TableView; layout: Layout; reactions: ShownReaction[] }) {
   const t = useText();
   const { hand, you } = view;
-  const lobby = view.phase === 'lobby';
+  const apart = isBetweenGames(view);
   const shown = Boolean(hand?.result?.shown.length);
   return (
     <div className="tags" data-portrait={layout.portrait || undefined} style={{ '--unit': layout.unit, '--console': `${layout.console.width}px` } as CSSProperties}>
       {/* Reaches below the window, so no gap opens when the table shakes. */}
-      {!lobby && <div className="console" style={{ top: layout.console.top, height: layout.height - layout.console.top + 80 * layout.unit }} />}
+      {!apart && <div className="console" style={{ top: layout.console.top, height: layout.height - layout.console.top + 80 * layout.unit }} />}
       <AnimatePresence>
         {hand && !hand.result && hand.pot > 0 && (
           <motion.div
@@ -47,15 +47,15 @@ export function Tags({ view, layout, reactions }: { view: TableView; layout: Lay
         const place = layout.places[relativeSeat(at, you.seat)];
         if (!place) return null;
         if (!seat) {
-          return lobby && <div key={at} className="open-seat" style={{ left: place.tag.x, top: place.tag.y }}><span>{t.openSeat}</span></div>;
+          return view.phase === 'lobby' && <div key={at} className="open-seat" style={{ left: place.tag.x, top: place.tag.y }}><span>{t.openSeat}</span></div>;
         }
         const mine = seat.seat === you.seat;
-        const bottom = !lobby && seat.seat === (you.seat ?? 0);
+        const bottom = !apart && seat.seat === (you.seat ?? 0);
         const spot = bottom ? { x: layout.width / 2, y: myTagTop(layout) } : place.tag;
         const reaction = reactions.find((r) => r.seat === seat.seat);
         return (
           <div key={`${seat.seat}-${seat.name}`} className="tag-place" data-bottom={bottom || undefined} style={{ left: spot.x, top: spot.y }}>
-            <Tag view={view} seat={seat} hand={hand} mine={mine} lobby={lobby} amounts={layout.portrait} />
+            <Tag view={view} seat={seat} hand={hand} mine={mine} apart={apart} amounts={layout.portrait} />
             <AnimatePresence>
               {reaction && (
                 <motion.div
@@ -83,12 +83,13 @@ interface TagProps {
   seat: SeatView;
   hand: HandView | null;
   mine: boolean;
-  lobby: boolean;
+  /** No hand is going on, so your own tag looks like everyone else's. */
+  apart: boolean;
   /** Adds what a move cost. Without it, the number is written next to the chips on the table. */
   amounts: boolean;
 }
 
-function Tag({ view, seat, hand, mine, lobby, amounts }: TagProps) {
+function Tag({ view, seat, hand, mine, apart, amounts }: TagProps) {
   const t = useText();
   const result = hand?.result;
   const shown = result?.shown.find((s) => s.seat === seat.seat);
@@ -101,8 +102,11 @@ function Tag({ view, seat, hand, mine, lobby, amounts }: TagProps) {
 
   const acting = hand?.toAct === seat.seat && hand.turn;
   const last = seat.hand?.lastAction;
-  const status = !seat.connected ? t.disconnected : seat.away ? t.away : seat.stack === 0 && !seat.hand ? t.empty : null;
-  const note = mine ? null : (status ?? (amounts ? shownHand : null));
+  // Whoever loses everything is out for good, but only once the winner has the chips.
+  const lost = seat.stack === 0 && (!seat.hand || Boolean(result));
+  const out = useLater(lost, lost && seat.hand ? arrives + 0.8 : 0);
+  const status = out ? t.empty : !seat.connected ? t.disconnected : seat.away ? t.away : null;
+  const note = mine && !apart ? null : (status ?? (amounts ? shownHand : null));
 
   let move: { key: string; tone: string; text: string } | null = null;
   if (paid !== undefined) move = { key: 'won', tone: 'won', text: `+${t.chips(paid)}` };
@@ -119,9 +123,9 @@ function Tag({ view, seat, hand, mine, lobby, amounts }: TagProps) {
       data-mine={mine || undefined}
       data-acting={acting ? true : undefined}
       data-out={seat.hand?.folded || status ? true : undefined}
-      data-won={won !== undefined || undefined}
+      data-won={won !== undefined || championOf(view)?.seat === seat.seat || undefined}
     >
-      {(!mine || lobby) && <Portrait seat={seat.seat} />}
+      {(!mine || apart) && <Portrait seat={seat.seat} />}
       {acting && !mine && <Ring key={`ring-${acting.id}`} remaining={acting.remainingMs} total={acting.totalMs} />}
       {acting && mine ? (
         <span className="move" data-tone="turn">{t.turn} <Seconds key={acting.id} remaining={acting.remainingMs} /></span>

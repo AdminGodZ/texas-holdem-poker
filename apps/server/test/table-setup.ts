@@ -1,0 +1,27 @@
+import { vi } from 'vitest';
+import type { HandRecord } from '../src/accounts.ts';
+import type { Listener, TableHooks } from '../src/table.ts';
+
+export const ann = { id: 'ann', username: 'Ann' };
+export const ben = { id: 'ben', username: 'Ben' };
+export const settings = { startingChips: 1000, smallBlind: 10, turnSeconds: 15 } as const;
+
+export const onState = (state: Listener['state']): Listener => ({ state, reaction: () => {}, removed: () => {} });
+
+/** Always the same random numbers, and nothing is stored. */
+export function setup() {
+  let seed = 1;
+  const records: HandRecord[] = [];
+  const empty = vi.fn();
+  const hooks: TableHooks = {
+    randomInt: (max) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % max;
+    },
+    pace: 1,
+    save: () => {},
+    handFinished: (hand) => records.push(...hand),
+    empty,
+  };
+  return { hooks, records, empty };
+}

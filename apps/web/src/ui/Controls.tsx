@@ -14,7 +14,6 @@ type Plan = { kind: 'check or fold' } | { kind: 'check' } | { kind: 'call'; amou
 interface Props {
   view: TableView;
   onAct: (turnId: number, action: Action) => Promise<void>;
-  onRebuy: () => void;
   onBack: () => void;
 }
 
@@ -35,7 +34,7 @@ function waitingFor({ hand, seats }: TableView, t: Text): string {
 }
 
 /** Everything you can do at this moment, always in the same row right below your cards. */
-export function Controls({ view, onAct, onRebuy, onBack }: Props) {
+export function Controls({ view, onAct, onBack }: Props) {
   const t = useText();
   const { hand, you } = view;
   const me = you.seat === null ? null : view.seats[you.seat];
@@ -46,12 +45,8 @@ export function Controls({ view, onAct, onRebuy, onBack }: Props) {
   if (you.seat === null) {
     return <Note title={t.watch}>{you.queue ? t.queue(you.queue) : t.full}</Note>;
   }
-  if (you.outOfChips) {
-    return (
-      // Comes in late, so it does not cover the hand that just cost you everything.
-      <Note late title={t.broke} action={<Button look="ember" onClick={onRebuy}>{t.rebuy(t.chips(view.settings.startingChips))}</Button>} />
-    );
-  }
+  // Comes in late, so it does not cover the hand that just cost you everything.
+  if (you.out) return <Note late title={t.out}>{t.outHint}</Note>;
   if (you.away) {
     return <Note title={t.onBreak} action={<Button look="ember" onClick={onBack}>{t.return}</Button>}>{t.onBreakHint}</Note>;
   }

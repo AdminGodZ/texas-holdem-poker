@@ -116,8 +116,11 @@ export interface HandView {
 
 export interface TableView {
   id: string;
-  /** lobby: not started. paused: started, but not enough players right now. */
-  phase: 'lobby' | 'playing' | 'paused';
+  /**
+   * lobby: not started. paused: started, but not enough players right now. over: whoever loses all chips is
+   * out, and now either one player has everything or only bots are left.
+   */
+  phase: 'lobby' | 'playing' | 'paused' | 'over';
   settings: TableSettings;
   seats: (SeatView | null)[];
   hand: HandView | null;
@@ -130,7 +133,8 @@ export interface TableView {
     queue: number | null;
     isHost: boolean;
     away: boolean;
-    outOfChips: boolean;
+    /** You lost everything and are out until a new game starts. */
+    out: boolean;
     /** Such as "Pair of nines". */
     holding: string | null;
     legal: LegalActions | null;
@@ -153,7 +157,7 @@ export interface ClientToServerEvents {
   'table:leave': (ack: Ack) => void;
   'table:start': (ack: Ack) => void;
   'table:act': (input: Act, ack: Ack) => void;
-  'table:rebuy': (ack: Ack) => void;
+  'table:restart': (ack: Ack) => void;
   'table:away': (input: { away: boolean }, ack: Ack) => void;
   'table:add-bot': (input: z.infer<typeof addBotSchema>, ack: Ack) => void;
   'table:remove-seat': (input: z.infer<typeof removeSeatSchema>, ack: Ack) => void;

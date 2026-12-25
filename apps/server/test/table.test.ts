@@ -31,23 +31,29 @@ const callOrCheck = async (client: Client, view: TableView) => {
   await ask((ack) => client.emit('table:act', { turnId: view.hand?.turn?.id ?? 0, action: { type } }, ack));
 };
 
+/** Calls everything until this many hands are over. If a game ends before that, the host starts another one. */
+const playHands = async ({ client, table }: Awaited<ReturnType<typeof person>>, hands: number) => {
+  const over = () => table.seen.filter((v, i, all) => v.hand?.result && !all[i - 1]?.hand?.result).length;
+  let answered = 0;
+  for (;;) {
+    const view = await table.until((v) =>
+      over() >= hands || (v.phase === 'over' && v.you.isHost) || (v.you.legal !== null && (v.hand?.turn?.id ?? 0) > answered));
+    if (over() >= hands) return;
+    if (view.phase === 'over') {
+      await ask((ack) => client.emit('table:restart', ack));
+      await table.until((v) => v.phase !== 'over');
+      continue;
+    }
+    answered = view.hand?.turn?.id ?? 0;
+    await callOrCheck(client, view);
+  }
+};
+
 describe('table', () => {
   it('plays hand after hand against bots and records the results', async () => {
     const me = await person();
     await create(me.client, settings(['easy', 'medium', 'hard'], true));
-    let answered = 0;
-    while ((me.table.latest().hand?.number ?? 0) < 6) {
-      const view = await me.table.until((v) => (v.you.legal !== null && (v.hand?.turn?.id ?? 0) > answered) || v.you.outOfChips);
-      if (view.you.outOfChips) {
-        await ask((ack) => me.client.emit('table:rebuy', ack));
-        await me.table.until((v) => !v.you.outOfChips);
-        continue;
-      }
-      answered = view.hand?.turn?.id ?? 0;
-      await callOrCheck(me.client, view);
-    }
-    const finished = me.table.seen.filter((v) => v.hand?.result);
-    expect(finished.length).toBeGreaterThanOrEqual(5);
+    await playHands(me, 5);
     const { stats } = (await server.get('/api/me', me.cookie)).body.account;
     expect(stats.handsPlayed).toBeGreaterThanOrEqual(4);
   });
@@ -59,25 +65,7 @@ describe('table', () => {
     await enter(friend.client, id);
     await expect(ask((ack) => friend.client.emit('table:start', ack))).rejects.toThrow('Only the host');
     await ask((ack) => host.client.emit('table:start', ack));
-
-    const answered = { host: 0, friend: 0 };
-    const playUntil = async (who: 'host' | 'friend', hands: number) => {
-      const p = who === 'host' ? host : friend;
-      for (;;) {
-        const view = await p.table.until(
-          (v) => (v.hand?.number ?? 0) > hands || v.you.outOfChips || (v.you.legal !== null && (v.hand?.turn?.id ?? 0) > answered[who]),
-        );
-        if ((view.hand?.number ?? 0) > hands) return;
-        if (view.you.outOfChips) {
-          await ask((ack) => p.client.emit('table:rebuy', ack)).catch(() => {});
-          await p.table.until((v) => !v.you.outOfChips);
-          continue;
-        }
-        answered[who] = view.hand?.turn?.id ?? 0;
-        await callOrCheck(p.client, view);
-      }
-    };
-    await Promise.all([playUntil('host', 5), playUntil('friend', 5)]);
+    await Promise.all([playHands(host, 5), playHands(friend, 5)]);
 
     let hidden = 0;
     for (const view of [...host.table.seen, ...friend.table.seen]) {

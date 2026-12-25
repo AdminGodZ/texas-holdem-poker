@@ -3,7 +3,7 @@ import { CARD_RATIO, type Layout } from './layout.ts';
 import { SUIT_PATHS } from './suits.ts';
 
 /** The playing surface and the rail share the same ellipse as the seat layout. */
-export const TableTop = memo(function TableTop({ layout, lobby }: { layout: Layout; lobby: boolean }) {
+export const TableTop = memo(function TableTop({ layout, empty }: { layout: Layout; empty: boolean }) {
   const { width, height, unit, board } = layout;
   const { x, y, rx, ry, rail } = layout.table;
   const ring = (grow: number, down = 0) => ({ cx: x, cy: y + down, rx: rx + grow, ry: ry + grow });
@@ -67,8 +67,8 @@ export const TableTop = memo(function TableTop({ layout, lobby }: { layout: Layo
       <ellipse {...ring(0)} fill="url(#felt)" stroke="url(#brass)" strokeOpacity=".7" strokeWidth={1.8 * unit} />
       <ellipse {...ring(rail)} fill="url(#texture)" opacity=".34" style={{ mixBlendMode: 'soft-light' }} />
       <ellipse {...ring(0)} fill="url(#rail-shadow)" />
-      <ellipse cx={x} cy={y} rx={rx * .735} ry={ry * .67} {...thread} strokeDasharray={`${5 * unit} ${4 * unit}`} opacity={lobby ? 0 : .3} />
-      {!lobby && board.map((pos) => (
+      <ellipse cx={x} cy={y} rx={rx * .735} ry={ry * .67} {...thread} strokeDasharray={`${5 * unit} ${4 * unit}`} opacity={empty ? 0 : .3} />
+      {!empty && board.map((pos) => (
         <g key={pos.x} opacity=".34">
           <rect
             x={pos.x - pos.width / 2 + 2 * unit} y={pos.y - (pos.width * CARD_RATIO) / 2 + 2 * unit}

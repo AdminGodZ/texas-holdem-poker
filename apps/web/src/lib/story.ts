@@ -8,7 +8,18 @@ export interface Caption {
   key: string;
   text: string;
   detail?: string | undefined;
+  /** Who just lost everything. */
+  out?: string | undefined;
   tone: 'win' | 'allIn';
+}
+
+/** Before the first hand and after the last one, the table is clear and everybody sits around it, you as well. */
+export const isBetweenGames = ({ phase }: TableView): boolean => phase === 'lobby' || phase === 'over';
+
+/** The player who has won the whole game, because nobody else has any chips. */
+export function championOf({ phase, seats }: TableView): SeatView | null {
+  const left = phase === 'over' ? seats.filter((seat) => seat && seat.stack > 0) : [];
+  return left.length === 1 ? left[0]! : null;
 }
 
 export type StoryEvent =
@@ -63,7 +74,7 @@ export function eventsBetween(before: TableView | null, now: TableView): StoryEv
 }
 
 /** The event in words, for the title on the table and for screen readers. */
-export function describe(event: StoryEvent, view: TableView, t: Text): { text: string; detail?: string | undefined } | null {
+export function describe(event: StoryEvent, view: TableView, t: Text): Pick<Caption, 'text' | 'detail' | 'out'> | null {
   if (event.kind === 'action') {
     const { label, amount } = event.seat.hand?.lastAction ?? { label: 'check', amount: 0 };
     const who = event.mine ? t.you : event.seat.name;
@@ -81,13 +92,16 @@ export function describe(event: StoryEvent, view: TableView, t: Text): { text: s
     if (!first) return null;
     const winner = shown.find((s) => s.seat === first.seat);
     const detail = winner && shownText(winner, t.lang);
+    const lost = view.seats.filter((seat) => seat?.hand && seat.stack === 0) as SeatView[];
+    const others = lost.filter((seat) => !mine(seat.seat));
+    const out = lost.length ? t.knockedOut(others.map((seat) => seat.name), others.length < lost.length) : undefined;
     const even = second && first.amount - second.amount <= payouts.length;
     if (even && best.length === 2) {
       const other = (seat: number) => mine(seat) ? null : nameOf(seat);
-      return { text: t.splitTwo(other(first.seat), other(second.seat)), detail };
+      return { text: t.splitTwo(other(first.seat), other(second.seat)), detail, out };
     }
-    if (even) return { text: t.splitMany(best.length), detail };
-    return { text: t.win(nameOf(first.seat), mine(first.seat), t.chips(first.amount)), detail };
+    if (even) return { text: t.splitMany(best.length), detail, out };
+    return { text: t.win(nameOf(first.seat), mine(first.seat), t.chips(first.amount)), detail, out };
   }
   if (event.kind === 'myTurn') return { text: t.yourMove };
   return null;

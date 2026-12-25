@@ -782,6 +782,15 @@ input[type='range']::-moz-range-thumb {
 .lobby .start { width: 100%; min-height: 54px; margin-top: 18px; font-size: 19px; }
 .lobby .waiting { margin-top: 18px; font-weight: 620; }
 
+/* The end of a game. It waits until the last cards have been swept up. */
+.finale { width: min(560px, 46vw); animation: finale .9s 1.4s cubic-bezier(.16, .7, .2, 1) both; }
+@keyframes finale { from { visibility: hidden; opacity: 0; scale: .95; } }
+.finale h2 { color: #ffdf9f; font-size: clamp(38px, calc(var(--unit) * 46px), 62px); letter-spacing: -.015em; text-shadow: 0 2px 18px #02110d; }
+.finale > p { margin: 10px 0 0; font-size: 19px; }
+.finale .panel-actions { justify-content: center; margin: 22px 0 12px; }
+.finale .panel-actions .button { flex: 0 1 190px; min-height: 52px; font-size: 18px; }
+.finale small { color: #d9e2d0; font-size: 15px; text-shadow: 0 1px 6px rgb(0 20 14 / .7); }
+
 /* Big words across the table. The cloth goes dark behind them. */
 .title-card {
   position: absolute;
@@ -819,6 +828,7 @@ input[type='range']::-moz-range-thumb {
 }
 .title-card[data-tone='allIn'] strong { color: #ff8a6a; font-size: clamp(36px, calc(var(--unit) * 46px), 100px); }
 .title-card span { color: #e9ddc6; font-size: clamp(16px, calc(var(--unit) * 19px), 26px); }
+.title-card .knocked-out { color: #ff9d80; }
 .notice {
   position: absolute;
   z-index: 10;
@@ -863,6 +873,9 @@ input[type='range']::-moz-range-thumb {
   .presets button { min-height: 32px; }
   .amount button { width: 36px; height: 36px; }
   .lobby { top: auto; bottom: 12px; width: calc(100% - 24px); padding: 18px; border: 1px solid var(--brass); border-radius: 18px; background: linear-gradient(170deg, #241a16, #16100e); transform: translateX(-50%); }
+  .finale h2 { font-size: 31px; }
+  .finale .panel-actions { margin: 16px 0 10px; }
+  .finale .panel-actions .button { flex: 1 1 130px; padding-inline: 8px; }
   .title-card { padding: 10px 6px; margin-top: calc(var(--unit) * 34px); }
   .title-card::before { inset: -14px -10%; }
   .title-card::after { left: 20%; right: 20%; }

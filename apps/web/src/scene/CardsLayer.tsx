@@ -3,7 +3,7 @@ import type { TableView } from '@poker/protocol';
 import { dealGap, dealStart, PACE } from '@poker/protocol/pace';
 import { AnimatePresence, motion, type Transition, useIsPresent } from 'motion/react';
 import { type CSSProperties, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { isBeingDealt } from '../lib/story.ts';
+import { isBeingDealt, isBetweenGames } from '../lib/story.ts';
 import { CardBack, CardFace } from './Card.tsx';
 import { CARD_RATIO, type Layout, type Point, relativeSeat } from './layout.ts';
 import { type Drama, impactOf, ownCardOpens, useLater } from './rhythm.ts';
@@ -76,7 +76,7 @@ export const CardsLayer = memo(function CardsLayer({ view, layout, still, sound,
   const number = view.hand?.number;
   return (
     <div className="cards-layer">
-      {view.phase !== 'lobby' && !layout.deck.hidden && <Deck layout={layout} shuffling={view.hand?.number === 1 && !still && isBeingDealt(view.hand, view.seats)} />}
+      {!isBetweenGames(view) && !layout.deck.hidden && <Deck layout={layout} shuffling={view.hand?.number === 1 && !still && isBeingDealt(view.hand, view.seats)} />}
       <AnimatePresence custom={number}>
         {items.map((item) => (
           <TableCard key={item.key} item={item} layout={layout} dealt={fresh.has(item.key)} still={still} />

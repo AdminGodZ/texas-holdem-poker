@@ -1,35 +1,13 @@
 import type { TableView } from '@poker/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { HandRecord } from '../src/accounts.ts';
-import { type Listener, Table, type TableHooks } from '../src/table.ts';
+import { Table } from '../src/table.ts';
+import { ann, ben, onState, settings, setup } from './table-setup.ts';
 
-const ann = { id: 'ann', username: 'Ann' };
-const ben = { id: 'ben', username: 'Ben' };
-const settings = { startingChips: 1000, smallBlind: 10, turnSeconds: 15 } as const;
 /** Milliseconds until the cards of the first hand are dealt to two or three players and the first one can act. */
 const DEALT = 6000;
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
-
-const onState = (state: Listener['state']): Listener => ({ state, reaction: () => {}, removed: () => {} });
-
-function setup() {
-  let seed = 1;
-  const records: HandRecord[] = [];
-  const empty = vi.fn();
-  const hooks: TableHooks = {
-    randomInt: (max) => {
-      seed = (seed * 48271) % 2147483647;
-      return seed % max;
-    },
-    pace: 1,
-    save: () => {},
-    handFinished: (hand) => records.push(...hand),
-    empty,
-  };
-  return { hooks, records, empty };
-}
 
 describe('turn timer', () => {
   it('folds for a player who runs out of time and marks them away after two missed turns', async () => {

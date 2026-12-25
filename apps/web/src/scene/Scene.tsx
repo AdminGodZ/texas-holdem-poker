@@ -2,6 +2,7 @@ import type { TableView } from '@poker/protocol';
 import { PACE } from '@poker/protocol/pace';
 import { memo, type ReactNode, type RefObject, useCallback, useEffect, useRef } from 'react';
 import { useText } from '../i18n/index.ts';
+import { championOf, isBetweenGames } from '../lib/story.ts';
 import { Blast } from './blast.ts';
 import { CardDefs } from './Card.tsx';
 import { type CardSound, CardsLayer } from './CardsLayer.tsx';
@@ -70,8 +71,9 @@ export function Scene({ view, layout, storm, cinema, still, sound, children }: P
   // Neither the light nor the fireflies give away who won before the winner is called.
   const first = hand?.result?.payouts[0]?.seat;
   const winner = useLater(first, first === undefined ? 0 : hand?.result?.shown.length ? PACE.callWinner - 0.4 : 0.2);
-  const winnerPlace = winner === undefined ? null : layout.places[relativeSeat(winner, you.seat)];
-  const goal = winnerPlace ? (winner === you.seat ? winnerPlace.cards : winnerPlace.tag) : null;
+  const honoured = winner ?? championOf(view)?.seat;
+  const winnerPlace = honoured === undefined ? null : layout.places[relativeSeat(honoured, you.seat)];
+  const goal = winnerPlace ? (honoured === you.seat ? winnerPlace.cards : winnerPlace.tag) : null;
   const button = hand ? layout.places[relativeSeat(hand.button, you.seat)]?.button : undefined;
 
   const size = { width: layout.width, height: layout.height };
@@ -83,8 +85,8 @@ export function Scene({ view, layout, storm, cinema, still, sound, children }: P
       <div ref={flash} className="flash" />
       <div className="letterbox" data-on={cinema || undefined} />
       <div className="table-zoom">
-        <TableTop layout={layout} lobby={view.phase === 'lobby'} />
-        <Lamp seat={winner ?? hand?.toAct ?? null} mySeat={you.seat} layout={layout} />
+        <TableTop layout={layout} empty={isBetweenGames(view)} />
+        <Lamp seat={honoured ?? hand?.toAct ?? null} mySeat={you.seat} layout={layout} />
         <canvas ref={ground} className="blast" width={0} style={size} aria-hidden />
         <Chips tableRef={chips} view={view} layout={layout} still={still} sound={sound} />
         {button && (
