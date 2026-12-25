@@ -141,11 +141,14 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
 
   if (webRoot && existsSync(webRoot)) {
+    const [assets, sounds] = [join(webRoot, 'assets/'), join(webRoot, 'sounds/')];
     await app.register(fastifyStatic, {
       root: webRoot,
+      preCompressed: true,
       setHeaders: (reply, path) => {
-        const hashed = path.startsWith(join(webRoot, 'assets'));
-        reply.header('cache-control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache');
+        // Names in the assets folder change with their content. Sounds keep theirs, but they hardly ever change.
+        const keep = path.startsWith(assets) ? 'public, max-age=31536000, immutable' : path.startsWith(sounds) ? 'public, max-age=86400' : 'no-cache';
+        reply.header('cache-control', keep);
       },
     });
     app.setNotFoundHandler((request, reply) => {
