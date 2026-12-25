@@ -30,12 +30,12 @@ export async function startBotGame(page: Page, opponents: number, level = 'Easy'
 
 export const myTurn = (page: Page) => page.getByRole('group', { name: 'Your turn', exact: true });
 
-/** Checks or calls whenever it is this player's turn, until the condition holds. */
+/** Checks or calls whenever it is this player's turn, and plays again if a game ends, until the condition holds. */
 export async function playUntil(page: Page, done: () => Promise<boolean>): Promise<void> {
   const move = page.getByRole('button', { name: /^(Check|Call)/ });
-  const rebuy = page.getByRole('button', { name: /new chips$/ });
+  const again = page.getByRole('button', { name: 'New game' });
   await expect(async () => {
-    if (await rebuy.isVisible()) await rebuy.click({ timeout: 500 });
+    if (await again.isVisible()) await again.click({ timeout: 500 });
     else if (await move.isVisible() && await move.isEnabled()) await move.click({ timeout: 500 });
     expect(await done()).toBe(true);
   }).toPass({ timeout: 40_000, intervals: [120] });

@@ -42,6 +42,36 @@ test('bets with the presets and the keyboard', async ({ page }) => {
   await expect(page.locator('.tag[data-mine] .tag-stack')).not.toHaveText('1,000');
 });
 
+test('puts whoever loses all chips out of the game, and starts a new one only on request', async ({ page, context }) => {
+  const errors = watchErrors(context);
+  await signUp(page);
+  await startBotGame(page, 1);
+  const finale = page.locator('.finale');
+  const allIn = page.getByRole('button', { name: /^All in/ });
+  const stay = page.getByRole('button', { name: /^(Check|Call)/ });
+  await expect(async () => {
+    if (await finale.isVisible()) return;
+    if (await allIn.first().isVisible()) for (const button of await allIn.all()) await button.click({ timeout: 500 });
+    else if (await stay.isVisible()) await stay.click({ timeout: 500 });
+    await expect(finale).toBeVisible({ timeout: 100 });
+  }).toPass({ timeout: 40_000, intervals: [100] });
+
+  // One of the two has everything now, and it stays that way.
+  const stacks = page.locator('.tag-stack');
+  await expect(finale.getByRole('heading')).toHaveText(/ (win|wins) the game$/);
+  await expect(page.locator('.tag-note')).toHaveText('Out');
+  await page.waitForTimeout(1500);
+  expect((await stacks.allTextContents()).toSorted()).toEqual(['0', '2,000']);
+  await expect(page.locator('.table-card')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'New game' }).click();
+  await expect(finale).toBeHidden();
+  await expect(page.locator('.hand-stage')).toContainText('Hand 1');
+  await expect(stacks).not.toHaveText(['0', '0']);
+  await expect(page.locator('.tag-note', { hasText: 'Out' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('never sends a move picked in advance on top of a click', async ({ page, context }) => {
   const turnsPlayed: string[] = [];
   // Slow answers leave time for both to be sent.

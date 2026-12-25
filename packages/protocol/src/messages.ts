@@ -22,7 +22,7 @@ export const problems = {
   players: 'You need at least two players. Add a bot or invite a friend.',
   late: 'It is not your turn any more.',
   notSeated: 'You do not have a seat at this table.',
-  hasChips: 'You still have chips to play with.',
+  notOver: 'This game is not over yet.',
   sit: 'Take a seat first.',
   host: 'Only the host can do that.',
   tooMany: 'You are already at five tables. Leave one first.',

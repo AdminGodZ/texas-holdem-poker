@@ -129,7 +129,7 @@ export function attachSockets(server: HttpServer, accounts: Accounts, tables: Ta
         return {};
       }),
     );
-    socket.on('table:rebuy', (ack) => answer(ack, () => (current().rebuy(user.id), {})));
+    socket.on('table:restart', (ack) => answer(ack, () => (current().restart(user.id), {})));
     socket.on('table:away', (input, ack) =>
       answer(ack, () => (current().setAway(user.id, awaySchema.parse(input).away), {})),
     );

@@ -23,7 +23,7 @@ const de: Record<keyof typeof problems, string> = {
   players: 'Ihr müsst mindestens zu zweit sein. Füge einen Bot hinzu oder lade jemanden ein.',
   late: 'Du bist nicht mehr am Zug.',
   notSeated: 'Du hast keinen Platz an diesem Tisch.',
-  hasChips: 'Du hast noch Chips zum Spielen.',
+  notOver: 'Dieses Spiel läuft noch.',
   sit: 'Nimm zuerst Platz.',
   host: 'Das kann nur der Gastgeber.',
   tooMany: 'Du spielst bereits an fünf Tischen. Verlasse zuerst einen davon.',

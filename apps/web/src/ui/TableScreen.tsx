@@ -10,7 +10,7 @@ import { ask, type TableConnection } from '../lib/connection.ts';
 import { useNotice } from '../lib/notice.ts';
 import { navigate } from '../lib/route.ts';
 import { updateSettings, useSettings } from '../lib/settings.ts';
-import type { Caption } from '../lib/story.ts';
+import { type Caption, championOf, isBetweenGames } from '../lib/story.ts';
 import type { Layout } from '../scene/layout.ts';
 import { Button, Dialog, IconButton, messageOf } from './bits.tsx';
 import { Controls } from './Controls.tsx';
@@ -73,6 +73,7 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
   const mine = you.seat === null ? undefined : view.seats[you.seat]?.hand;
   const myCards = mine && !mine.folded ? [...mine.cards.filter((card) => card !== null), ...(view.hand?.board ?? [])] : undefined;
   const seated = you.seat !== null;
+  const alone = you.isHost && !view.seats.some((seat) => seat?.kind === 'human' && seat.seat !== you.seat);
 
   return (
     <motion.main
@@ -101,20 +102,20 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
       </div>
 
       {view.phase === 'lobby' && <Lobby view={view} host={host} onStart={() => tell((socket, ack) => socket.emit('table:start', ack))} />}
-      <Title key={view.hand?.number} caption={connection.caption} top={layout.pot.y} pot={view.hand?.pot ?? 0} />
+      {view.phase === 'over' && <Finale view={view} onRestart={() => tell((socket, ack) => socket.emit('table:restart', ack))} onLeave={() => void leave()} />}
+      <Title key={view.hand?.number} caption={view.hand ? connection.caption : null} top={layout.pot.y} pot={view.hand?.pot ?? 0} />
 
-      {seated && view.phase !== 'lobby' && (
+      {seated && !isBetweenGames(view) && (
         <div className="corner">
           <Reactions onPick={(reaction) => tell((socket, ack) => socket.emit('table:react', { reaction }, ack))} />
-          {!you.away && !you.outOfChips && (
+          {!you.away && !you.out && (
             <IconButton icon="away" label={t.break} onClick={() => tell((socket, ack) => socket.emit('table:away', { away: true }, ack))} />
           )}
         </div>
       )}
-      {view.phase !== 'lobby' && (
+      {!isBetweenGames(view) && (
         <Controls
           view={view} onAct={act}
-          onRebuy={() => tell((socket, ack) => socket.emit('table:rebuy', ack))}
           onBack={() => tell((socket, ack) => socket.emit('table:away', { away: false }, ack))}
         />
       )}
@@ -134,8 +135,7 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
       {open === 'leave' && (
         <Dialog title={t.confirmLeave} onClose={close}>
           <p className="dialog-intro">
-            {seated && view.phase !== 'lobby' ? t.leaveHand : t.giveUp}
-            {you.isHost && !view.seats.some((seat) => seat?.kind === 'human' && seat.seat !== you.seat) && ` ${t.lastPlayer}`}
+            {t.giveUp} {alone ? t.lastPlayer : seated && !you.out && view.phase !== 'lobby' && t.leaveHand}
           </p>
           <div className="panel-actions">
             <Button look="ember" onClick={() => void leave()}>{t.leave}</Button>
@@ -169,6 +169,27 @@ function Lobby({ view, host, onStart }: { view: TableView; host: HostActions; on
   );
 }
 
+/** The game is decided. The host can start a new one, in which everybody has chips again. */
+function Finale({ view, onRestart, onLeave }: { view: TableView; onRestart: () => void; onLeave: () => void }) {
+  const t = useText();
+  const { you, seats, settings } = view;
+  const champion = championOf(view);
+  const mine = champion?.seat === you.seat;
+  const title = champion ? t.winsGame(mine ? t.you : champion.name, mine) : you.out ? t.out : t.botsWin;
+  const detail = champion && mine ? t.allChips(t.chips(champion.stack)) : !you.out ? null : champion ? t.noChips : t.outBots;
+  return (
+    <section className="lobby finale" role="status">
+      <h2>{title}</h2>
+      {detail && <p>{detail}</p>}
+      <div className="panel-actions">
+        {you.isHost && <Button look="ember" onClick={onRestart}>{t.newGame}</Button>}
+        <Button look="quiet" onClick={onLeave}>{t.leaveTable}</Button>
+      </div>
+      <small>{you.isHost ? t.newGameHint(t.chips(settings.startingChips)) : t.waitingForGame(seats.find((seat) => seat?.isHost)?.name)}</small>
+    </section>
+  );
+}
+
 /** Big words across the table, like a title card in a film. */
 function Title({ caption, top, pot }: { caption: Caption | null; top: number; pot: number }) {
   const t = useText();
@@ -194,6 +215,7 @@ function Title({ caption, top, pot }: { caption: Caption | null; top: number; po
           <strong>{caption.text}</strong>
           {passing && <span>{t.pot} {t.chips(pot)}</span>}
           {caption.detail && <span>{caption.detail}</span>}
+          {caption.out && <span className="knocked-out">{caption.out}</span>}
         </motion.div>
       )}
     </AnimatePresence>

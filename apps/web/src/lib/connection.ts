@@ -132,7 +132,7 @@ export function useTableConnection(tableId: string | null, { onSignedOut, onClos
   const caption = mine?.caption;
   const words = mine && caption && describe(caption.event, mine.view, t);
   const news = mine?.news.map((event) => describe(event, mine.view, t))
-    .map((item) => item && [item.text, item.detail].filter(Boolean).join(', ')).filter(Boolean);
+    .map((item) => item && [item.text, item.detail, item.out].filter(Boolean).join(', ')).filter(Boolean);
   return {
     view: mine?.view ?? null,
     caption: caption && words ? { key: caption.key, tone: caption.tone, ...words } : null,

@@ -22,6 +22,7 @@ export const tableState = v.object({
       }),
     ),
   ),
+  gone: v.optional(v.record(v.string(), v.number())),
 });
 
 export default defineSchema({

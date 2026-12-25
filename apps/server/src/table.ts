@@ -31,6 +31,8 @@ export interface TableSnapshot {
   button: number | null;
   handNumber: number;
   seats: (Pick<Occupant, 'id' | 'name' | 'kind' | 'level' | 'stack' | 'away'> | null)[];
+  /** Chips of everyone who left, by id. Tables stored by older versions do not have it. */
+  gone?: Record<string, number>;
 }
 
 export interface TableHooks {
@@ -91,6 +93,8 @@ export class Table {
   private readonly seats: (Occupant | null)[];
   /** People watching until a seat is free. Bots give up theirs as soon as the current hand is over. */
   private waiting: Occupant[] = [];
+  /** What people had when they left, so nobody gets new chips by leaving and coming back. */
+  private readonly gone: Map<string, number>;
   private readonly listeners = new Map<string, Set<Listener>>();
   private hostId: string | null;
   private started: boolean;
@@ -114,6 +118,7 @@ export class Table {
     this.button = snapshot.button;
     this.handNumber = snapshot.handNumber;
     this.seats = snapshot.seats.map((s) => s && { ...s, missedTurns: 0, leaving: false });
+    this.gone = new Map(Object.entries(snapshot.gone ?? {}));
   }
 
   static create(id: string, host: User, settings: TableSettings, bots: readonly BotLevel[], hooks: TableHooks): Table {
@@ -160,11 +165,14 @@ export class Table {
     const present = this.find(user.id);
     if (present) {
       present.leaving = false;
+      this.gone.delete(user.id);
       return;
     }
     if (this.waiting.length >= MAX_WAITING) throw new TableError(problems.queueFull);
 
     const occupant = this.person(user);
+    occupant.stack = this.gone.get(user.id) ?? occupant.stack;
+    this.gone.delete(user.id);
     const free = this.freeSeat();
     if (free === null) this.waiting.push(occupant);
     else this.seats[free] = occupant;
@@ -200,6 +208,7 @@ export class Table {
 
   private remove(occupant: Occupant): void {
     occupant.leaving = true;
+    this.gone.set(occupant.id, occupant.stack);
     this.waiting = this.waiting.filter((o) => o !== occupant);
     const seat = this.seats.indexOf(occupant);
     const inHand = this.hand?.players.some((p) => p.seat === seat);
@@ -246,14 +255,14 @@ export class Table {
     occupant.missedTurns = 0;
   }
 
-  rebuy(userId: string): void {
-    const occupant = this.find(userId);
-    const seat = occupant ? this.seats.indexOf(occupant) : -1;
-    if (!occupant || seat < 0) throw new TableError(problems.notSeated);
-    const live = this.hand?.players.find((p) => p.seat === seat);
-    if (occupant.stack > 0 || (live && this.hand?.phase !== 'complete')) throw new TableError(problems.hasChips);
-    occupant.stack = this.settings.startingChips;
-    occupant.away = false;
+  /** Everyone at the table starts over with the same chips. Only possible once the last game is decided. */
+  restart(byUserId: string): void {
+    this.requireHost(byUserId);
+    if (!this.over) throw new TableError(problems.notOver);
+    for (const occupant of [...this.seats, ...this.waiting]) if (occupant) occupant.stack = this.settings.startingChips;
+    this.gone.clear();
+    this.handNumber = 0;
+    this.button = null;
     this.save();
     this.changed();
   }
@@ -303,14 +312,14 @@ export class Table {
     this.after(ms * this.hooks.pace, step);
   }
 
-  /** Clears out leavers, seats people who are waiting and refills bots. Only safe between hands. */
+  /** Clears out leavers and seats people who are waiting. Only safe between hands. */
   private tidy(): void {
     this.seats.forEach((occupant, seat) => {
       if (occupant?.leaving) this.seats[seat] = null;
-      else if (occupant?.kind === 'bot' && occupant.stack === 0) occupant.stack = this.settings.startingChips;
     });
     for (const person of this.waiting.splice(0)) {
-      const seat = this.freeSeat() ?? this.seats.findIndex((o) => o?.kind === 'bot');
+      const bots = this.seats.flatMap((o, at) => (o?.kind === 'bot' ? [{ at, out: o.stack === 0 }] : []));
+      const seat = this.freeSeat() ?? (bots.find((bot) => bot.out) ?? bots[0])?.at ?? -1;
       if (seat < 0) this.waiting.push(person);
       else this.seats[seat] = person;
     }
@@ -428,7 +437,9 @@ export class Table {
     this.habits.learn(hand, (seat) => this.seats[seat]?.id);
     for (const player of hand.players) {
       const occupant = this.seats[player.seat];
-      if (occupant) occupant.stack = player.stack;
+      if (!occupant) continue;
+      occupant.stack = player.stack;
+      if (occupant.leaving) this.gone.set(occupant.id, player.stack);
     }
     this.save();
     this.publish();
@@ -450,7 +461,7 @@ export class Table {
   private botReacts(hand: HandState): void {
     const won = hand.result?.payouts.reduce((sum, p) => sum + p.amount, 0) ?? 0;
     if (!hand.result?.shown.length || won < hand.bigBlind * 20 || this.hooks.randomInt(100) >= 45) return;
-    const bots = this.seats.flatMap((o, seat) => (o?.kind === 'bot' && !o.leaving ? [seat] : []));
+    const bots = hand.players.flatMap(({ seat }) => (this.seats[seat]?.kind === 'bot' && !this.seats[seat].leaving ? [seat] : []));
     const seat = bots[this.hooks.randomInt(Math.max(1, bots.length))];
     if (seat === undefined) return;
     const player = hand.players.find((p) => p.seat === seat);
@@ -472,7 +483,15 @@ export class Table {
   }
 
   private get phase(): TableView['phase'] {
-    return this.hand ? 'playing' : this.started ? 'paused' : 'lobby';
+    return this.hand ? 'playing' : !this.started ? 'lobby' : this.over ? 'over' : 'paused';
+  }
+
+  /** Someone is out of chips, and either one player has them all or only bots are left. */
+  private get over(): boolean {
+    if (!this.started || this.hand) return false;
+    const seated = this.seats.filter((o) => o !== null);
+    const left = seated.filter((o) => o.stack > 0);
+    return left.length < seated.length && (left.length < 2 || left.every((o) => o.kind === 'bot'));
   }
 
   /** Builds the table as one person sees it. Cards they may not see are never included. */
@@ -496,8 +515,7 @@ export class Table {
         isHost: o.id === this.hostId,
         connected: o.kind === 'bot' || this.listeners.has(o.id),
         away: o.away || o.leaving,
-        // After the hand the seat holds the live number, because a rebuy can already have changed it.
-        stack: player && hand?.phase !== 'complete' ? player.stack : o.stack,
+        stack: player ? player.stack : o.stack,
         hand: player
           ? {
               bet: player.bet,
@@ -538,7 +556,7 @@ export class Table {
         queue: occupant && seat < 0 ? this.waiting.indexOf(occupant) + 1 : null,
         isHost: userId === this.hostId,
         away: occupant?.away ?? false,
-        outOfChips: occupant?.stack === 0 && (!me || hand?.phase === 'complete'),
+        out: occupant?.stack === 0 && (!me || hand?.phase === 'complete'),
         holding: me && hand && !me.folded ? describeHand(me.hole, hand.board) : null,
         legal: hand && this.turn && hand.toAct === seat ? legalActions(hand) : null,
       },
@@ -578,6 +596,7 @@ export class Table {
       seats: this.seats.map((o) =>
         o && !o.leaving ? { id: o.id, name: o.name, kind: o.kind, level: o.level, stack: o.stack, away: o.away } : null,
       ),
+      gone: Object.fromEntries(this.gone),
     };
   }
 
@@ -612,7 +631,10 @@ export class Table {
 
   private bot(level: BotLevel): Occupant {
     const taken = new Set(this.seats.map((o) => o?.name));
-    const names = BOT_NAMES.filter((name) => !taken.has(name));
+    const free = BOT_NAMES.filter((name) => !taken.has(name));
+    // A bot that lost and was sent away should not seem to walk back in with new chips.
+    const strangers = free.filter((name) => !this.gone.has(`bot:${name}`));
+    const names = strangers.length > 0 ? strangers : free;
     const name = names[this.hooks.randomInt(names.length)]!;
     return {
       id: `bot:${name}`, name, kind: 'bot', level,
