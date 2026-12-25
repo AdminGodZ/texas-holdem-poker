@@ -94,6 +94,46 @@ test('comes back to the same seat after a reload and from the home screen', asyn
   await expect(page.locator('.tag[data-mine]')).toBeVisible();
 });
 
+test('remembers how the last table was set up', async ({ page }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: /^Play with bots/ }).click();
+  await page.getByRole('radio', { name: '2', exact: true }).check();
+  await page.getByRole('radio', { name: 'Hard' }).check();
+  await page.getByRole('button', { name: 'Change the table rules' }).click();
+  await page.getByRole('radio', { name: '25 / 50' }).check();
+  await page.getByRole('button', { name: 'Deal me in' }).click();
+  await expect(page.getByText('Blinds 25 / 50')).toBeVisible();
+  await expect(page.locator('.tag')).toHaveCount(3);
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Play with bots/ }).click();
+  await expect(page.getByRole('radio', { name: '2', exact: true })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Hard' })).toBeChecked();
+  await expect(page.getByText('1,000 chips, blinds 25 / 50, 30 seconds per move')).toBeVisible();
+});
+
+test('names your hand only once your cards are turned over', async ({ page }) => {
+  interface Seen { named: boolean; cards: number[] }
+  await signUp(page);
+  // Follows every change, because the cards and the name appear within a fraction of a second.
+  await page.evaluate(() => {
+    const seen: Seen = { named: false, cards: [] };
+    Object.assign(window, { seen });
+    new MutationObserver(() => {
+      const name = document.querySelector('.tag[data-mine] .tag-note');
+      if (!name || seen.named) return;
+      seen.named = true;
+      // The browser runs the turn itself, so only the computed style knows how far a card is. The first value is -1 while it is face down.
+      seen.cards = [...document.querySelectorAll('.table-card[data-mine] .card-turner')].map((card) => new DOMMatrix(getComputedStyle(card).transform).m11);
+    }).observe(document.body, { subtree: true, childList: true });
+  });
+  await startBotGame(page, 2);
+  const seen = () => page.evaluate(() => (window as unknown as { seen: Seen }).seen);
+  await expect.poll(async () => (await seen()).named, { timeout: 15_000 }).toBe(true);
+  const { cards } = await seen();
+  expect(cards).toHaveLength(2);
+  for (const card of cards) expect(card).toBeGreaterThan(-0.9);
+});
+
 test('takes a break and comes back', async ({ page }) => {
   await signUp(page);
   await startBotGame(page, 3);

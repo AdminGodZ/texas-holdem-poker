@@ -6,6 +6,8 @@ import { type Listener, Table, type TableHooks } from '../src/table.ts';
 const ann = { id: 'ann', username: 'Ann' };
 const ben = { id: 'ben', username: 'Ben' };
 const settings = { startingChips: 1000, smallBlind: 10, turnSeconds: 15 } as const;
+/** Milliseconds until the cards of the first hand are dealt to two or three players and the first one can act. */
+const DEALT = 6000;
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -37,13 +39,13 @@ describe('turn timer', () => {
     table.enter(ann, onState((v) => { view = v; }));
     table.enter(ben, onState(() => {}));
     table.start('ann');
-    await vi.advanceTimersByTimeAsync(4000);
+    await vi.advanceTimersByTimeAsync(DEALT);
     expect(view.hand?.turn?.totalMs).toBe(15000);
     const slow = view.hand?.toAct;
 
-    await vi.advanceTimersByTimeAsync(14000);
+    await vi.advanceTimersByTimeAsync(13_000);
     expect(view.hand?.result).toBeNull();
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(3000);
     expect(view.hand?.result?.payouts[0]?.seat).not.toBe(slow);
 
     await vi.advanceTimersByTimeAsync(200_000);
@@ -56,7 +58,7 @@ describe('turn timer', () => {
     const table = Table.create('aaaaaa', ann, settings, ['easy', 'easy'], hooks);
     const leave = table.enter(ann, onState(() => {}));
     table.start('ann');
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(DEALT);
     leave();
     await vi.advanceTimersByTimeAsync(300_000);
     const hands = table.snapshot().handNumber;
@@ -78,11 +80,11 @@ describe('turn timer', () => {
     table.enter(ann, onState((v) => { view = v; }));
     table.enter(ben, onState(() => {}));
     table.start('ann');
-    await vi.advanceTimersByTimeAsync(2500);
+    await vi.advanceTimersByTimeAsync(DEALT / 2);
     table.setAway('ann', true);
     table.setAway('ben', true);
-    // Both turns together take less time than a single one would if the table waited for the clock.
-    await vi.advanceTimersByTimeAsync(5000);
+    // The whole hand takes less time than a single turn would if the table waited for the clock.
+    await vi.advanceTimersByTimeAsync(DEALT / 2 + 13_000);
     expect(view.hand?.result).not.toBeNull();
   });
 
@@ -105,7 +107,7 @@ describe('turn timer', () => {
     table.enter(ann, onState(() => {}));
     table.enter(ben, onState((v) => { view = v; }));
     table.start('ann');
-    await vi.advanceTimersByTimeAsync(2500);
+    await vi.advanceTimersByTimeAsync(DEALT);
     table.leave('ann');
     await vi.advanceTimersByTimeAsync(120_000);
     expect(view.you.isHost).toBe(true);

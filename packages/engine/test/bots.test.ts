@@ -71,7 +71,8 @@ describe('bots', () => {
     for (const level of BOT_LEVELS) {
       expect(againstRaises([level], 300, 32).gaveUp, `${level} bot folding to a raise`).toBeLessThan(0.3);
     }
-  });
+    // Over a thousand hands take a few seconds, and longer on a busy computer.
+  }, 20_000);
 
   it('cannot be influenced by cards they should not see', () => {
     const random = seeded(11);

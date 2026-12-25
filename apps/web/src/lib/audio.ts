@@ -10,12 +10,26 @@ interface Entry {
 
 /** Sounds with several takes are asked for by family, and a different take plays each time. */
 export type SoundName =
-  | 'card-deal' | 'card-flip' | 'card-fold' | 'shuffle' | 'chips-bet' | 'chips-raise' | 'chips-all-in' | 'chips-collect' | 'chips-win'
+  | 'card-deal' | 'card-flip' | 'card-place' | 'card-fold' | 'card-gather' | 'card-slam' | 'river-lift' | 'river-lift-long' | 'river-boom' | 'shuffle' | 'chips-bet' | 'chips-raise' | 'chips-all-in' | 'chips-collect' | 'chips-win'
   | 'check' | 'ui-tap' | 'ui-open' | 'ui-error' | 'your-turn' | 'time-low' | 'all-in' | 'river-tension' | 'win-small' | 'win-big' | 'lose'
   | 'thunder';
 
 // The server caches sounds for a day. Change the revision for the manifest and recordings together.
-const soundUrl = (file: string) => `/sounds/${file}?v=2`;
+const soundUrl = (file: string) => `/sounds/${file}?v=3`;
+
+interface PlayOptions {
+  /** Seconds until it starts. */
+  delay?: number;
+  /** How late, in seconds, the sound may start and still make sense. */
+  patience?: number;
+  /** From left (-1) to right (1). */
+  pan?: number;
+}
+
+/** Paper and clay never sound exactly the same twice, so their speed varies by up to this much. */
+const VARIATION = 0.04;
+const varies = (name: SoundName) => /^(card-(deal|flip|place|fold|gather)|chips|check)/.test(name);
+
 const background = (entry: Entry) => entry.group === 'music' || entry.group === 'ambience';
 
 /** Blend once after decoding. The audio clock can then loop even while tab timers are throttled. */
@@ -47,6 +61,8 @@ class Audio {
   private context: AudioContext | null = null;
   private effects: GainNode | null = null;
   private music: GainNode | null = null;
+  /** Sits behind the music slider and makes room for the loudest moments. */
+  private ducker: GainNode | null = null;
   private entries: Entry[] = [];
   private readonly families = new Map<string, Entry[]>();
   private readonly buffers = new Map<Entry, Promise<AudioBuffer | null>>();
@@ -64,8 +80,9 @@ class Audio {
     this.context = context;
     this.effects = context.createGain();
     this.music = context.createGain();
+    this.ducker = context.createGain();
     this.effects.connect(context.destination);
-    this.music.connect(context.destination);
+    this.music.connect(this.ducker).connect(context.destination);
 
     try {
       this.entries = (await (await fetch(soundUrl('manifest.json'))).json()) as Entry[];
@@ -80,8 +97,7 @@ class Audio {
     onSettings(() => this.applySettings());
   }
 
-  /** Patience is how late, in seconds, the sound may start and still make sense. */
-  play(name: SoundName, delay = 0, level = 1, patience = 0.25): void {
+  play(name: SoundName, { delay = 0, patience = 0.25, pan = 0 }: PlayOptions = {}): void {
     const { context } = this;
     const takes = this.families.get(name);
     if (!context || !takes || getSettings().muted) return;
@@ -98,8 +114,15 @@ class Audio {
       const source = context.createBufferSource();
       const gain = context.createGain();
       source.buffer = sound;
-      gain.gain.value = take.gain * level;
-      source.connect(gain).connect(output);
+      gain.gain.value = take.gain;
+      if (varies(name)) source.playbackRate.value = 1 + (Math.random() * 2 - 1) * VARIATION;
+      if (pan) {
+        const panner = context.createStereoPanner();
+        panner.pan.value = pan;
+        // A panner spreads the power of a single channel over both. Without one, each side gets all of it.
+        if (sound.numberOfChannels === 1) gain.gain.value *= Math.SQRT2;
+        source.connect(gain).connect(panner).connect(output);
+      } else source.connect(gain).connect(output);
       source.start(Math.max(at, context.currentTime));
       const voice = { source, gain };
       const voices = this.playing.get(name) ?? new Set();
@@ -109,13 +132,24 @@ class Audio {
     });
   }
 
-  /** Fades out a sound that no longer fits what is happening. */
-  stop(name: SoundName, seconds = 0.3): void {
+  /** Fades out a sound that no longer fits what is happening, now or in a moment. */
+  stop(name: SoundName, seconds = 0.3, delay = 0): void {
     if (!this.context) return;
+    const at = this.context.currentTime + Math.max(0, delay);
     for (const { source, gain } of this.playing.get(name) ?? []) {
-      gain.gain.setTargetAtTime(0, this.context.currentTime, seconds / 3);
-      source.stop(this.context.currentTime + seconds * 1.5);
+      gain.gain.setTargetAtTime(0, at, seconds / 3);
+      source.stop(at + seconds * 1.5);
     }
+  }
+
+  /** The music holds its breath around a moment that lies a few seconds ahead, then comes back. */
+  duck(delay: number): void {
+    const { context, ducker } = this;
+    if (!context || !ducker) return;
+    const at = context.currentTime + delay;
+    ducker.gain.cancelScheduledValues(context.currentTime);
+    ducker.gain.setTargetAtTime(0.15, Math.max(context.currentTime, at - 0.4), 0.12);
+    ducker.gain.setTargetAtTime(1, at + 0.9, 0.7);
   }
 
   private applySettings(initial = false): void {

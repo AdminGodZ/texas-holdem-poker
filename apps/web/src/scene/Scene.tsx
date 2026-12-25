@@ -1,15 +1,18 @@
 import type { TableView } from '@poker/protocol';
-import { memo, type ReactNode, useCallback, useEffect, useRef } from 'react';
+import { PACE } from '@poker/protocol/pace';
+import { memo, type ReactNode, type RefObject, useCallback, useEffect, useRef } from 'react';
 import { useText } from '../i18n/index.ts';
 import { CardDefs } from './Card.tsx';
-import { CardsLayer } from './CardsLayer.tsx';
-import { ChipTable } from './chips.ts';
+import { type CardSound, CardsLayer } from './CardsLayer.tsx';
+import { type ChipSound, ChipTable } from './chips.ts';
 import { Fireflies } from './Fireflies.tsx';
 import { type Layout, relativeSeat } from './layout.ts';
+import { useLater } from './rhythm.ts';
 import { SkyCanvas } from './SkyCanvas.tsx';
+import { motes, slam } from './slam.ts';
 import { TableTop } from './TableTop.tsx';
 
-export type SceneSound = (kind: 'deal' | 'flip' | 'fold' | 'bet' | 'raise' | 'allIn' | 'collect' | 'win' | 'thunder', delay: number) => void;
+export type SceneSound = (kind: Parameters<CardSound>[0] | Parameters<ChipSound>[0] | 'thunder', delay: number, from?: number) => void;
 
 interface Props {
   view: TableView;
@@ -37,7 +40,9 @@ export function Saloon({ still }: { still: boolean }) {
 
 export function Scene({ view, layout, storm, cinema, still, sound, children }: Props) {
   const t = useText();
+  const root = useRef<HTMLDivElement>(null);
   const flash = useRef<HTMLDivElement>(null);
+  const chips = useRef<ChipTable>(null);
   const { hand, you } = view;
 
   const strike = useCallback(() => {
@@ -45,13 +50,20 @@ export function Scene({ view, layout, storm, cinema, still, sound, children }: P
     sound('thunder', 0.5 + Math.random() * 1.2);
   }, [sound]);
 
-  const winner = hand?.result?.payouts[0];
-  const winnerPlace = winner && layout.places[relativeSeat(winner.seat, you.seat)];
-  const goal = winnerPlace ? (winner.seat === you.seat ? winnerPlace.cards : winnerPlace.tag) : null;
+  const throwRiver = useCallback((runout: boolean) => {
+    if (root.current) slam(root.current, layout, runout);
+    chips.current?.jolt(layout.board[4]!, runout);
+  }, [layout]);
+
+  // Neither the light nor the fireflies give away who won before the winner is called.
+  const first = hand?.result?.payouts[0]?.seat;
+  const winner = useLater(first, first === undefined ? 0 : hand?.result?.shown.length ? PACE.callWinner - 0.4 : 0.2);
+  const winnerPlace = winner === undefined ? null : layout.places[relativeSeat(winner, you.seat)];
+  const goal = winnerPlace ? (winner === you.seat ? winnerPlace.cards : winnerPlace.tag) : null;
   const button = hand ? layout.places[relativeSeat(hand.button, you.seat)]?.button : undefined;
 
   return (
-    <div className="scene" data-storm={storm || undefined} data-turn={you.legal !== null || undefined} data-still={still || undefined}>
+    <div ref={root} className="scene" data-storm={storm || undefined} data-turn={you.legal !== null || undefined} data-still={still || undefined}>
       <CardDefs />
       <div className="room" />
       {!still && <SkyCanvas storm={storm} onThunder={strike} />}
@@ -59,39 +71,74 @@ export function Scene({ view, layout, storm, cinema, still, sound, children }: P
       <div className="letterbox" data-on={cinema || undefined} />
       <div className="table-zoom">
         <TableTop layout={layout} lobby={view.phase === 'lobby'} />
-        <Chips view={view} layout={layout} still={still} sound={sound} />
+        <Lamp seat={winner ?? hand?.toAct ?? null} mySeat={you.seat} layout={layout} />
+        <Chips tableRef={chips} view={view} layout={layout} still={still} sound={sound} />
         {button && (
           <div className="dealer-button" title={t.dealer} style={{ left: button.x, top: button.y, fontSize: 15 * layout.unit }}>
             D
           </div>
         )}
-        <CardsLayer view={view} layout={layout} still={still} sound={sound} />
+        <Impact layout={layout} />
+        <CardsLayer view={view} layout={layout} still={still} sound={sound} onRiver={throwRiver} />
         {children}
       </div>
+      <div className="hush" />
       {!still && goal && <Fireflies goal={goal} horizon={0.3} />}
     </div>
   );
 }
 
-const Chips = memo(function Chips({ view, layout, still, sound }: { view: TableView; layout: Layout; still: boolean; sound: SceneSound }) {
+/** A lamp above the table that always shines on whoever matters right now. */
+const Lamp = memo(function Lamp({ seat, mySeat, layout }: { seat: number | null; mySeat: number | null; layout: Layout }) {
+  const { table, board, unit } = layout;
+  const place = seat === null ? null : layout.places[relativeSeat(seat, mySeat)];
+  // Leans towards the middle, so the light stays on the cloth.
+  const at = place ? { x: place.cards.x + (table.x - place.cards.x) * 0.12, y: place.cards.y + (table.y - place.cards.y) * 0.12 } : board[2]!;
+  const size = { width: 760 * unit, height: 480 * unit };
+  return (
+    <div className="lamp" style={{ clipPath: `ellipse(${table.rx}px ${table.ry}px at ${table.x}px ${table.y}px)` }} aria-hidden>
+      <div data-wide={place ? undefined : true} style={{ ...size, transform: `translate(${at.x - size.width / 2}px, ${at.y - size.height / 2}px)` }} />
+    </div>
+  );
+});
+
+/** Light and dust under the last board card. Out of sight until it hits the table. */
+const Impact = memo(function Impact({ layout }: { layout: Layout }) {
+  const slot = layout.board[4]!;
+  return (
+    <div className="impact" style={{ left: slot.x, top: slot.y, fontSize: slot.width }} aria-hidden>
+      <div className="impact-glow" />
+      <div className="impact-ring" />
+      {motes.map((i) => <i key={i} className="impact-mote" />)}
+    </div>
+  );
+});
+
+interface ChipsProps extends Pick<Props, 'view' | 'layout' | 'still' | 'sound'> {
+  tableRef: RefObject<ChipTable | null>;
+}
+
+const Chips = memo(function Chips({ tableRef, view, layout, still, sound }: ChipsProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const table = useRef<ChipTable | null>(null);
   const lastTable = useRef<string | null>(null);
 
   useEffect(() => {
     if (!canvas.current) return;
     const chips = new ChipTable(canvas.current);
-    table.current = chips;
+    tableRef.current = chips;
     lastTable.current = null;
-    return () => chips.destroy();
-  }, []);
+    return () => {
+      chips.destroy();
+      tableRef.current = null;
+    };
+  }, [tableRef]);
 
   useEffect(() => {
     // Joining a hand that is already going shows it as it is.
     const instant = still || lastTable.current !== view.id;
     lastTable.current = view.id;
-    table.current?.sync(view, layout, sound, instant);
-  }, [view, layout, still, sound]);
+    tableRef.current?.sync(view, layout, sound, instant);
+  }, [tableRef, view, layout, still, sound]);
 
   return <canvas ref={canvas} className="chips" style={{ width: layout.width, height: layout.height }} aria-hidden />;
 });

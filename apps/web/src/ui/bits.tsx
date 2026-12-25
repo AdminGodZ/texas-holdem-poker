@@ -18,6 +18,8 @@ const ICONS = {
   settings: 'M4 7.5h9M17.5 7.5H20M4 16.5h2.5M11 16.5h9M15.2 9.7a2.2 2.2 0 100-4.4 2.2 2.2 0 000 4.4zM8.7 18.7a2.2 2.2 0 100-4.4 2.2 2.2 0 000 4.4z',
   smile: 'M12 20.5a8.5 8.5 0 100-17 8.5 8.5 0 000 17zM8.5 14c.8 1.3 2 2 3.5 2s2.7-.7 3.5-2M9 9.5v.6M15 9.5v.6',
   away: 'M8.5 5.5v13M15.5 5.5v13',
+  less: 'M6 12h12',
+  more: 'M6 12h12M12 6v12',
 } as const;
 
 export type IconName = keyof typeof ICONS;
@@ -31,7 +33,7 @@ export function Icon({ name }: { name: IconName }) {
 }
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  look?: 'ember' | 'cream' | 'plum' | 'quiet';
+  look?: 'ember' | 'teal' | 'cream' | 'plum' | 'line' | 'quiet';
 }
 
 export function Button({ look = 'plum', className = '', onClick, ...rest }: ButtonProps) {

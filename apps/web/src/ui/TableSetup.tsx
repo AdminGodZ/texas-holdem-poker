@@ -1,37 +1,50 @@
 import { BOT_LEVELS, type BotLevel } from '@poker/engine';
 import type { CreateTable } from '@poker/protocol';
-import { SEAT_COUNT, SMALL_BLINDS, STARTING_CHIPS, TURN_SECONDS } from '@poker/protocol/options';
-import { useState } from 'react';
+import { SEAT_COUNT, SEATING_ORDER, SMALL_BLINDS, STARTING_CHIPS, TURN_SECONDS } from '@poker/protocol/options';
+import { useId, useState } from 'react';
 import { useText } from '../i18n/index.ts';
+import { audio } from '../lib/audio.ts';
 import { ask } from '../lib/connection.ts';
 import { navigate, tablePath } from '../lib/route.ts';
+import { getSettings, type TableChoice, updateSettings } from '../lib/settings.ts';
+import { Portrait } from '../scene/Portrait.tsx';
 import { Button, Choice, messageOf, Problem } from './bits.tsx';
-
-type Skill = BotLevel | 'mixed';
 
 const MIX: BotLevel[] = ['medium', 'easy', 'hard', 'medium', 'easy', 'hard', 'medium'];
 const SKILLS = [...BOT_LEVELS, 'mixed'] as const;
 
-const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => ({ value: from + i, label: String(from + i) }));
+/** What was picked last time, as long as it is still on offer. */
+function lastChoice(): TableChoice {
+  const { table } = getSettings();
+  const from = <T,>(options: readonly T[], value: T | undefined, fallback: T): T => (value !== undefined && options.includes(value) ? value : fallback);
+  return {
+    opponents: from([1, 2, 3, 4, 5, 6, 7], table?.opponents, 4),
+    skill: from(SKILLS, table?.skill, 'mixed'),
+    startingChips: from(STARTING_CHIPS, table?.startingChips, 1000),
+    smallBlind: from(SMALL_BLINDS, table?.smallBlind, 5),
+    turnSeconds: from(TURN_SECONDS, table?.turnSeconds, 30),
+  };
+}
 
 /** Choices for a new table. With bots only it starts right away, with friends it opens a lobby first. */
 export function TableSetup({ friends, onBack }: { friends: boolean; onBack: () => void }) {
   const t = useText();
-  const [count, setCount] = useState(friends ? 0 : 4);
-  const [skill, setSkill] = useState<Skill>('mixed');
-  const [startingChips, setStartingChips] = useState<CreateTable['startingChips']>(1000);
-  const [smallBlind, setSmallBlind] = useState<CreateTable['smallBlind']>(5);
-  const [turnSeconds, setTurnSeconds] = useState<CreateTable['turnSeconds']>(30);
+  const [choice, setChoice] = useState(lastChoice);
+  const [count, setCount] = useState(friends ? 0 : choice.opponents);
+  const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const { skill, startingChips, smallBlind, turnSeconds } = choice;
+  const change = (next: Partial<TableChoice>) => setChoice({ ...choice, ...next });
 
   const open = async () => {
     setBusy(true);
     setProblem(null);
+    updateSettings({ table: { ...choice, ...(!friends && { opponents: count }) } });
     const bots = Array.from({ length: count }, (_, i) => (skill === 'mixed' ? (MIX[i]!) : skill));
     try {
       const { tableId } = await ask<{ tableId: string }>((socket, ack) =>
-        socket.emit('table:create', { bots, startingChips, smallBlind, turnSeconds, startNow: !friends }, ack),
+        socket.emit('table:create', { bots, startingChips, smallBlind, turnSeconds, startNow: !friends } satisfies CreateTable, ack),
       );
       navigate(tablePath(tableId));
     } catch (error) {
@@ -44,18 +57,54 @@ export function TableSetup({ friends, onBack }: { friends: boolean; onBack: () =
     <div className="panel">
       <h2>{friends ? t.friends : t.bots}</h2>
       {friends && <p className="panel-intro">{t.friendsHint}</p>}
-      <Choice label={friends ? t.botsAtTable : t.opponents} options={range(friends ? 0 : 1, SEAT_COUNT - 1)} value={count} onChange={setCount} />
+      <Faces label={friends ? t.botsAtTable : t.opponents} nobody={friends} value={count} onChange={setCount} />
       {count > 0 && (
-        <Choice label={t.difficulty} options={SKILLS.map((value) => ({ value, label: t.levels[value] }))} value={skill} onChange={setSkill} />
+        <Choice label={t.difficulty} options={SKILLS.map((value) => ({ value, label: t.levels[value] }))} value={skill} onChange={(next) => change({ skill: next })} />
       )}
-      <Choice label={t.starting} options={STARTING_CHIPS.map((value) => ({ value, label: t.chips(value) }))} value={startingChips} onChange={setStartingChips} />
-      <Choice label={t.blinds} options={SMALL_BLINDS.map((value) => ({ value, label: `${value} / ${value * 2}` }))} value={smallBlind} onChange={setSmallBlind} />
-      <Choice label={t.timer} options={TURN_SECONDS.map((value) => ({ value, label: `${value} s` }))} value={turnSeconds} onChange={setTurnSeconds} />
+      <div className="rules">
+        {changing ? (
+          <>
+            <Choice label={t.starting} options={STARTING_CHIPS.map((value) => ({ value, label: t.chips(value) }))} value={startingChips} onChange={(next) => change({ startingChips: next })} />
+            <Choice label={t.blinds} options={SMALL_BLINDS.map((value) => ({ value, label: `${value} / ${value * 2}` }))} value={smallBlind} onChange={(next) => change({ smallBlind: next })} />
+            <Choice label={t.timer} options={TURN_SECONDS.map((value) => ({ value, label: `${value} s` }))} value={turnSeconds} onChange={(next) => change({ turnSeconds: next })} />
+          </>
+        ) : (
+          <p>
+            {t.rulesSummary(t.chips(startingChips), smallBlind, turnSeconds)}
+            <Button look="line" aria-label={t.changeRules} onClick={() => setChanging(true)}>{t.change}</Button>
+          </p>
+        )}
+      </div>
       <Problem>{problem}</Problem>
       <div className="panel-actions">
         <Button look="ember" disabled={busy} onClick={() => void open()}>{friends ? t.open : t.start}</Button>
         <Button look="quiet" onClick={onBack}>{t.back}</Button>
       </div>
     </div>
+  );
+}
+
+/** How many bots to play against, shown as the faces that will sit down. */
+function Faces({ label, nobody, value, onChange }: { label: string; nobody: boolean; value: number; onChange: (value: number) => void }) {
+  const name = useId();
+  const counts = Array.from({ length: SEAT_COUNT - (nobody ? 0 : 1) }, (_, i) => i + (nobody ? 0 : 1));
+  return (
+    <fieldset className="faces">
+      <legend>{label} <span aria-hidden>{value}</span></legend>
+      <div>
+        {counts.map((count) => (
+          <label key={count} data-in={count > 0 && count <= value ? true : undefined}>
+            <input
+              type="radio" name={name} aria-label={String(count)} checked={count === value}
+              onChange={() => {
+                audio.play('ui-tap');
+                onChange(count);
+              }}
+            />
+            {count === 0 ? <span className="nobody" aria-hidden>0</span> : <Portrait seat={SEATING_ORDER[count]!} />}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }

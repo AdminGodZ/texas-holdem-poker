@@ -139,6 +139,13 @@ export const cloneHand = (state: HandState): HandState => ({
   deck: [...state.deck],
 });
 
+/** The dealer pulls all bets into the middle. The pots stay the same, because they count everything a player put in. */
+export function collectBets(previous: HandState): HandState {
+  const state = cloneHand(previous);
+  for (const player of state.players) player.bet = 0;
+  return state;
+}
+
 export function startHand(setup: HandSetup): HandState {
   const seats = [...setup.seats].sort((a, b) => a.seat - b.seat);
   if (seats.length < 2) throw new Error('A hand needs at least two players');
