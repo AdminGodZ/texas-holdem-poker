@@ -29,6 +29,7 @@ export const de: typeof en = {
     `${new Intl.ListFormat('de').format(me ? ['Du', ...names] : names)} ${me ? (names.length ? 'seid' : 'bist') : names.length > 1 ? 'sind' : 'ist'} raus`,
   winsGame: (who, mine) => `${who} ${mine ? 'gewinnst' : 'gewinnt'} das Spiel`,
   allChips: (amount) => `Alle ${amount} Chips gehören dir.`,
+  newTimer: (seconds) => `Alle haben jetzt ${seconds} Sekunden pro Zug.`,
   newGameHint: (amount) => `Alle starten wieder mit ${amount} Chips.`,
   waitingForGame: (name) => `Warte, bis ${name ?? 'der Gastgeber'} ein neues Spiel startet.`,
   summary: (blind, stack, seconds) =>
@@ -97,6 +98,7 @@ export const de: typeof en = {
   starting: 'Startchips',
   blinds: 'Blinds',
   timer: 'Bedenkzeit',
+  timerHint: 'Für alle an diesem Tisch. Mehr Zeit gilt sofort, weniger Zeit ab dem nächsten Zug.',
   open: 'Tisch eröffnen',
   start: 'Spiel starten',
   connecting: 'Verbindung zum Tisch wird hergestellt.',

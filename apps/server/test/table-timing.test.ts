@@ -31,6 +31,72 @@ describe('turn timer', () => {
     expect(view.seats.some((s) => s?.away)).toBe(true);
   });
 
+  /** Ann opens the table, Ben joins, and one of the two is thinking about the first move. */
+  async function firstMove() {
+    const { hooks } = setup();
+    const save = vi.fn();
+    const table = Table.create('aaaaaa', ann, settings, [], { ...hooks, save });
+    let view = {} as TableView;
+    table.enter(ann, onState((v) => { view = v; }));
+    table.enter(ben, onState(() => {}));
+    table.start('ann');
+    await vi.advanceTimersByTimeAsync(DEALT);
+    return { table, save, turn: view.hand!.turn!, latest: () => view };
+  }
+
+  it('gives more time to whoever is thinking when the host raises the limit', async () => {
+    const { table, save, turn, latest } = await firstMove();
+    const slow = latest().hand?.toAct;
+    await vi.advanceTimersByTimeAsync(10_000);
+    table.setTurnSeconds('ann', 60);
+    expect(latest().settings.turnSeconds).toBe(60);
+    const more = latest().hand!.turn!;
+    expect(more).toMatchObject({ id: turn.id, totalMs: 60_000 });
+    // The ten seconds are still gone, and so is the moment before them.
+    expect(more.remainingMs).toBeGreaterThan(48_000);
+    expect(more.remainingMs).toBeLessThanOrEqual(50_000);
+    expect(save.mock.lastCall?.[0]).toMatchObject({ settings: { startingChips: 1000, smallBlind: 10, turnSeconds: 60 } });
+
+    // Long past the old limit, the same person may still act.
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(latest().hand).toMatchObject({ toAct: slow, result: null });
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(latest().hand?.result?.payouts[0]?.seat).not.toBe(slow);
+  });
+
+  it('lets a turn finish on the old clock when the host lowers the limit', async () => {
+    const { table, turn, latest } = await firstMove();
+    table.setTurnSeconds('ann', 90);
+    await vi.advanceTimersByTimeAsync(20_000);
+    table.setTurnSeconds('ann', 15);
+    expect(latest().hand?.turn).toMatchObject({ id: turn.id, totalMs: 90_000 });
+    // Going back and forth never adds up to more than the longest limit.
+    table.setTurnSeconds('ann', 90);
+    expect(latest().hand!.turn!.remainingMs).toBeLessThanOrEqual(70_000);
+    table.setTurnSeconds('ann', 15);
+
+    const seat = latest().hand!.toAct!;
+    table.playerActs(seat === 0 ? 'ann' : 'ben', turn.id, { type: 'call' });
+    expect(latest().hand?.turn).toMatchObject({ totalMs: 15_000, remainingMs: 15_000 });
+  });
+
+  it('does not disturb a bot that is thinking', async () => {
+    const { hooks } = setup();
+    const table = Table.create('aaaaaa', ann, settings, ['easy'], hooks);
+    let view = {} as TableView;
+    table.enter(ann, onState((v) => { view = v; }));
+    table.start('ann');
+    for (let i = 0; i < 400 && view.seats[view.hand?.toAct ?? 0]?.kind !== 'bot'; i++) {
+      if (view.you.legal) table.playerActs('ann', view.hand!.turn!.id, { type: view.you.legal.canCheck ? 'check' : 'call' });
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    const { id } = view.hand!.turn!;
+    table.setTurnSeconds('ann', 90);
+    expect(view.hand?.turn).toMatchObject({ id, totalMs: 15_000 });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(view.hand?.turn?.id).not.toBe(id);
+  });
+
   it('pauses when nobody is connected and carries on when someone returns', async () => {
     const { hooks } = setup();
     const table = Table.create('aaaaaa', ann, settings, ['easy', 'easy'], hooks);

@@ -1,4 +1,6 @@
+import type { TableSettings } from '@poker/protocol';
 import { problems } from '@poker/protocol/messages';
+import { TURN_SECONDS } from '@poker/protocol/options';
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from 'react';
 import { useText } from '../i18n/index.ts';
 import { audio } from '../lib/audio.ts';
@@ -91,16 +93,17 @@ export function Dialog({ title, onClose, children, wide = false }: { title: stri
 
 interface ChoiceProps<T extends string | number> {
   label: string;
+  hint?: string | undefined;
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
 }
 
 /** One pick out of a few, all visible at once. */
-export function Choice<T extends string | number>({ label, options, value, onChange }: ChoiceProps<T>) {
+export function Choice<T extends string | number>({ label, hint, options, value, onChange }: ChoiceProps<T>) {
   const name = useId();
   return (
-    <fieldset className="choice">
+    <fieldset className="choice" aria-describedby={hint ? `${name}-hint` : undefined}>
       <legend>{label}</legend>
       <div>
         {options.map((option) => (
@@ -118,8 +121,16 @@ export function Choice<T extends string | number>({ label, options, value, onCha
           </label>
         ))}
       </div>
+      {hint && <small id={`${name}-hint`}>{hint}</small>}
     </fieldset>
   );
+}
+
+type TurnSeconds = TableSettings['turnSeconds'];
+
+export function TurnTimer({ hint, value, onChange }: { hint?: string; value: TurnSeconds; onChange: (value: TurnSeconds) => void }) {
+  const t = useText();
+  return <Choice label={t.timer} hint={hint} options={TURN_SECONDS.map((seconds) => ({ value: seconds, label: `${seconds} s` }))} value={value} onChange={onChange} />;
 }
 
 export function Slider({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {

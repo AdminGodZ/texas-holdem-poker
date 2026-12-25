@@ -152,13 +152,14 @@ function Turn({ view, legal, turn, plan, onAct }: { view: TableView; legal: Lega
     return () => clearTimeout(timer);
   }, [planned, act]);
 
-  // A quiet tick when time is nearly up.
-  const [deadline] = useState(turn.remainingMs);
+  // A quiet tick when time is nearly up. It moves back if the host gives more time.
+  const [clock, setClock] = useState(turn);
+  if (clock.totalMs !== turn.totalMs) setClock(turn);
   useEffect(() => {
     if (sent) return;
-    const timers = [5000, 3500, 2000].filter((left) => left < deadline).map((left) => setTimeout(() => audio.play('time-low'), deadline - left));
+    const timers = [5000, 3500, 2000].filter((left) => left < clock.remainingMs).map((left) => setTimeout(() => audio.play('time-low'), clock.remainingMs - left));
     return () => timers.forEach(clearTimeout);
-  }, [deadline, sent]);
+  }, [clock, sent]);
 
   const latest = useRef<(key: string) => boolean>(() => false);
   useEffect(() => {
@@ -215,7 +216,7 @@ function Turn({ view, legal, turn, plan, onAct }: { view: TableView; legal: Lega
 
   return (
     <div className="controls turn" role="group" aria-label={t.turn} data-sent={sent || planned ? true : undefined}>
-      <Clock remaining={turn.remainingMs} total={turn.totalMs} />
+      <Clock key={turn.totalMs} remaining={turn.remainingMs} total={turn.totalMs} />
       <div className="moves" data-sizing={sizes || undefined}>
         <Button look="line" className="fold" disabled={sent || legal.canCheck} onClick={() => act({ type: 'fold' })}>
           <span>{t.fold}</span><kbd>F</kbd>

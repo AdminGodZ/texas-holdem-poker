@@ -101,6 +101,8 @@ function Tag({ view, seat, hand, mine, apart, amounts }: TagProps) {
   const paid = useLater(payout, payout === undefined ? 0 : arrives);
 
   const acting = hand?.toAct === seat.seat && hand.turn;
+  // The host can give more time in the middle of a turn. All clocks then start over from what is left.
+  const clock = acting ? `${acting.id}-${acting.totalMs}` : null;
   const last = seat.hand?.lastAction;
   // Whoever loses everything is out for good, but only once the winner has the chips.
   const lost = seat.stack === 0 && (!seat.hand || Boolean(result));
@@ -126,9 +128,9 @@ function Tag({ view, seat, hand, mine, apart, amounts }: TagProps) {
       data-won={won !== undefined || championOf(view)?.seat === seat.seat || undefined}
     >
       {(!mine || apart) && <Portrait seat={seat.seat} />}
-      {acting && !mine && <Ring key={`ring-${acting.id}`} remaining={acting.remainingMs} total={acting.totalMs} />}
+      {acting && !mine && <Ring key={`ring-${clock}`} remaining={acting.remainingMs} total={acting.totalMs} />}
       {acting && mine ? (
-        <span className="move" data-tone="turn">{t.turn} <Seconds key={acting.id} remaining={acting.remainingMs} /></span>
+        <span className="move" data-tone="turn">{t.turn} <Seconds key={clock} remaining={acting.remainingMs} /></span>
       ) : (
         <AnimatePresence initial={false}>
           {move && (
@@ -140,7 +142,7 @@ function Tag({ view, seat, hand, mine, apart, amounts }: TagProps) {
       <strong className="tag-stack"><Count value={seat.stack} delay={payout === undefined ? 0 : arrives} /></strong>
       {note && <span key={note} className="tag-note">{note}</span>}
       {mine && hand && <Holding key={`hand-${hand.number}`} view={view} hand={hand} />}
-      {acting && <Clock key={`clock-${acting.id}`} remaining={acting.remainingMs} total={acting.totalMs} />}
+      {acting && <Clock key={`clock-${clock}`} remaining={acting.remainingMs} total={acting.totalMs} />}
     </div>
   );
 }

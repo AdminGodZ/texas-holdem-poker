@@ -72,6 +72,7 @@ export type Act = z.infer<typeof actSchema>;
 
 export const addBotSchema = z.object({ seat: z.number().int().min(0).max(SEAT_COUNT - 1), level: z.enum(BOT_LEVELS) });
 export const removeSeatSchema = z.object({ seat: z.number().int().min(0).max(SEAT_COUNT - 1) });
+export const turnSecondsSchema = createTableSchema.pick({ turnSeconds: true });
 export const awaySchema = z.object({ away: z.boolean() });
 export const reactSchema = z.object({ reaction: z.enum(REACTIONS) });
 
@@ -159,6 +160,7 @@ export interface ClientToServerEvents {
   'table:act': (input: Act, ack: Ack) => void;
   'table:restart': (ack: Ack) => void;
   'table:away': (input: { away: boolean }, ack: Ack) => void;
+  'table:turn-seconds': (input: z.infer<typeof turnSecondsSchema>, ack: Ack) => void;
   'table:add-bot': (input: z.infer<typeof addBotSchema>, ack: Ack) => void;
   'table:remove-seat': (input: z.infer<typeof removeSeatSchema>, ack: Ack) => void;
   'table:react': (input: { reaction: Reaction }, ack: Ack) => void;

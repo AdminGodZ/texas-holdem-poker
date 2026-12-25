@@ -1,5 +1,5 @@
 import { expect, test, type WebSocketRoute } from '@playwright/test';
-import { fillSignUp, playUntil, signUp, watchErrors } from './helpers.ts';
+import { fillSignUp, myTurn, playUntil, signUp, watchErrors } from './helpers.ts';
 
 test('two friends and a bot play at one table', async ({ page, browser, context }) => {
   const errors = watchErrors(context);
@@ -42,6 +42,55 @@ test('two friends and a bot play at one table', async ({ page, browser, context 
   await expect(guest).toHaveURL('/');
   // The seat is free as soon as the hand in progress is over, so the host plays on.
   await playUntil(page, async () => (await page.locator('.tag', { hasText: guestName }).count()) === 0);
+  expect([...errors, ...guestErrors]).toEqual([]);
+  await guestContext.close();
+});
+
+test('the host gives everyone more time in the middle of a hand', async ({ page, browser, context }) => {
+  const errors = watchErrors(context);
+  await signUp(page);
+  await page.getByRole('button', { name: /^Play with friends/ }).click();
+  await page.getByRole('button', { name: 'Change the table rules' }).click();
+  await page.getByRole('radio', { name: '15 s' }).check({ force: true });
+  await page.getByRole('button', { name: 'Open the table' }).click();
+  await expect(page.getByRole('button', { name: 'Deal the cards' })).toBeVisible();
+  const guestContext = await browser.newContext();
+  const guestErrors = watchErrors(guestContext);
+  const guest = await guestContext.newPage();
+  await guest.goto(page.url());
+  await fillSignUp(guest);
+  await page.getByRole('button', { name: 'Deal the cards' }).click();
+
+  // Whoever is first has already picked an amount. More time must not take that away.
+  await expect(page.locator('.tag[data-acting]')).toBeVisible();
+  const first = (await myTurn(page).isVisible()) ? page : guest;
+  const amount = myTurn(first).locator('.raise b');
+  await myTurn(first).getByRole('button', { name: 'Pot', exact: true }).click();
+  const picked = await amount.textContent();
+  const left = first.locator('.tag[data-mine] .move b');
+  expect(parseInt((await left.textContent()) ?? '')).toBeLessThanOrEqual(15);
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('radio', { name: '15 s' })).toBeChecked();
+  await dialog.getByRole('radio', { name: '90 s' }).check({ force: true });
+  await expect(guest.getByText('Everyone now has 90 seconds per move.')).toBeVisible();
+  await expect(dialog.getByRole('radio', { name: '90 s' })).toBeChecked();
+  await expect.poll(async () => parseInt((await left.textContent()) ?? '')).toBeGreaterThan(60);
+  await expect(amount).toHaveText(picked!);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  // Guests see the new limit but cannot change it.
+  await guest.getByRole('button', { name: 'Settings' }).click();
+  await expect(guest.getByRole('dialog').getByRole('slider', { name: 'Music' })).toBeVisible();
+  await expect(guest.getByRole('group', { name: 'Turn timer' })).toHaveCount(0);
+  await guest.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await guest.getByRole('button', { name: 'Players and invites' }).click();
+  await expect(guest.getByRole('dialog').getByText(/90 seconds per move/)).toBeVisible();
+  await guest.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+
+  await myTurn(first).getByRole('button', { name: /^Call/ }).click();
+  await expect(myTurn(first === page ? guest : page)).toBeVisible();
   expect([...errors, ...guestErrors]).toEqual([]);
   await guestContext.close();
 });

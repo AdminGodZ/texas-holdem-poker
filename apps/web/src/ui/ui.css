@@ -125,7 +125,8 @@
   outline: 3px solid rgb(240 182 84 / 0.24);
   outline-offset: 0;
 }
-.form-field small {
+.form-field small,
+.choice small {
   color: var(--muted);
   font-size: 14px;
 }
@@ -171,6 +172,9 @@
 .choice label:hover span { color: var(--cream); }
 .choice input:checked + span { background: var(--gold-face); color: var(--gold-ink); font-weight: 700; }
 .choice input:focus-visible + span { outline: 2.5px solid #ffd890; outline-offset: 2px; }
+.choice small { display: block; margin-top: 7px; font-weight: 450; }
+.host-timer { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.host-timer .choice { margin-top: 10px; }
 
 input[type='range'] {
   --track: rgb(244 232 211 / 0.18);
@@ -842,6 +846,7 @@ input[type='range']::-moz-range-thumb {
   background: #5d1220;
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
 }
+.notice[data-news] { border-color: var(--brass); background: var(--lacquer); }
 
 /* Most of the time the table is there before this is worth showing. */
 .connecting { position: fixed; border-color: var(--brass); background: var(--lacquer); transform: translateX(-50%); animation: appear-in-place 0.4s 1.5s both; }

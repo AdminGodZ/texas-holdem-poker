@@ -16,7 +16,7 @@ import { Button, Dialog, IconButton, messageOf } from './bits.tsx';
 import { Controls } from './Controls.tsx';
 import { AddBots, type HostActions, Invite, PlayersDialog } from './Players.tsx';
 import { RankingsDialog } from './Rankings.tsx';
-import { SettingsDialog } from './Settings.tsx';
+import { HostTimer, SettingsDialog } from './Settings.tsx';
 import { myTagTop } from './Tags.tsx';
 
 const NOTICE_MS = 4200;
@@ -27,6 +27,7 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
   const { muted } = useSettings();
   const [open, setOpen] = useState<'settings' | 'rankings' | 'players' | 'leave' | null>(null);
   const [notice, showNotice] = useNotice(NOTICE_MS);
+  const [newTimer, showNewTimer] = useNotice<number>(NOTICE_MS);
   const { you } = view;
 
   const complain = useCallback((error: unknown) => {
@@ -68,6 +69,17 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
       document.title = "Texas Hold'em Poker";
     };
   }, [myTurn, t]);
+
+  const { turnSeconds } = view.settings;
+  const knownTimer = useRef(turnSeconds);
+  useEffect(() => {
+    if (knownTimer.current === turnSeconds) return;
+    knownTimer.current = turnSeconds;
+    showNewTimer(turnSeconds);
+  }, [turnSeconds, showNewTimer]);
+
+  const problem = !connection.online ? t.lost : notice && t.error(notice);
+  const message = problem ?? (newTimer && t.newTimer(newTimer));
 
   const close = () => setOpen(null);
   const mine = you.seat === null ? undefined : view.seats[you.seat]?.hand;
@@ -122,14 +134,14 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
 
       <p className="sr-only" aria-live="polite">{connection.news}</p>
       <AnimatePresence>
-        {(notice ?? !connection.online) && (
-          <motion.p className="notice" role="alert" initial={{ opacity: 0, y: -16, x: '-50%' }} animate={{ opacity: 1, y: 0, x: '-50%' }} exit={{ opacity: 0, y: -10, x: '-50%' }}>
-            {connection.online && notice ? t.error(notice) : t.lost}
+        {message && (
+          <motion.p className="notice" data-news={!problem || undefined} role="alert" initial={{ opacity: 0, y: -16, x: '-50%' }} animate={{ opacity: 1, y: 0, x: '-50%' }} exit={{ opacity: 0, y: -10, x: '-50%' }}>
+            {message}
           </motion.p>
         )}
       </AnimatePresence>
 
-      {open === 'settings' && <SettingsDialog onClose={close} />}
+      {open === 'settings' && <SettingsDialog onClose={close}>{you.isHost && <HostTimer seconds={turnSeconds} />}</SettingsDialog>}
       {open === 'rankings' && <RankingsDialog cards={myCards} onClose={close} />}
       {open === 'players' && <PlayersDialog view={view} onClose={close} {...host} />}
       {open === 'leave' && (

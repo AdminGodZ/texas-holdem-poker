@@ -8,7 +8,7 @@ import { ask } from '../lib/connection.ts';
 import { navigate, tablePath } from '../lib/route.ts';
 import { getSettings, type TableChoice, updateSettings } from '../lib/settings.ts';
 import { Portrait } from '../scene/Portrait.tsx';
-import { Button, Choice, messageOf, Problem } from './bits.tsx';
+import { Button, Choice, messageOf, Problem, TurnTimer } from './bits.tsx';
 
 const MIX: BotLevel[] = ['medium', 'easy', 'hard', 'medium', 'easy', 'hard', 'medium'];
 const SKILLS = [...BOT_LEVELS, 'mixed'] as const;
@@ -66,7 +66,7 @@ export function TableSetup({ friends, onBack }: { friends: boolean; onBack: () =
           <>
             <Choice label={t.starting} options={STARTING_CHIPS.map((value) => ({ value, label: t.chips(value) }))} value={startingChips} onChange={(next) => change({ startingChips: next })} />
             <Choice label={t.blinds} options={SMALL_BLINDS.map((value) => ({ value, label: `${value} / ${value * 2}` }))} value={smallBlind} onChange={(next) => change({ smallBlind: next })} />
-            <Choice label={t.timer} options={TURN_SECONDS.map((value) => ({ value, label: `${value} s` }))} value={turnSeconds} onChange={(next) => change({ turnSeconds: next })} />
+            <TurnTimer value={turnSeconds} onChange={(next) => change({ turnSeconds: next })} />
           </>
         ) : (
           <p>

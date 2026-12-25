@@ -148,6 +148,21 @@ describe('table', () => {
     await expect(enter(friend.client, id)).rejects.toThrow('does not exist');
   });
 
+  it('lets only the host change the turn timer, and tells everyone', async () => {
+    const [host, friend] = [await person(), await person()];
+    const id = await create(host.client, settings([], false));
+    await enter(friend.client, id);
+    await expect(ask((ack) => friend.client.emit('table:turn-seconds', { turnSeconds: 90 }, ack))).rejects.toThrow('Only the host');
+    const odd = { turnSeconds: 86_400 } as unknown as { turnSeconds: 90 };
+    await expect(ask((ack) => host.client.emit('table:turn-seconds', odd, ack))).rejects.toThrow();
+    expect(friend.table.latest().settings.turnSeconds).toBe(30);
+
+    await ask((ack) => host.client.emit('table:turn-seconds', { turnSeconds: 90 }, ack));
+    expect((await friend.table.until((v) => v.settings.turnSeconds === 90)).phase).toBe('lobby');
+    await ask((ack) => host.client.emit('table:start', ack));
+    expect((await friend.table.until((v) => Boolean(v.hand?.turn))).hand?.turn?.totalMs).toBe(90_000);
+  });
+
   it('only closes the table someone was removed from, not their other one', async () => {
     const [host, friend] = [await person(), await person()];
     const other = await server.connect(friend.cookie);
@@ -182,6 +197,7 @@ describe('table', () => {
     const host = await person(first);
     const id = await create(host.client, settings(['easy'], false));
     const before = await host.table.until((v) => v.seats.filter(Boolean).length === 2);
+    await ask((ack) => host.client.emit('table:turn-seconds', { turnSeconds: 60 }, ack));
     host.client.disconnect();
     await first.stop();
 
@@ -193,6 +209,7 @@ describe('table', () => {
     await enter(client, id);
     const after = await table.until(() => true);
     expect(after.you).toMatchObject({ seat: before.you.seat, isHost: true });
+    expect(after.settings.turnSeconds).toBe(60);
     expect(after.seats.map((s) => s?.stack)).toEqual(before.seats.map((s) => s?.stack));
     await second.stop();
   });

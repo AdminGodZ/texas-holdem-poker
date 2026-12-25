@@ -88,7 +88,7 @@ const MISSED_TURNS_ALLOWED = 2;
 
 export class Table {
   readonly id: string;
-  readonly settings: TableSettings;
+  private settings: TableSettings;
   private readonly hooks: TableHooks;
   private readonly seats: (Occupant | null)[];
   /** People watching until a seat is free. Bots give up theirs as soon as the current hand is over. */
@@ -267,6 +267,24 @@ export class Table {
     this.changed();
   }
 
+  /**
+   * Changes how long everyone may think, also in the middle of a hand. Whoever is thinking right now gets
+   * the longer time at once. A shorter one waits for the next turn, so it never cuts anybody off.
+   */
+  setTurnSeconds(byUserId: string, turnSeconds: TableSettings['turnSeconds']): void {
+    this.requireHost(byUserId);
+    this.settings = { ...this.settings, turnSeconds };
+    this.save();
+    const { turn, hand } = this;
+    const thinking = turn && hand ? this.seats[hand.toAct!] : null;
+    const extra = turn ? turnSeconds * 1000 - turn.totalMs : 0;
+    if (turn && thinking?.kind === 'human' && extra > 0) {
+      this.turn = { id: turn.id, endsAt: turn.endsAt + extra, totalMs: turn.totalMs + extra };
+      this.waitFor(thinking, this.turn.endsAt);
+    }
+    this.publish();
+  }
+
   react(userId: string, reaction: Reaction): void {
     const seat = this.seats.findIndex((o) => o?.id === userId);
     if (seat < 0) throw new TableError(problems.sit);
@@ -385,8 +403,12 @@ export class Table {
       this.pause(this.thinkingTime(hand, action), () => this.act(action));
       return;
     }
-    // A short grace period makes up for the time the last click needs to arrive.
-    this.after(totalMs + 400, () => this.turnRanOut(occupant));
+    this.waitFor(occupant, this.turn.endsAt);
+  }
+
+  /** A short grace period makes up for the time the last click needs to arrive. */
+  private waitFor(occupant: Occupant, endsAt: number): void {
+    this.after(endsAt - Date.now() + 400, () => this.turnRanOut(occupant));
   }
 
   /** Bots take longer over decisions that matter, so they do not all act at the same rhythm. */

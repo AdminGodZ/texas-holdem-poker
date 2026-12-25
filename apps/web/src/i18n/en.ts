@@ -27,6 +27,7 @@ export const en = {
     `${new Intl.ListFormat('en').format(me ? ['You', ...names] : names)} ${me || names.length > 1 ? 'are' : 'is'} out`,
   winsGame: (who: string, mine: boolean) => `${who} ${mine ? 'win' : 'wins'} the game`,
   allChips: (amount: string) => `All ${amount} chips are yours.`,
+  newTimer: (seconds: number) => `Everyone now has ${seconds} seconds per move.`,
   newGameHint: (amount: string) => `Everyone starts again with ${amount} chips.`,
   waitingForGame: (name?: string) => `Waiting for ${name ?? 'the host'} to start a new game.`,
   summary: (blind: number, stack: string, seconds: number) =>
@@ -95,6 +96,7 @@ export const en = {
   starting: 'Starting chips',
   blinds: 'Blinds',
   timer: 'Turn timer',
+  timerHint: 'For everyone at this table. More time counts right away, less time from the next move on.',
   open: 'Open the table',
   start: 'Deal me in',
   connecting: 'Connecting to the table.',
