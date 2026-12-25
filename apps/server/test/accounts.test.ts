@@ -3,7 +3,7 @@ import { startServer } from './helpers.ts';
 
 let server: Awaited<ReturnType<typeof startServer>>;
 beforeAll(async () => { server = await startServer(); });
-afterAll(async () => { await server.stop(); await server.db.close(); });
+afterAll(() => server.stop());
 
 const password = 'correct horse';
 
@@ -54,8 +54,9 @@ describe('accounts', () => {
 
   it('never stores passwords or session tokens in readable form', async () => {
     const cookie = await server.register('secretive', 'my very secret words');
-    const users = JSON.stringify(await server.db.query('select * from users'));
-    const sessions = JSON.stringify(await server.db.query('select * from sessions'));
+    const users = JSON.stringify(await server.db.convex.run((ctx) => ctx.db.query('users').collect()));
+    const sessions = JSON.stringify(await server.db.convex.run((ctx) => ctx.db.query('sessions').collect()));
+    expect(users).toContain('secretive');
     expect(users).not.toContain('my very secret words');
     expect(sessions).not.toContain(cookie.split('=')[1]);
   });

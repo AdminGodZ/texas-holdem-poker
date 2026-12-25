@@ -19,7 +19,6 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await server.stop();
-  await server.db.close();
   rmSync(webRoot, { recursive: true });
 });
 
