@@ -1,5 +1,7 @@
 import type { TableView } from '@poker/protocol';
+import { PACE } from '@poker/protocol/pace';
 import { type Layout, type Point, relativeSeat } from './layout.ts';
+import { riverImpact } from './rhythm.ts';
 
 const VALUES = [5000, 1000, 500, 100, 25, 5, 1] as const;
 type Value = (typeof VALUES)[number];
@@ -77,7 +79,7 @@ interface Pile {
   at: Point;
 }
 
-export type ChipSound = (kind: 'bet' | 'raise' | 'allIn' | 'collect' | 'win', delay: number) => void;
+export type ChipSound = (kind: 'bet' | 'raise' | 'allIn' | 'collect' | 'win', delay: number, from: number) => void;
 
 /** Offsets of the columns in a pile, in chip widths. The ones further back are filled first. */
 const COLUMNS = [[0, 0], [1.06, 0.06], [0.52, 0.5], [-0.54, 0.46], [-1.06, 0.02], [1.58, 0.54]] as const;
@@ -99,6 +101,8 @@ export class ChipTable {
   private frame = 0;
   private last = 0;
   private ratio = 1;
+  /** Something hit the table. Chips leave the felt and settle again. */
+  private hit: { at: Point; time: number; height: number } | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -134,7 +138,7 @@ export class ChipTable {
     this.amounts = next;
 
     // Show the winning hand first, then push the chips.
-    const wait = paid && hand.result?.shown.length ? 1.5 : 0;
+    const wait = !paid ? 0 : hand.result?.shown.length ? PACE.payWinner : 0.6;
     if (!instant && !relayout) this.playSounds(view, before, next, paid, wait, sound);
 
     // Only chips that are at stake lie on the table. What someone owns is written on their tag.
@@ -153,7 +157,7 @@ export class ChipTable {
           return;
         }
         kept.push(chip);
-        this.send(chip, entry, index, instant || relayout ? 0 : 0.2, 0, 0);
+        this.send(chip, entry, index, instant || relayout ? 0 : 0.35, 0, 0);
       });
       spare.push(...own);
     }
@@ -167,17 +171,23 @@ export class ChipTable {
       chip.pile = target.key;
       kept.push(chip);
       const now = instant || relayout;
-      this.send(chip, target, index, now ? 0 : 0.42, now ? 0 : wait + Math.min(n * 0.014, 0.3), 26 * layout.unit);
+      this.send(chip, target, index, now ? 0 : PACE.chips, now ? 0 : wait + Math.min(n * 0.022, 0.4), 24 * layout.unit);
     });
     const vanishing = instant || relayout ? [] : spare;
     vanishing.forEach((chip, n) => {
       const winner = winners[n % winners.length];
       Object.assign(chip, {
         leaving: true, time: 0, from: { ...chip.now }, to: { ...(winner ?? chip.now) },
-        delay: wait + (winner ? Math.min(n * 0.02, 0.3) : 0), duration: winner ? 0.5 : 0.16, arc: winner ? 26 * layout.unit : 0,
+        delay: wait + (winner ? Math.min(n * 0.03, 0.5) : 0), duration: winner ? PACE.chips : 0.2, arc: winner ? 24 * layout.unit : 0,
       });
     });
     this.chips = [...kept, ...vanishing, ...this.chips.filter((chip) => chip.leaving && !vanishing.includes(chip))];
+    this.wake();
+  }
+
+  /** The last board card is on its way down and will make every chip jump. */
+  jolt(at: Point, runout: boolean): void {
+    this.hit = { at, time: performance.now() + riverImpact(runout) * 1000, height: runout ? 0.95 : 0.6 };
     this.wake();
   }
 
@@ -187,13 +197,15 @@ export class ChipTable {
 
   private playSounds(view: TableView, before: Map<string, number>, next: Map<string, number>, paid: boolean, wait: number, sound: ChipSound): void {
     const bets = [...before].filter(([key]) => key.startsWith('bet'));
-    if (paid && (before.get('pot') || bets.some(([, amount]) => amount > 0))) sound('win', wait);
-    else if ((next.get('pot') ?? 0) > (before.get('pot') ?? 0)) sound('collect', 0);
+    const seatOf = (seat: number): number => (this.layout?.places[relativeSeat(seat, view.you.seat)]?.bet.x ?? 0) / (this.layout?.width ?? 1);
+    if (paid && (before.get('pot') || bets.some(([, amount]) => amount > 0))) sound('win', wait, seatOf(view.hand!.result!.payouts[0]!.seat));
+    else if ((next.get('pot') ?? 0) > (before.get('pot') ?? 0)) sound('collect', 0, 0.5);
     const highest = Math.max(0, ...bets.map(([, amount]) => amount));
     const grown = [...next].filter(([key, amount]) => key.startsWith('bet') && amount > (before.get(key) ?? 0));
     for (const [key, amount] of grown.slice(0, 2)) {
-      const allIn = view.seats[Number(key.split('-')[1])]?.hand?.allIn === true;
-      sound(allIn ? 'allIn' : amount > highest && highest > 0 ? 'raise' : 'bet', 0);
+      const seat = Number(key.split('-')[1]);
+      const allIn = view.seats[seat]?.hand?.allIn === true;
+      sound(allIn ? 'allIn' : amount > highest && highest > 0 ? 'raise' : 'bet', 0, seatOf(seat));
     }
   }
 
@@ -240,13 +252,30 @@ export class ChipTable {
     this.frame = requestAnimationFrame(step);
   }
 
+  /** How far a chip is off the felt after a hit: one jump and a small bounce, higher up in the pile. */
+  private bounce(chip: Chip, size: number): number {
+    if (!this.hit) return 0;
+    const { at, time, height } = this.hit;
+    const distance = Math.hypot(chip.to.x - at.x, chip.to.y - at.y) / size;
+    const t = (performance.now() - time) / 1000 - distance * 0.0025;
+    if (t <= 0) return 0;
+    const top = height * size * (0.55 + chip.level * 0.22) * Math.max(0.35, 1 - distance / 32);
+    const first = 0.24 + chip.level * 0.018;
+    const second = 0.14;
+    const arc = (u: number) => 4 * u * (1 - u);
+    if (t < first) return top * arc(t / first);
+    return t < first + second ? top * 0.22 * arc((t - first) / second) : 0;
+  }
+
   private draw(delta: number): boolean {
-    let moving = false;
+    if (this.hit && performance.now() > this.hit.time + 700) this.hit = null;
+    let moving = this.hit !== null;
     this.chips = this.chips.filter((chip) => {
       chip.time += delta;
       const t = chip.duration <= 0 ? 1 : Math.min(1, Math.max(0, (chip.time - chip.delay) / chip.duration));
       if (t < 1) moving = true;
-      const eased = 1 - (1 - t) ** 3;
+      // Chips are heavy: they take a moment to get going and come to rest slowly.
+      const eased = (1 - (1 - t) ** 3) * 0.55 + t * t * (3 - 2 * t) * 0.45;
       chip.now.x = chip.from.x + (chip.to.x - chip.from.x) * eased;
       chip.now.y = chip.from.y + (chip.to.y - chip.from.y) * eased - Math.sin(Math.PI * eased) * chip.arc;
       return !(chip.leaving && t >= 1);
@@ -261,7 +290,7 @@ export class ChipTable {
     const sorted = [...this.chips].sort((a, b) => flying(a) - flying(b) || base(a) - base(b) || a.to.x - b.to.x || a.level - b.level);
     for (const chip of sorted) {
       const sprite = this.sprites.get(chip.value);
-      if (sprite) context.drawImage(sprite, Math.round(chip.now.x * ratio - sprite.width / 2), Math.round(chip.now.y * ratio - sprite.height / 2));
+      if (sprite) context.drawImage(sprite, Math.round(chip.now.x * ratio - sprite.width / 2), Math.round((chip.now.y - this.bounce(chip, size)) * ratio - sprite.height / 2));
     }
     return moving;
   }

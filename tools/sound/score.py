@@ -6,17 +6,6 @@ from dsp import add, clock, grain, samples, taper
 from strings import Stage
 
 # Duration, playback gain and target integrated loudness.
-CUES = {
-    "your-turn": (1.14, .37, -22),
-    "time-low": (.79, .31, -22),
-    "win-small": (1.94, .26, -22),
-    "win-big": (3.47, .28, -22),
-    "lose": (2.26, .18, -23),
-}
-TENSION = {
-    "all-in": (4.32, 1, -17.3),
-    "river-tension": (5.79, 1, -18),
-}
 MUSIC = {
     "music-felt": (227, .8, -23),
     "music-steel": (83, .57, -23),
@@ -92,28 +81,4 @@ def score(rng, name, duration):
         return felt(s)
     if name == "music-steel":
         return steel(s)
-    if name == "your-turn":
-        s.piano(.003, 62, .76, .74, -.08)
-        s.piano(.215, 69, .61, .85, .08)
-    elif name == "time-low":
-        s.piano(.002, 57, .71, .52)
-        s.bass(.024, 50, .34, .62)
-    elif name in TENSION:
-        s.pedal(0, 50, .29, duration, -.14)
-        s.pedal(.2, 57, .25, duration - .3, .28)
-        s.pedal(.43, 62, .32, duration - .46, .12)
-        s.pedal(.71, 69 if name == "all-in" else 72, .49, duration - .78, -.34)
-    elif name.startswith("win-"):
-        s.piano(.04, 57, .63, 1.53, -.17)
-        s.piano(.24, 62, .54, 1.61, .19)
-        s.bass(.26, 41, .52, 1.59)
-        if name == "win-big":
-            s.piano(.84, 65, .43, 2.37, .24)
-            s.piano(.91, 60, .38, 2.21, -.09)
-            s.pedal(.43, 50, .38, 2.86)
-    elif name == "lose":
-        s.piano(.07, 57, .51, 1.68, .12)
-        s.piano(.51, 50, .48, 1.64, -.13)
-    else:
-        raise ValueError(name)
-    return s.room(.23, 1.66)
+    raise ValueError(name)

@@ -6,11 +6,13 @@ Texas Hold'em in the browser, with friends, bots or both. Free, with play money.
 - Friends join with a link, bots in three strengths fill the other seats. Hard ones notice how you play and adjust
 - Accounts with a unique username and a password, no email needed
 - Side pots, all-in run-outs, reactions, moves picked in advance, keyboard control
+- An unhurried deal, card by card, with a lamp that shines on whoever has to decide
+- The last board card is smashed onto the table, so hard that everything on it jumps
 - A four-colour deck for telling suits apart, and a calm mode without camera moves and flashes
 
 Made for desktop browsers. Tested in Chromium and Firefox.
 
-Use **EN** or **DE** on the home screen, or switch languages in **Settings** during a hand. Each browser remembers its own choice. Quiet piano, bass and pedal steel continue from the home screen through every hand. Music starts at 15%. Set it to zero to silence the score and thunder while keeping card sounds, chips and turn reminders.
+Use **EN** or **DE** on the home screen, or switch languages in **Settings** during a hand. Each browser remembers its own choice. Quiet piano, bass and pedal steel continue from the home screen through every hand. Music starts at 15%. Set it to zero to silence the score and thunder while keeping cards, chips, reminders and the big moments, which follow the Effects slider.
 
 ## Run it
 
@@ -77,11 +79,11 @@ Without an email address there is no way to reset a forgotten password.
 | Folder | What it does |
 | --- | --- |
 | `packages/engine` | The rules: cards, hand values, pots, betting rounds and the bots. No network, no clock |
-| `packages/protocol` | Messages between browser and server, with checks for everything a browser sends |
+| `packages/protocol` | Messages between browser and server, with checks for everything a browser sends. `pace.ts` holds the timing of the deal, so both agree on how long everything takes |
 | `apps/server` | Accounts, tables and turn clocks (Fastify, Socket.IO) |
 | `apps/server/convex` | The database: what is stored and the functions that read and change it (Convex) |
 | `apps/web` | The website (React, Vite). `src/scene` draws the picture, `src/ui` holds menus and buttons |
-| `tools/sound` | The scripts that generated every sound in `apps/web/public/sounds` |
+| `tools/sound` | The recordings and scripts behind every sound in `apps/web/public/sounds` |
 | `e2e` | Browser tests |
 
 The server decides everything. A browser only ever receives the cards its player may see.

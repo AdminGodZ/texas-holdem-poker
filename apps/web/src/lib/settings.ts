@@ -1,6 +1,14 @@
+import type { BotLevel } from '@poker/engine';
+import type { CreateTable } from '@poker/protocol';
 import { useSyncExternalStore } from 'react';
 
 export type Language = 'en' | 'de';
+
+/** The choices for a new table. */
+export interface TableChoice extends Pick<CreateTable, 'startingChips' | 'smallBlind' | 'turnSeconds'> {
+  opponents: number;
+  skill: BotLevel | 'mixed';
+}
 
 export interface Settings {
   language: Language;
@@ -12,6 +20,8 @@ export interface Settings {
   deck: 'two' | 'four';
   /** Calm turns off swaying, flashes and camera moves. */
   motion: 'full' | 'calm';
+  /** What the last table was opened with. */
+  table?: Partial<TableChoice>;
 }
 
 const KEY = 'poker-settings';

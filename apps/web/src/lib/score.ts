@@ -1,26 +1,45 @@
 import type { TableView } from '@poker/protocol';
+import { PACE } from '@poker/protocol/pace';
+import { sideOf } from '../scene/layout.ts';
 import type { SceneSound } from '../scene/Scene.tsx';
 import { audio, type SoundName } from './audio.ts';
 import type { StoryEvent } from './story.ts';
 
 const SCENE_SOUNDS: Record<Parameters<SceneSound>[0], SoundName> = {
-  deal: 'card-deal', flip: 'card-flip', fold: 'card-fold', bet: 'chips-bet', raise: 'chips-raise', allIn: 'chips-all-in',
+  deal: 'card-deal', flip: 'card-flip', place: 'card-place', fold: 'card-fold', gather: 'card-gather',
+  lift: 'river-lift', liftLong: 'river-lift-long', slam: 'card-slam', boom: 'river-boom', bet: 'chips-bet', raise: 'chips-raise', allIn: 'chips-all-in',
   collect: 'chips-collect', win: 'chips-win', thunder: 'thunder',
 };
 
+/** How far sounds move to the side. The table is in front of you, not around you. */
+const WIDTH = 0.35;
+
+/** The hit takes up the whole room, so it stays in the middle. */
+const CENTRED = new Set<Parameters<SceneSound>[0]>(['lift', 'liftLong', 'slam', 'boom', 'thunder']);
+
 /** Sounds of things that move in the picture. */
-export const sceneSound: SceneSound = (kind, delay) => audio.play(SCENE_SOUNDS[kind], delay);
+export const sceneSound: SceneSound = (kind, delay, from = 0.5) => {
+  if (kind === 'slam') {
+    // Whatever led up to the last card falls silent just before it lands.
+    audio.stop('river-tension', 0.25, delay - 0.3);
+    audio.duck(delay);
+  }
+  audio.play(SCENE_SOUNDS[kind], { delay, pan: CENTRED.has(kind) ? 0 : (from * 2 - 1) * WIDTH });
+};
 
 /** Sounds of what happens in the game. */
 export function playEvents(events: readonly StoryEvent[], view: TableView): void {
+  /** Chips that were just bet come to rest about half a second after the move, a knock is over sooner. */
+  let settled = 0.25;
   for (const event of events) {
     switch (event.kind) {
       case 'hand':
-        if (event.number === 1) audio.play('shuffle', 0, 1, 1);
+        if (event.number === 1) audio.play('shuffle', { patience: 1 });
         break;
       case 'action': {
         const label = event.seat.hand?.lastAction?.label;
-        if (label === 'check') audio.play('check');
+        if (label === 'check') audio.play('check', { pan: sideOf(event.seat.seat, view.you.seat) * WIDTH });
+        else if (label !== 'fold') settled = 0.76;
         if (label === 'all in') {
           audio.stop('all-in');
           audio.play('all-in');
@@ -28,18 +47,16 @@ export function playEvents(events: readonly StoryEvent[], view: TableView): void
         break;
       }
       case 'myTurn':
-        audio.play('your-turn', 0.1, 1, 1);
+        audio.play('your-turn', { delay: settled, patience: 1 });
         break;
       case 'riverSoon':
-        audio.play('river-tension', 0.2);
+        audio.play('river-tension', { delay: 0.2 });
         break;
       case 'result': {
         audio.stop('river-tension');
-        const shown = event.result.shown.length > 0;
-        const wait = shown ? 1.1 : 0.4;
-        if (event.myPayout > 0) audio.play(event.myPayout >= view.settings.smallBlind * 40 ? 'win-big' : 'win-small', wait);
-        else if (event.iPlayed) audio.play('lose', wait);
-        audio.play('shuffle', shown ? 4.4 : 0.9, 0.7);
+        const wait = event.result.shown.length > 0 ? PACE.callWinner : 0.4;
+        if (event.myPayout > 0) audio.play(event.myPayout >= view.settings.smallBlind * 40 ? 'win-big' : 'win-small', { delay: wait });
+        else if (event.iPlayed) audio.play('lose', { delay: wait });
         break;
       }
       default:

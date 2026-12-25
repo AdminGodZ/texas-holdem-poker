@@ -38,6 +38,12 @@ export function shownText(shown: ShownHand, language: Language): string {
   return language === 'de' ? germanHand(shown.best) : shown.description;
 }
 
+/** Only the kind of hand, for places where "Full house, kings over fours" does not fit. The cards show the rest. */
+export function shortText(shown: ShownHand, language: Language): string {
+  const text = shownText(shown, language).split(',')[0]!.replace(/^\w+-high /, '');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export function holdingText({ hand, seats, you }: TableView, language: Language): string | null {
   if (language === 'en' || !hand || you.seat === null || !you.holding) return you.holding;
   const [a, b] = seats[you.seat]?.hand?.cards ?? [];

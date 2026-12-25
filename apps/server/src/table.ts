@@ -1,11 +1,12 @@
 import {
-  type Action, advance, applyAction, type BotLevel, botView, collectedPots, createDeck, decide, describeHand,
+  type Action, advance, applyAction, type BotLevel, botView, collectBets, collectedPots, createDeck, decide, describeHand,
   Habits, type HandState, IllegalActionError, isRunout, legalActions, potTotal, type RandomInt, seededRandom, shuffle, startHand,
 } from '@poker/engine';
 import {
   MAX_WAITING, type OpenTable, type Reaction, SEAT_COUNT, SEATING_ORDER, type SeatView, type TableSettings, type TableView,
 } from '@poker/protocol';
 import { problems } from '@poker/protocol/messages';
+import { dealt, PACE } from '@poker/protocol/pace';
 import type { HandRecord, User } from './accounts.ts';
 
 interface Occupant {
@@ -57,17 +58,26 @@ const BOT_NAMES = [
   'Dusty', 'Marfa', 'Juniper', 'Colt', 'Sage', 'Waylon', 'Odessa', 'Boone', 'Tex', 'Willa', 'Abilene', 'Hank', 'Pecos', 'Loretta',
 ];
 
-/** Pauses in milliseconds. They leave room for the cards, chips and camera to move in the browser. */
+const ms = (seconds: number): number => Math.round(seconds * 1000);
+
+/** Pauses in milliseconds. They leave room for the cards, chips and camera to move in the browser, and for a breath after that. */
 const PAUSE = {
-  deal: 2100,
-  /** Extra time before the first hand, while the camera moves to the table and the cards are shuffled. */
-  shuffle: 1700,
-  collect: 750,
-  reveal: { preflop: 0, flop: 1500, turn: 950, river: 950 },
+  /** After the last card is dealt, everyone looks at theirs. */
+  look: 900,
+  /** The chips of the last move come to rest before everything goes into the middle. */
+  settle: { bet: ms(PACE.chips) + 150, other: 550 },
+  collect: ms(PACE.chips) + 250,
+  /** The river is held up and smashed onto the table, which takes longer than turning a card over. */
+  reveal: {
+    preflop: 0,
+    flop: ms(PACE.flopTurn + 2 * PACE.flopGap + PACE.flip) + 250,
+    turn: ms(PACE.turnTurn + PACE.flip) + 250,
+    river: ms(PACE.river) + 900,
+  },
   /** How long to stay on a street when everyone is all in. The wait before the river is the longest. */
-  runout: { preflop: 1900, flop: 2500, turn: 5400, river: 1700 },
-  foldWin: 2800,
-  showdown: 6500,
+  runout: { preflop: 2400, flop: 3500, turn: 5200, river: ms(PACE.riverAllIn) + 1700 },
+  foldWin: 3600,
+  showdown: 7600,
   /** Before the table moves on for someone who left or is on a break. */
   absent: 350,
 } as const;
@@ -331,7 +341,7 @@ export class Table {
       deck: shuffle(createDeck(), this.hooks.randomInt),
     });
     this.publish();
-    this.pause(PAUSE.deal + (this.handNumber === 1 ? PAUSE.shuffle : 0), () => this.continue());
+    this.pause(ms(dealt(ready.length, this.handNumber === 1)) + PAUSE.look, () => this.continue());
   }
 
   /** Moves on to whatever the hand needs next. */
@@ -372,11 +382,11 @@ export class Table {
 
   /** Bots take longer over decisions that matter, so they do not all act at the same rhythm. */
   private thinkingTime(hand: HandState, action: Action): number {
-    const spread = this.hooks.randomInt(900);
-    if (action.type === 'fold') return 650 + spread;
+    const spread = this.hooks.randomInt(1000);
+    if (action.type === 'fold') return 900 + spread;
     const cost = action.type === 'raise' ? action.to : (legalActions(hand)?.callAmount ?? 0);
     const weight = Math.min(1, cost / (hand.bigBlind * 25));
-    return 800 + spread + weight * 1500;
+    return 1100 + spread + weight * 1800;
   }
 
   private turnRanOut(occupant: Occupant): void {
@@ -398,7 +408,19 @@ export class Table {
     if (this.hand.phase === 'betting') { this.continue(); return; }
     if (this.hand.phase === 'complete') { this.finish(this.hand); return; }
     this.publish();
-    this.pause(isRunout(this.hand) ? PAUSE.runout[this.hand.street] : PAUSE.collect, () => this.continue());
+    this.pause(action.type === 'call' || action.type === 'raise' ? PAUSE.settle.bet : PAUSE.settle.other, () => this.collect());
+  }
+
+  /** The betting on this street is over. All bets go into the middle before the next card comes. */
+  private collect(): void {
+    const { hand } = this;
+    if (hand?.phase !== 'dealing') return;
+    const bets = hand.players.some((p) => p.bet > 0);
+    if (bets) {
+      this.hand = collectBets(hand);
+      this.publish();
+    }
+    this.pause(isRunout(hand) ? PAUSE.runout[hand.street] : bets ? PAUSE.collect : 0, () => this.continue());
   }
 
   private finish(hand: HandState): void {
@@ -436,7 +458,7 @@ export class Table {
     const lostIt = !wonIt && player !== undefined && !player.folded;
     const options: Reaction[] = wonIt ? ['😎', '🔥', '😂'] : lostIt ? ['😭', 'So close', '😮'] : ['👏', 'Nice hand', '😮'];
     const reaction = options[this.hooks.randomInt(options.length)]!;
-    setTimeout(() => this.showReaction(seat, reaction), 2600 * this.hooks.pace);
+    setTimeout(() => this.showReaction(seat, reaction), (ms(PACE.payWinner) + 1200) * this.hooks.pace);
   }
 
   // --- What people see ------------------------------------------------------

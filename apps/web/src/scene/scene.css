@@ -37,7 +37,7 @@
   filter: brightness(.68) saturate(.8);
   transition: filter 1.4s;
 }
-.scene[data-turn] .room { filter: brightness(.5) saturate(.72); transition-duration: .5s; }
+.scene[data-turn] .room { filter: brightness(.5) saturate(.72); transition-duration: .9s; }
 .sky-canvas {
   left: 35%;
   width: 30%;
@@ -49,18 +49,27 @@
   inset: 0;
   transform-origin: 50% 48%;
   transition: transform 1s ease-out;
-  animation: take-seat .52s cubic-bezier(.18,.76,.36,1);
+  animation: take-seat .9s cubic-bezier(.16,.7,.3,1);
 }
-@keyframes take-seat { from { opacity: 0; transform: translateY(4%) scale(.96); } }
+@keyframes take-seat { from { opacity: 0; transform: translateY(5%) scale(.94); } }
 .scene[data-storm] .table-zoom { transform: scale(1.014); transition-duration: 4s; }
 .table-top, .chips, .cards-layer { isolation: isolate; top: 0; left: 0; }
+/* A lamp above the table. It is one soft blot of light that is only ever moved, never redrawn. */
+.lamp { inset: 0; mix-blend-mode: soft-light; }
+.lamp > div {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #ffe2a8, #ffcf85cc 28%, #ffb85a66 58%, transparent);
+  transition: transform 1.1s cubic-bezier(.45,.05,.15,1);
+  will-change: transform;
+}
 .portrait {
   display: block;
   width: 42px;
   aspect-ratio: 1;
   padding: 2px;
   border-radius: 50%;
-  background: #6d5233;
+  background: linear-gradient(140deg, #c99a58, #6b4524 45%, #a87a41);
   box-shadow: 0 0 0 2px #120b06, 0 4px 12px #000b;
 }
 .portrait > span {
@@ -85,6 +94,31 @@
   perspective: 900px;
   will-change: transform;
 }
+/* The edges of the cards below show as thin lines. */
+.deck { position: absolute; z-index: 4; }
+.deck > div {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 8.5% / 6.1%;
+  background: #f7ecd8;
+  box-shadow: 0 .02em 0 #cdb994, 0 .04em 0 #f3e6cd, 0 .06em 0 #bda981, 0 .08em 0 #f3e6cd, 0 .1em 0 #bda981, 0 .12em 0 #e9dabd, 0 .16em .34em #000a;
+}
+.deck svg { display: block; width: 100%; height: 100%; }
+.deck[data-shuffling] > div { animation: riffle-left .78s .12s 3 cubic-bezier(.5,0,.3,1) both; }
+.deck[data-shuffling] > div:last-child { animation-name: riffle-right; }
+@keyframes riffle-left { 0%, 100% { transform: none; } 42% { transform: translate(-.66em, .05em) rotate(-9deg); } 60% { transform: translate(-.5em, 0) rotate(-4deg); } }
+@keyframes riffle-right { 0%, 100% { transform: none; } 42% { transform: translate(.6em, .05em) rotate(9deg); } 60% { transform: translate(.44em, 0) rotate(4deg); } }
+.card-throw { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; }
+/* The shadow of the last card while it is held up. */
+.card-shade {
+  position: absolute;
+  inset: 0;
+  border-radius: 12%;
+  background: #020806;
+  filter: blur(.7em);
+  opacity: 0;
+}
 .card-turner {
   position: relative;
   width: 100%;
@@ -99,7 +133,7 @@
   background: linear-gradient(120deg,#fff,#fffaf0 65%,#f4e7d1);
   box-shadow: 0 0.35em 0.9em rgb(5 2 20 / 0.5), 0 0 0 0.5px rgb(30 10 40 / 0.35);
   backface-visibility: hidden;
-  transition: filter 0.4s, box-shadow 0.4s;
+  transition: filter 0.7s, box-shadow 0.7s;
 }
 .card-reverse { transform: rotateY(180deg); }
 .card-side svg { display: block; width: 100%; height: 100%; }
@@ -108,8 +142,8 @@
 .suit-hearts, .suit-diamonds { fill: #cf2340; color: #cf2340; }
 [data-deck='four'] .suit-clubs { fill: #177a4c; color: #177a4c; }
 [data-deck='four'] .suit-diamonds { fill: #1f5fc4; color: #1f5fc4; }
-.table-card[data-look='dim'] .card-side { filter: brightness(0.5) saturate(0.7); }
-.table-card[data-look='best'] .card-side { box-shadow: 0 0 0 2px #ffd48a, 0 0 1.6em rgb(255 180 90 / 0.75), 0 0.5em 1.1em rgb(5 2 20 / 0.5); }
+.table-card[data-look='dim'] .card-side { filter: brightness(0.46) saturate(0.6); }
+.table-card[data-look='best'] .card-side { box-shadow: 0 0 0 2px #f5c267, 0 0 1.4em rgb(255 180 90 / 0.55), 0 0.5em 1.1em rgb(5 2 20 / 0.5); }
 
 
 .dealer-button {
@@ -124,7 +158,33 @@
   box-shadow: inset 0 0 0 1px #8b602f, 0 3px #b69364, 0 5px 9px #0008;
   transform: translate(-50%,-50%);
   font-weight: 900;
-  transition: left .6s, top .6s;
+  transition: left .9s cubic-bezier(.4,0,.2,1), top .9s cubic-bezier(.4,0,.2,1);
+}
+/* The last board card hits the table. Sizes are in card widths. */
+.impact { width: 0; height: 0; }
+.impact > * { position: absolute; opacity: 0; }
+.impact-glow {
+  inset: -2.3em -3em;
+  background: radial-gradient(closest-side, #fff3d0e6, #ffc56a70 32%, #ff9d3a26 60%, transparent);
+  mix-blend-mode: screen;
+}
+.impact-ring {
+  inset: -1.75em -2.6em;
+  border: .035em solid #ffe9b8;
+  border-radius: 50%;
+  box-shadow: 0 0 .3em #ffc87a99, inset 0 0 .3em #ffc87a66;
+}
+.impact-mote {
+  inset: -.035em;
+  border-radius: 50%;
+  background: #ffe6b0;
+  box-shadow: 0 0 .1em #ffc56a;
+}
+.hush {
+  inset: 0;
+  background: radial-gradient(75% 85% at 58% 42%, transparent 22%, #01060acc 74%, #010407f2);
+  opacity: 0;
+  pointer-events: none;
 }
 /* Lens */
 .fireflies { inset: 0; width: 100%; height: 100%; pointer-events: none; }

@@ -3,240 +3,424 @@
     "name": "card-deal-1",
     "file": "card-deal-1.mp3",
     "group": "effect",
-    "duration": 0.274,
-    "gain": 0.32,
+    "duration": 0.675,
+    "gain": 0.4896,
     "loop": false
   },
   {
     "name": "card-deal-2",
     "file": "card-deal-2.mp3",
     "group": "effect",
-    "duration": 0.317,
-    "gain": 0.32,
+    "duration": 0.675,
+    "gain": 0.4785,
     "loop": false
   },
   {
     "name": "card-deal-3",
     "file": "card-deal-3.mp3",
     "group": "effect",
-    "duration": 0.248,
-    "gain": 0.32,
+    "duration": 0.675,
+    "gain": 0.4569,
     "loop": false
   },
   {
     "name": "card-deal-4",
     "file": "card-deal-4.mp3",
     "group": "effect",
-    "duration": 0.299,
-    "gain": 0.32,
+    "duration": 0.675,
+    "gain": 0.363,
+    "loop": false
+  },
+  {
+    "name": "card-deal-5",
+    "file": "card-deal-5.mp3",
+    "group": "effect",
+    "duration": 0.675,
+    "gain": 0.4622,
+    "loop": false
+  },
+  {
+    "name": "card-deal-6",
+    "file": "card-deal-6.mp3",
+    "group": "effect",
+    "duration": 0.675,
+    "gain": 0.4622,
+    "loop": false
+  },
+  {
+    "name": "card-deal-7",
+    "file": "card-deal-7.mp3",
+    "group": "effect",
+    "duration": 0.675,
+    "gain": 0.4167,
+    "loop": false
+  },
+  {
+    "name": "card-deal-8",
+    "file": "card-deal-8.mp3",
+    "group": "effect",
+    "duration": 0.675,
+    "gain": 0.3714,
     "loop": false
   },
   {
     "name": "card-flip-1",
     "file": "card-flip-1.mp3",
     "group": "effect",
-    "duration": 0.362,
-    "gain": 0.31,
+    "duration": 0.626,
+    "gain": 0.8808,
     "loop": false
   },
   {
     "name": "card-flip-2",
     "file": "card-flip-2.mp3",
     "group": "effect",
-    "duration": 0.406,
-    "gain": 0.31,
+    "duration": 0.626,
+    "gain": 0.8126,
     "loop": false
   },
   {
     "name": "card-flip-3",
     "file": "card-flip-3.mp3",
     "group": "effect",
-    "duration": 0.329,
-    "gain": 0.31,
+    "duration": 0.626,
+    "gain": 0.7411,
+    "loop": false
+  },
+  {
+    "name": "card-flip-4",
+    "file": "card-flip-4.mp3",
+    "group": "effect",
+    "duration": 0.626,
+    "gain": 0.6837,
+    "loop": false
+  },
+  {
+    "name": "card-place-1",
+    "file": "card-place-1.mp3",
+    "group": "effect",
+    "duration": 0.86,
+    "gain": 0.8808,
+    "loop": false
+  },
+  {
+    "name": "card-place-2",
+    "file": "card-place-2.mp3",
+    "group": "effect",
+    "duration": 0.86,
+    "gain": 0.9547,
+    "loop": false
+  },
+  {
+    "name": "card-place-3",
+    "file": "card-place-3.mp3",
+    "group": "effect",
+    "duration": 0.86,
+    "gain": 0.7159,
     "loop": false
   },
   {
     "name": "card-fold-1",
     "file": "card-fold-1.mp3",
     "group": "effect",
-    "duration": 0.51,
-    "gain": 0.23,
+    "duration": 0.82,
+    "gain": 0.3387,
     "loop": false
   },
   {
     "name": "card-fold-2",
     "file": "card-fold-2.mp3",
     "group": "effect",
-    "duration": 0.46,
-    "gain": 0.23,
+    "duration": 0.82,
+    "gain": 0.3672,
+    "loop": false
+  },
+  {
+    "name": "card-fold-3",
+    "file": "card-fold-3.mp3",
+    "group": "effect",
+    "duration": 0.82,
+    "gain": 0.412,
+    "loop": false
+  },
+  {
+    "name": "card-gather-1",
+    "file": "card-gather-1.mp3",
+    "group": "effect",
+    "duration": 1.22,
+    "gain": 0.5375,
+    "loop": false
+  },
+  {
+    "name": "card-gather-2",
+    "file": "card-gather-2.mp3",
+    "group": "effect",
+    "duration": 1.22,
+    "gain": 0.5016,
+    "loop": false
+  },
+  {
+    "name": "card-gather-3",
+    "file": "card-gather-3.mp3",
+    "group": "effect",
+    "duration": 1.22,
+    "gain": 0.6689,
     "loop": false
   },
   {
     "name": "shuffle",
     "file": "shuffle.mp3",
     "group": "effect",
-    "duration": 2.054,
-    "gain": 0.21,
+    "duration": 2.47,
+    "gain": 0.3757,
+    "loop": false
+  },
+  {
+    "name": "river-lift",
+    "file": "river-lift.mp3",
+    "group": "effect",
+    "duration": 1.1,
+    "gain": 0.4369,
+    "loop": false
+  },
+  {
+    "name": "river-lift-long",
+    "file": "river-lift-long.mp3",
+    "group": "effect",
+    "duration": 2.0,
+    "gain": 0.3634,
+    "loop": false
+  },
+  {
+    "name": "card-slam-1",
+    "file": "card-slam-1.mp3",
+    "group": "effect",
+    "duration": 1.3,
+    "gain": 0.6537,
+    "loop": false
+  },
+  {
+    "name": "card-slam-2",
+    "file": "card-slam-2.mp3",
+    "group": "effect",
+    "duration": 1.3,
+    "gain": 0.6388,
+    "loop": false
+  },
+  {
+    "name": "card-slam-3",
+    "file": "card-slam-3.mp3",
+    "group": "effect",
+    "duration": 1.3,
+    "gain": 0.5759,
+    "loop": false
+  },
+  {
+    "name": "river-boom",
+    "file": "river-boom.mp3",
+    "group": "effect",
+    "duration": 2.72,
+    "gain": 0.4172,
     "loop": false
   },
   {
     "name": "chips-bet-1",
     "file": "chips-bet-1.mp3",
     "group": "effect",
-    "duration": 0.39,
-    "gain": 0.36,
+    "duration": 0.9,
+    "gain": 0.7671,
     "loop": false
   },
   {
     "name": "chips-bet-2",
     "file": "chips-bet-2.mp3",
     "group": "effect",
-    "duration": 0.436,
-    "gain": 0.36,
+    "duration": 0.9,
+    "gain": 0.5622,
     "loop": false
   },
   {
     "name": "chips-bet-3",
     "file": "chips-bet-3.mp3",
     "group": "effect",
-    "duration": 0.372,
-    "gain": 0.36,
+    "duration": 0.9,
+    "gain": 0.8315,
+    "loop": false
+  },
+  {
+    "name": "chips-bet-4",
+    "file": "chips-bet-4.mp3",
+    "group": "effect",
+    "duration": 0.9,
+    "gain": 0.6759,
     "loop": false
   },
   {
     "name": "chips-raise-1",
     "file": "chips-raise-1.mp3",
     "group": "effect",
-    "duration": 0.708,
-    "gain": 0.28,
+    "duration": 0.96,
+    "gain": 0.6916,
     "loop": false
   },
   {
     "name": "chips-raise-2",
     "file": "chips-raise-2.mp3",
     "group": "effect",
-    "duration": 0.819,
-    "gain": 0.28,
+    "duration": 0.96,
+    "gain": 0.5622,
+    "loop": false
+  },
+  {
+    "name": "chips-raise-3",
+    "file": "chips-raise-3.mp3",
+    "group": "effect",
+    "duration": 0.96,
+    "gain": 0.8126,
     "loop": false
   },
   {
     "name": "chips-all-in",
     "file": "chips-all-in.mp3",
     "group": "effect",
-    "duration": 1.723,
-    "gain": 0.21,
+    "duration": 2.14,
+    "gain": 0.4681,
     "loop": false
   },
   {
     "name": "chips-collect",
     "file": "chips-collect.mp3",
     "group": "effect",
-    "duration": 0.896,
-    "gain": 0.23,
+    "duration": 1.2,
+    "gain": 0.2988,
     "loop": false
   },
   {
     "name": "chips-win",
     "file": "chips-win.mp3",
     "group": "effect",
-    "duration": 1.656,
-    "gain": 0.25,
+    "duration": 2.14,
+    "gain": 0.2457,
     "loop": false
   },
   {
     "name": "check-1",
     "file": "check-1.mp3",
     "group": "effect",
-    "duration": 0.338,
-    "gain": 0.32,
+    "duration": 0.43,
+    "gain": 0.9117,
     "loop": false
   },
   {
     "name": "check-2",
     "file": "check-2.mp3",
     "group": "effect",
-    "duration": 0.37,
-    "gain": 0.32,
+    "duration": 0.43,
+    "gain": 0.6024,
+    "loop": false
+  },
+  {
+    "name": "check-3",
+    "file": "check-3.mp3",
+    "group": "effect",
+    "duration": 0.43,
+    "gain": 0.5819,
+    "loop": false
+  },
+  {
+    "name": "check-4",
+    "file": "check-4.mp3",
+    "group": "effect",
+    "duration": 0.43,
+    "gain": 0.5887,
+    "loop": false
+  },
+  {
+    "name": "check-5",
+    "file": "check-5.mp3",
+    "group": "effect",
+    "duration": 0.31,
+    "gain": 0.3506,
     "loop": false
   },
   {
     "name": "ui-tap",
     "file": "ui-tap.mp3",
     "group": "interface",
-    "duration": 0.103,
-    "gain": 0.26,
+    "duration": 0.16,
+    "gain": 0.3889,
     "loop": false
   },
   {
     "name": "ui-open",
     "file": "ui-open.mp3",
     "group": "interface",
-    "duration": 0.477,
-    "gain": 0.25,
+    "duration": 0.36,
+    "gain": 0.295,
     "loop": false
   },
   {
     "name": "ui-error",
     "file": "ui-error.mp3",
     "group": "interface",
-    "duration": 0.39,
-    "gain": 0.26,
+    "duration": 0.42,
+    "gain": 0.412,
     "loop": false
   },
   {
     "name": "your-turn",
     "file": "your-turn.mp3",
     "group": "cue",
-    "duration": 1.14,
-    "gain": 0.37,
+    "duration": 1.17,
+    "gain": 0.143,
     "loop": false
   },
   {
     "name": "time-low",
     "file": "time-low.mp3",
     "group": "cue",
-    "duration": 0.79,
-    "gain": 0.31,
+    "duration": 0.93,
+    "gain": 0.148,
     "loop": false
   },
   {
     "name": "win-small",
     "file": "win-small.mp3",
     "group": "cue",
-    "duration": 1.94,
-    "gain": 0.26,
+    "duration": 1.91,
+    "gain": 0.2346,
     "loop": false
   },
   {
     "name": "win-big",
     "file": "win-big.mp3",
     "group": "cue",
-    "duration": 3.47,
-    "gain": 0.28,
+    "duration": 3.63,
+    "gain": 0.3762,
     "loop": false
   },
   {
     "name": "lose",
     "file": "lose.mp3",
     "group": "cue",
-    "duration": 2.26,
-    "gain": 0.18,
+    "duration": 1.57,
+    "gain": 0.1586,
     "loop": false
   },
   {
     "name": "all-in",
     "file": "all-in.mp3",
-    "group": "ambience",
-    "duration": 4.32,
-    "gain": 1,
+    "group": "cue",
+    "duration": 4.42,
+    "gain": 0.4735,
     "loop": false
   },
   {
     "name": "river-tension",
     "file": "river-tension.mp3",
-    "group": "ambience",
-    "duration": 5.79,
-    "gain": 1,
+    "group": "cue",
+    "duration": 6.96,
+    "gain": 0.4172,
     "loop": false
   },
   {

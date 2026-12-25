@@ -1,6 +1,7 @@
 import type { Action, BotLevel } from '@poker/engine';
 import type { Reaction, TableView } from '@poker/protocol';
 import { REACTIONS, SEATING_ORDER } from '@poker/protocol/options';
+import { PACE } from '@poker/protocol/pace';
 import { AnimatePresence, motion } from 'motion/react';
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 import { useText, reactionText } from '../i18n/index.ts';
@@ -69,13 +70,15 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
   }, [myTurn, t]);
 
   const close = () => setOpen(null);
+  const mine = you.seat === null ? undefined : view.seats[you.seat]?.hand;
+  const myCards = mine && !mine.folded ? [...mine.cards.filter((card) => card !== null), ...(view.hand?.board ?? [])] : undefined;
   const seated = you.seat !== null;
 
   return (
     <motion.main
       className="table-screen" data-portrait={layout.portrait || undefined}
       style={{ '--unit': layout.unit, '--tag-top': `${myTagTop(layout)}px` } as CSSProperties}
-      initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: .18, duration: .32 } }} exit={{ opacity: 0, transition: { duration: 0.3 } }}
+      initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: .3, duration: .5 } }} exit={{ opacity: 0, transition: { duration: 0.3 } }}
     >
       <h1 className="sr-only">{t.pokerTable} {view.id}</h1>
       <div className="bar">
@@ -126,7 +129,7 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
       </AnimatePresence>
 
       {open === 'settings' && <SettingsDialog onClose={close} />}
-      {open === 'rankings' && <RankingsDialog onClose={close} />}
+      {open === 'rankings' && <RankingsDialog cards={myCards} onClose={close} />}
       {open === 'players' && <PlayersDialog view={view} onClose={close} {...host} />}
       {open === 'leave' && (
         <Dialog title={t.confirmLeave} onClose={close}>
@@ -174,18 +177,19 @@ function Title({ caption, top, pot }: { caption: Caption | null; top: number; po
   const passing = caption?.tone === 'allIn';
   useEffect(() => {
     if (!key || !passing) return;
-    const timeout = setTimeout(() => setGone(key), 2100);
+    const timeout = setTimeout(() => setGone(key), 2400);
     return () => clearTimeout(timeout);
   }, [key, passing]);
 
+  // The winner is only announced once the chips are out of the way.
   return (
-    <AnimatePresence>
+    <AnimatePresence mode="wait">
       {caption && caption.key !== gone && (
         <motion.div
           key={caption.key} className="title-card" data-tone={caption.tone} style={{ top }}
-          initial={{ opacity: 0, scale: passing ? 1.5 : 0.9, y: '-50%' }}
-          animate={{ opacity: 1, scale: 1, y: '-50%', transition: { delay: caption.detail ? 0.9 : 0.1, duration: 0.55, ease: [0.16, 0.8, 0.2, 1] } }}
-          exit={{ opacity: 0, transition: { duration: 0.25 } }}
+          initial={{ opacity: 0, scale: passing ? 1.3 : 0.94, y: '-50%' }}
+          animate={{ opacity: 1, scale: 1, y: '-50%', transition: { delay: passing ? 0.15 : caption.detail ? PACE.payWinner + 0.4 : 0.9, duration: 0.8, ease: [0.16, 0.7, 0.2, 1] } }}
+          exit={{ opacity: 0, transition: { duration: 0.3 } }}
         >
           <strong>{caption.text}</strong>
           {passing && <span>{t.pot} {t.chips(pot)}</span>}

@@ -117,6 +117,7 @@ function MenuItem({ title, detail, icon, onClick }: {
       <button type="button" onClick={onClick}>
         <Icon name={icon} />
         <span><strong>{title}</strong>{detail && <small>{detail}</small>}</span>
+        <Icon name="back" />
       </button>
     </li>
   );

@@ -1,6 +1,6 @@
 import { parseCard, parseCards } from '@poker/engine';
 import { describe, expect, it } from 'vitest';
-import { cardText, germanHand } from '../src/i18n/cards.ts';
+import { cardText, germanHand, shortText } from '../src/i18n/cards.ts';
 import { de } from '../src/i18n/de.ts';
 import { en } from '../src/i18n/en.ts';
 
@@ -18,6 +18,20 @@ describe('German cards and hands', () => {
     ['Jc 8s 6d 5h 2h', 'Bube hoch'],
   ])('describes %s', (cards, expected) => {
     expect(germanHand(parseCards(cards))).toBe(expected);
+  });
+
+  it.each([
+    ['As Ks Qs Js Ts', 'Royal flush', 'Royal flush', 'Royal Flush'],
+    ['9s Ts Js Qs Ks', 'King-high straight flush', 'Straight flush', 'Straight Flush'],
+    ['Kh Ks Kd 4s 4c', 'Full house, kings over fours', 'Full house', 'Full House'],
+    ['Kh 9h 4h 3h 2h', 'King-high flush', 'Flush', 'Flush'],
+    ['Kh Ks 4d 4s 3d', 'Two pair, kings and fours', 'Two pair', 'Zwei Paare'],
+    ['Ad As 7h 8c 9h', 'Pair of aces', 'Pair of aces', 'Ein Paar Asse'],
+    ['Jc 8s 6d 5h 2h', 'Jack high', 'Jack high', 'Bube hoch'],
+  ])('shortens %s', (cards, description, english, german) => {
+    const shown = { seat: 1, description, best: parseCards(cards) };
+    expect(shortText(shown, 'en')).toBe(english);
+    expect(shortText(shown, 'de')).toBe(german);
   });
 
   it('uses the same underlying cards for the German and English deck', () => {
