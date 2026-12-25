@@ -4,5 +4,7 @@ export * from './evaluate.ts';
 export * from './pots.ts';
 export * from './hand.ts';
 export * from './ranges.ts';
-export * from './equity.ts';
+export * from './holdings.ts';
+export * from './reads.ts';
+export * from './outcomes.ts';
 export * from './bots.ts';

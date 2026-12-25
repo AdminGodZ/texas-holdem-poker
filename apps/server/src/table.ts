@@ -1,6 +1,6 @@
 import {
   type Action, advance, applyAction, type BotLevel, botView, collectedPots, createDeck, decide, describeHand,
-  type HandState, IllegalActionError, isRunout, legalActions, potTotal, type RandomInt, seededRandom, shuffle, startHand,
+  Habits, type HandState, IllegalActionError, isRunout, legalActions, potTotal, type RandomInt, seededRandom, shuffle, startHand,
 } from '@poker/engine';
 import {
   MAX_WAITING, type OpenTable, type Reaction, SEAT_COUNT, SEATING_ORDER, type SeatView, type TableSettings, type TableView,
@@ -87,6 +87,8 @@ export class Table {
   private button: number | null;
   private handNumber: number;
   private hand: HandState | null = null;
+  /** What bots have noticed about how everyone plays. */
+  private readonly habits = new Habits();
   private turn: { id: number; endsAt: number; totalMs: number } | null = null;
   private lastTurnId = 0;
   private timer: NodeJS.Timeout | null = null;
@@ -359,7 +361,8 @@ export class Table {
     this.publish();
     if (occupant.kind === 'bot') {
       // Simulating deals takes thousands of random numbers. Unlike the shuffle, they do not have to be unpredictable.
-      const action = decide(botView(hand), occupant.level!, seededRandom(this.hooks.randomInt(2 ** 32)));
+      const view = botView(hand, (seat) => this.habits.of(this.seats[seat]?.id));
+      const action = decide(view, occupant.level!, seededRandom(this.hooks.randomInt(2 ** 32)));
       this.pause(this.thinkingTime(hand, action), () => this.act(action));
       return;
     }
@@ -400,6 +403,7 @@ export class Table {
 
   private finish(hand: HandState): void {
     this.record(hand);
+    this.habits.learn(hand, (seat) => this.seats[seat]?.id);
     for (const player of hand.players) {
       const occupant = this.seats[player.seat];
       if (occupant) occupant.stack = player.stack;
