@@ -7,13 +7,14 @@ import { changePasswordSchema, loginSchema, registerSchema } from '@poker/protoc
 import { problems } from '@poker/protocol/messages';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import type { ZodType } from 'zod';
+import { api } from '../convex/_generated/api.js';
 import { Accounts, type User } from './accounts.ts';
-import type { Db } from './db.ts';
+import type { Database } from './database.ts';
 import { attachSockets } from './sockets.ts';
 import { Tables } from './tables.ts';
 
 export interface AppOptions {
-  db: Db;
+  db: Database;
   /** Folder with the built website. Left out in development, where Vite serves it. */
   webRoot?: string;
   /** Sends cookies over HTTPS only. */
@@ -96,8 +97,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const limited = { config: { rateLimit: { max: authLimit, timeWindow: '1 minute' } } };
 
   app.get('/api/health', async () => {
-    await db.query('select 1');
-    return { ok: true };
+    return { ok: await db.query(api.health.check, {}) };
   });
 
   app.get('/api/me', async (request) => {

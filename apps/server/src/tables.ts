@@ -1,8 +1,9 @@
 import { randomInt } from 'node:crypto';
 import type { CreateTable, OpenTable } from '@poker/protocol';
 import { problems } from '@poker/protocol/messages';
+import { api } from '../convex/_generated/api.js';
 import type { Accounts, User } from './accounts.ts';
-import type { Db } from './db.ts';
+import type { Database } from './database.ts';
 import { Table, TableError, type TableHooks, type TableSnapshot } from './table.ts';
 
 /** Leaves out letters and digits that look alike, since codes get read out loud. */
@@ -11,11 +12,10 @@ const ID_LENGTH = 6;
 const MAX_TABLES = 500;
 const MAX_TABLES_PER_USER = 5;
 const UNLOAD_AFTER_MS = 10 * 60_000;
-const KEEP_DAYS = 7;
 
 /** Keeps live tables in memory and a copy of each in the database, so a restart does not end games. */
 export class Tables {
-  private readonly db: Db;
+  private readonly db: Database;
   private readonly accounts: Accounts;
   private readonly pace: number;
   private readonly live = new Map<string, Table>();
@@ -23,7 +23,7 @@ export class Tables {
   private readonly writes = new Map<string, Promise<unknown>>();
   private readonly sweeper: NodeJS.Timeout;
 
-  constructor(db: Db, accounts: Accounts, pace: number) {
+  constructor(db: Database, accounts: Accounts, pace: number) {
     this.db = db;
     this.accounts = accounts;
     this.pace = pace;
@@ -52,21 +52,18 @@ export class Tables {
     const live = this.live.get(id);
     if (live) return live;
     await this.writes.get(id);
-    const [row] = await this.db.query<{ state: TableSnapshot }>('select state from poker_tables where id = $1', [id]);
+    const state = await this.db.query(api.tables.get, { code: id });
     // Another request may have loaded the table while this one was waiting.
     const loaded = this.live.get(id);
-    if (loaded || !row) return loaded ?? null;
-    const table = new Table(row.state, this.hooks(id));
+    if (loaded || !state) return loaded ?? null;
+    const table = new Table(state as TableSnapshot, this.hooks(id));
     this.live.set(id, table);
     return table;
   }
 
   async mine(user: User): Promise<OpenTable[]> {
-    const rows = await this.db.query<{ id: string }>(
-      `select id from poker_tables where state -> 'seats' @> $1::jsonb order by updated_at desc limit 5`,
-      [JSON.stringify([{ id: user.id }])],
-    );
-    const tables = await Promise.all(rows.map((row) => this.get(row.id)));
+    const codes = await this.db.query(api.tables.mine, { userId: user.id });
+    const tables = await Promise.all(codes.map((code) => this.get(code)));
     return tables.flatMap((table) => (table?.has(user.id) ? [table.summary()] : []));
   }
 
@@ -82,18 +79,11 @@ export class Tables {
     return {
       randomInt: (max) => randomInt(max),
       pace: this.pace,
-      save: (snapshot) =>
-        this.write(id, () =>
-          this.db.query(
-            `insert into poker_tables (id, state) values ($1, $2)
-             on conflict (id) do update set state = excluded.state, updated_at = now()`,
-            [id, JSON.stringify(snapshot)],
-          ),
-        ),
+      save: (state) => this.write(id, () => this.db.mutation(api.tables.save, { code: id, state })),
       handFinished: (records) => this.write(id, () => this.accounts.recordHands(records)),
       empty: () => {
         this.live.delete(id);
-        this.write(id, () => this.db.query('delete from poker_tables where id = $1', [id]));
+        this.write(id, () => this.db.mutation(api.tables.remove, { code: id }));
       },
     };
   }
@@ -108,14 +98,12 @@ export class Tables {
     this.writes.set(id, next);
   }
 
+  /** Unloads tables nobody is connected to. Convex deletes the stored copies later, see `convex/cleanup.ts`. */
   private sweep(): void {
     for (const [id, table] of this.live) {
       if (table.idleFor() < UNLOAD_AFTER_MS) continue;
       table.close();
       this.live.delete(id);
     }
-    this.db
-      .query(`delete from poker_tables where updated_at < now() - interval '${KEEP_DAYS} days'`)
-      .catch((error: unknown) => console.error('Could not clean up old tables:', error));
   }
 }

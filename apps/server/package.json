@@ -4,23 +4,23 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/index.ts --dev",
-    "start": "node src/index.ts",
-    "typecheck": "tsc -p ."
+    "dev": "node --env-file-if-exists=.env.local --watch src/index.ts --dev",
+    "start": "node --env-file-if-exists=.env.local src/index.ts",
+    "typecheck": "tsc -p . && tsc -p convex"
   },
   "dependencies": {
-    "@electric-sql/pglite": "^0.6.4",
     "@fastify/cookie": "^11.1.6",
     "@fastify/rate-limit": "^11.3.1",
     "@fastify/static": "^11.0.0",
     "@poker/engine": "^0.1.0",
     "@poker/protocol": "^0.1.0",
+    "convex": "^1.52.0",
+    "convex-helpers": "^0.1.140",
     "fastify": "^5.12.10",
-    "pg": "^8.23.1",
     "socket.io": "^4.8.4"
   },
   "devDependencies": {
-    "@types/pg": "^8.23.1",
+    "convex-test": "^0.0.76",
     "socket.io-client": "^4.8.4"
   }
 }

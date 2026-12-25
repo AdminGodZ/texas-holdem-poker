@@ -11,6 +11,11 @@ if ! command -v node >/dev/null || ! node -e 'process.exit(Number(process.versio
   echo 'Install Node.js 24 or newer to play.'
   exit 1
 fi
-if [[ ! -x node_modules/.bin/vite ]]; then npm ci; fi
+if [[ ! -f apps/server/.env.local ]]; then
+  echo 'This computer is not connected to the Convex database yet. The README explains how, under "Run it".'
+  exit 1
+fi
+# Also catches packages that were added since the last start.
+if ! npm ls >/dev/null 2>&1; then npm ci; fi
 echo 'Keep this window open while playing. Press Control-C to stop the game.'
 exec npm run play

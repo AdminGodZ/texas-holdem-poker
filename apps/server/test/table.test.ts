@@ -6,7 +6,7 @@ import { ask, type Client, startServer, watch } from './helpers.ts';
 let server: Awaited<ReturnType<typeof startServer>>;
 let people = 0;
 beforeAll(async () => { server = await startServer(); });
-afterAll(async () => { await server.stop(); await server.db.close(); });
+afterAll(() => server.stop());
 
 const settings = (bots: BotLevel[], startNow: boolean): CreateTable => ({
   bots, startNow, startingChips: 1000, smallBlind: 10, turnSeconds: 30,

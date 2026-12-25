@@ -1,19 +1,22 @@
 import { fileURLToPath } from 'node:url';
+import { api } from '../convex/_generated/api.js';
 import { buildApp } from './app.ts';
-import { openDb } from './db.ts';
+import { openDatabase } from './database.ts';
 
 const production = process.env.NODE_ENV === 'production';
 const dev = !production && process.argv.includes('--dev');
-const url = process.env.DATABASE_URL;
+const { CONVEX_URL: url, SERVER_SECRET: secret } = process.env;
 
-if (production && !url) {
-  console.error('Set DATABASE_URL to a Postgres database. Without one, accounts would be lost on every deploy.');
+if (!url || !secret) {
+  console.error('Set CONVEX_URL and SERVER_SECRET so the server can reach its Convex database. The README explains how.');
   process.exit(1);
 }
 
 const local = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 
-const db = await openDb({ url, dataDir: process.env.DATA_DIR ?? local('../.data/postgres') });
+const db = openDatabase(url, secret);
+// Stops here if the address or secret is wrong, instead of failing for the first player.
+await db.query(api.health.check, {});
 const app = await buildApp({
   db,
   ...(!dev && { webRoot: local('../../web/dist') }),
@@ -36,7 +39,6 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     if (stopping) return;
     stopping = true;
     Promise.all([web?.close(), app.close()])
-      .then(() => db.close())
       .then(
         () => process.exit(0),
         (error: unknown) => {

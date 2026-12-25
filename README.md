@@ -16,16 +16,27 @@ Use **EN** or **DE** on the home screen, or switch languages in **Settings** dur
 
 You need Node 24 or newer. On macOS, double-click **Play Poker.command** in Finder. It starts the game and opens your browser. Leave the Terminal window open while playing. Press Control-C in that window to stop the game.
 
-From a terminal in the project directory, run
+The game stores accounts and tables in [Convex](https://convex.dev), a hosted database. On a computer that has not run the game before, connect it once:
 
 ```sh
 npm install
+cd apps/server
+npx convex dev --once --configure existing --project texas-holdem-poker
+echo "SERVER_SECRET=$(npx convex env get SERVER_SECRET)" >> .env.local
+cd ../..
+```
+
+This signs you in to Convex, picks your development database and saves the connection in `apps/server/.env.local`, which stays out of Git. In a new Convex project, the first command stops because the secret is missing. Create one with `openssl rand -hex 32 | tr -d '\n' | npx convex env set SERVER_SECRET`, then run the commands again.
+
+From then on, run this in the project directory:
+
+```sh
 npm run dev
 ```
 
 Once the terminal prints the address, open http://localhost:5173/. You can also run `npm run play` to open the browser automatically. The local server listens on this computer only. An invite link works in a second browser on the same computer. For friends on other computers, use the hosting setup below.
 
-No database setup is needed. Without `DATABASE_URL`, the server keeps its data in a small built-in Postgres in `apps/server/.data`.
+After changing anything in `apps/server/convex`, run `npx convex dev --once` in `apps/server` to send it to the development database. `npx convex dashboard` shows the stored data.
 
 ## Check it
 
@@ -34,26 +45,29 @@ npx playwright install chromium firefox   # once
 npm run check                             # lint, types, unit tests, then a build and browser tests
 ```
 
-`npm run lint`, `npm run typecheck`, `npm test` and `npm run test:e2e` run the parts one by one.
+`npm run lint`, `npm run typecheck`, `npm test` and `npm run test:e2e` run the parts one by one. Tests run the Convex functions in memory, so they need no account and leave no data behind.
 
 ## Put it online
 
 ```sh
 npm ci
 npm run build
-NODE_ENV=production DATABASE_URL=postgres://... npm start
+(cd apps/server && npx convex deploy)
+NODE_ENV=production CONVEX_URL=https://... SERVER_SECRET=... npm start
 ```
 
-One Node process serves the website, the API and the live connection, so it needs a host that supports WebSockets. It creates its database tables by itself. Tables that are being played live in memory, so run a single instance.
+`npx convex deploy` sends the functions to the live database. It has its own address and secret, separate from development: `npx convex env get SERVER_SECRET --prod` prints the secret, and the address is in the Convex dashboard. Both databases are in Europe (Ireland). A Convex database cannot change its region later, so pass `--region eu` when creating another one.
+
+One Node process serves the website, the API and the live connection, so it needs a host that supports WebSockets. Tables that are being played live in memory, so run a single instance.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `DATABASE_URL` | none | Postgres connection. Required when `NODE_ENV` is `production` |
+| `CONVEX_URL` | none | Address of the Convex database. Required |
+| `SERVER_SECRET` | none | Lets the server call the database functions. Required, and the same as `SERVER_SECRET` in Convex |
 | `PORT` | `3000` | Port to listen on |
 | `HOST` | `0.0.0.0` | Address to listen on |
 | `PROXIES` | `1` in production, otherwise `0` | Number of proxies in front of the server. Rate limits need the visitor's real address |
 | `AUTH_LIMIT` | `10` | Sign-in and sign-up attempts per address and minute |
-| `DATA_DIR` | `apps/server/.data/postgres` | Folder of the built-in database |
 | `GAME_PACE` | `1` | Speed of dealing and of the bots. Smaller is faster |
 
 Without an email address there is no way to reset a forgotten password.
@@ -64,7 +78,8 @@ Without an email address there is no way to reset a forgotten password.
 | --- | --- |
 | `packages/engine` | The rules: cards, hand values, pots, betting rounds and the bots. No network, no clock |
 | `packages/protocol` | Messages between browser and server, with checks for everything a browser sends |
-| `apps/server` | Accounts, tables, turn clocks and storage (Fastify, Socket.IO, Postgres) |
+| `apps/server` | Accounts, tables and turn clocks (Fastify, Socket.IO) |
+| `apps/server/convex` | The database: what is stored and the functions that read and change it (Convex) |
 | `apps/web` | The website (React, Vite). `src/scene` draws the picture, `src/ui` holds menus and buttons |
 | `tools/sound` | The scripts that generated every sound in `apps/web/public/sounds` |
 | `e2e` | Browser tests |

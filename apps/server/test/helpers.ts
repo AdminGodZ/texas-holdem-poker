@@ -2,7 +2,7 @@ import type { AddressInfo } from 'node:net';
 import type { Account, ClientToServerEvents, Reply, ServerToClientEvents, TableView } from '@poker/protocol';
 import { io, type Socket } from 'socket.io-client';
 import { buildApp } from '../src/app.ts';
-import { type Db, openDb } from '../src/db.ts';
+import { memoryDatabase } from './memory.ts';
 
 /** What the account routes answer with. Which fields are set depends on the outcome. */
 interface Body {
@@ -12,8 +12,8 @@ interface Body {
 
 export type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
-export async function startServer(options: { db?: Db; pace?: number; authLimit?: number; webRoot?: string } = {}) {
-  const db = options.db ?? (await openDb({}));
+export async function startServer(options: { db?: ReturnType<typeof memoryDatabase>; pace?: number; authLimit?: number; webRoot?: string } = {}) {
+  const db = options.db ?? memoryDatabase();
   const app = await buildApp({
     db, pace: options.pace ?? 0, authLimit: options.authLimit ?? 1000, ...(options.webRoot && { webRoot: options.webRoot }),
   });
