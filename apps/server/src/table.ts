@@ -67,15 +67,15 @@ const PAUSE = {
   /** The chips of the last move come to rest before everything goes into the middle. */
   settle: { bet: ms(PACE.chips) + 150, other: 550 },
   collect: ms(PACE.chips) + 250,
-  /** The river is held up and smashed onto the table, which takes longer than turning a card over. */
+  /** The turn and the river each get a show of their own. After the smash, the dust has to settle. */
   reveal: {
     preflop: 0,
     flop: ms(PACE.flopTurn + 2 * PACE.flopGap + PACE.flip) + 250,
-    turn: ms(PACE.turnTurn + PACE.flip) + 250,
-    river: ms(PACE.river) + 900,
+    turn: ms(PACE.turn) + 900,
+    river: ms(PACE.river) + 1500,
   },
   /** How long to stay on a street when everyone is all in. The wait before the river is the longest. */
-  runout: { preflop: 2400, flop: 3500, turn: 5200, river: ms(PACE.riverAllIn) + 1700 },
+  runout: { preflop: 2400, flop: 3500, turn: 5200, river: ms(PACE.riverAllIn) + 2400 },
   foldWin: 3600,
   showdown: 7600,
   /** Before the table moves on for someone who left or is on a break. */

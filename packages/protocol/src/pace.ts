@@ -15,11 +15,14 @@ export const PACE = {
   flopGap: 0.24,
   /** From the first board card leaving the deck until it is turned over. */
   flopTurn: 0.95,
-  /** The same for the fourth board card, which lies there a moment longer. */
-  turnTurn: 0.85,
-  /** From the last board card being lifted until it hits the table. The recordings are cut to these lengths. */
-  river: 1.1,
-  riverAllIn: 2,
+  /**
+   * From the fourth board card leaving the deck until it snaps onto the felt. It spins in a beam of light
+   * on the way. The recordings of this lift and the two below are cut to exactly these lengths.
+   */
+  turn: 1.9,
+  /** From the last board card being snatched off the deck until it is smashed onto the table. */
+  river: 2.4,
+  riverAllIn: 3.4,
   /** Chips on their way. */
   chips: 0.75,
   /** Between two players turning over their cards at the end. */

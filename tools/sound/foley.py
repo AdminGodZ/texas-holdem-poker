@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from dsp import TAU, add, clock, drift, grain, mode, ramp, samples, taper
+from dsp import add, clock, drift, grain, mode, samples, taper
 from studio import clip, play, room
 
 
@@ -14,14 +14,9 @@ def takes(name, count, seconds, level):
 EFFECTS = {
     **takes("card-deal", 8, .675, -31.5),
     **takes("card-flip", 4, .626, -26.5),
-    **takes("card-place", 3, .86, -23),
     **takes("card-fold", 3, .82, -28),
     **takes("card-gather", 3, 1.22, -28),
     "shuffle": (2.47, -28),
-    "river-lift": (1.1, -24),
-    "river-lift-long": (2.0, -24),
-    "card-slam-1": (1.3, -15), "card-slam-2": (1.3, -16.1), "card-slam-3": (1.3, -16.5),
-    "river-boom": (2.72, -22),
     **takes("chips-bet", 4, .9, -27),
     **takes("chips-raise", 3, .96, -25.5),
     "chips-all-in": (2.14, -23.5),
@@ -123,18 +118,14 @@ def cards(rng, x, family, n):
         riffle(rng, x)
     else:
         # Align the peak to the touch, allowing for the short codec lead-in.
-        heavy = family == "card-place"
-        at = .409 if heavy else .29
+        at = .29
         play(x, 0, f"card-place-{n}", .25, .84, hi=9800, strike=True)
         glide(rng, x, .016, n, .19)
         add(x, 0, brush(rng, at, .68), .018)
-        play(x, at, f"card-slide-{n}", .82, .76 if heavy else 1, lo=370, strike=True)
-        play(x, at+.004, f"card-place-{n}", .64, .72 if heavy else 1.02, lo=280, strike=True)
-        add(x, at, tabletop(rng, .94 if heavy else 1.2), .66 if heavy else .17)
-        if heavy:
-            play(x, at+.003, f"bookPlace{n}", .72, .74, hi=6000, strike=True)
-            play(x, at, f"card-shove-{n}", .42, .86, hi=9600, length=.09, strike=True)
-    return room(x, .23 if family == "card-place" else .14)
+        play(x, at, f"card-slide-{n}", .82, lo=370, strike=True)
+        play(x, at+.004, f"card-place-{n}", .64, 1.02, lo=280, strike=True)
+        add(x, at, tabletop(rng, 1.2), .17)
+    return room(x, .14)
 
 
 def sweep(rng, x, family):
@@ -221,88 +212,11 @@ def knock(rng, x, family, n):
     return room(x, .11)
 
 
-def lift(rng, x, duration):
-    # Snatch, suspension, downswing. Keep the hand movements the same length
-    # while the longer hold lets the low air grow and recede between them.
-    play(x, 0, "card-slide-7", .56, .86, -.08)
-    play(x, .016, "cloth2", .23, 1.27, -.24)
-    add(x, 0, brush(rng, .29, .71), .063, .29)
-    t = clock(duration)
-    reach = ramp(t, .37) * (1 - ramp(t-.32, .34))
-    fall = ramp(t-duration+.53, .5)
-    hold = np.sin(np.pi*t/duration)**2
-    for side in (-.78, .78):
-        air = grain(rng, t, 86, 385)
-        add(x, 0, air * (.026*reach + .019*hold + .093*fall), 1, side)
-        rush = grain(rng, t, 300, 1440) + .45*grain(rng, t, 1440, 7540)*fall
-        add(x, 0, rush * fall**2, .087, side)
-    play(x, duration-.39, "cloth3", .4, .89, .24, reverse=True, length=.36)
-    play(x, duration-.23, "card-shove-3", .26, .93, reverse=True, length=.19)
-    return room(x, .24)
-
-
-def glass(rng):
-    # The glass bounces twice on its base. Its rim keeps ringing between taps.
-    t = clock(.42)
-    ring = sum(a*mode(t, hz, life, phase=rng.uniform(-1, 1))
-               for hz, a, life in [(1492, .44, .076), (1501, .37, .083),
-                                   (2890, .22, .035), (4521, .17, .024)])
-    return taper(ring * np.exp(-t/.19), .001, .047)
-
-
-def slam(rng, x, n):
-    # The palm and the wood follow the dry paper by 15 to 18 ms.
-    at = [.018, .015, .017][n-1]
-    play(x, at, f"bookPlace{n}", .94, [.8, .95, .83][n-1], hi=7200, strike=True)
-    play(x, at+.002, "doorClose_4", .59, .6, hi=875, length=.117)
-    add(x, at+.001, tabletop(rng, [.89, .99, 1.05][n-1]), 1.02)
-    t = clock(.56)
-    add(x, at+.002, mode(t, [84, 78, 88][n-1], .129, 1.27) + .54*mode(t, 161, .091, .47), .53)
-    add(x, at+.004, grain(rng, t, 144, 435) * np.exp(-t/.098), .22)
-    # Separate groups of chips drop from different heights, then settle.
-    side = -.68 if n == 2 else .69
-    for j, when in enumerate((.095, .113, .162, .234, .258, .374, .493)):
-        play(x, when + rng.uniform(-.01, .01), f"chips-stack-{1+(j+n)%6}",
-             .18*(1-when*1.43), rng.uniform(.58, .84), rng.uniform(-.84, .84), hi=9700)
-    play(x, .14+n*.026, "chip-lay-3", .17, .89, -side)
-    if n == 3:
-        play(x, .32, "chips-handle-1", .051, .63, -.48)
-    add(x, .138+n*.013, glass(rng), .043, side)
-    add(x, .286+n*.017, glass(rng), .013, side)
-    x = room(x, .58, 1.32)
-
-    # Keep the fast edge and the flex of the card out of the room return.
-    play(x, 0, f"card-shove-{n}", 1.32, .77, lo=330, hi=11500, strike=True, length=.052)
-    play(x, .002, f"card-slide-{n}", 1.15, [.96, .89, .93][n-1], lo=390, strike=True, length=.031)
-    play(x, .008, f"card-place-{n}", 1.33, .83, lo=370, strike=True, length=.033)
-    play(x, 0, "card-slide-4", .77, 1.06, lo=420, hi=10300, length=.048, strike=True)
-    play(x, .01, "card-shove-4", .81, .91, lo=520, hi=10800, length=.091)
-    return x
-
-
-def boom(rng, x, duration):
-    t = clock(duration)
-    phase = TAU * (36.7*t + 10*(1-np.exp(-t/.23)))
-    body = np.sin(phase) + .32*np.sin(2*phase) + .23*np.sin(4*phase)
-    add(x, 0, body * np.exp(-t/.61)*ramp(t-.115, .194))
-    for side in (-.8, .8):
-        cloud = grain(rng, t, 69, 285) * np.exp(-t/.55)
-        add(x, 0, cloud*ramp(t-.09, .179), .37, side)
-    return room(x, .3, 1.75)
-
-
 def foley(rng, name, duration):
     family = name.rsplit("-", 1)[0] if name[-1].isdigit() else name
     n = int(name[-1]) if name[-1].isdigit() else 1
-    stereo = family in ("card-gather", "card-slam", "river-boom", "river-lift", "river-lift-long",
-                        "chips-all-in", "chips-collect", "chips-win")
+    stereo = family in ("card-gather", "chips-all-in", "chips-collect", "chips-win")
     x = np.zeros((samples(duration), 2) if stereo else samples(duration))
-    if family == "card-slam":
-        return slam(rng, x, n)
-    if family.startswith("river-lift"):
-        return lift(rng, x, duration)
-    if family == "river-boom":
-        return boom(rng, x, duration)
     if family.startswith("chips-"):
         return chips(rng, x, family, n)
     if family.startswith("card-") or family == "shuffle":

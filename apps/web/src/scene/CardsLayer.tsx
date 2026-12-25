@@ -1,15 +1,16 @@
-import { byLeftOf, type Card } from '@poker/engine';
+import { byLeftOf, type Card, suitOf } from '@poker/engine';
 import type { TableView } from '@poker/protocol';
 import { dealGap, dealStart, PACE } from '@poker/protocol/pace';
 import { AnimatePresence, motion, type Transition, useIsPresent } from 'motion/react';
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isBeingDealt } from '../lib/story.ts';
 import { CardBack, CardFace } from './Card.tsx';
 import { CARD_RATIO, type Layout, type Point, relativeSeat } from './layout.ts';
-import { ownCardOpens, riverImpact, useLater } from './rhythm.ts';
+import { type Drama, impactOf, ownCardOpens, useLater } from './rhythm.ts';
+import { SUIT_PATHS } from './suits.ts';
 
 /** Where a sound comes from is given as a share of the width of the picture. */
-export type CardSound = (kind: 'deal' | 'flip' | 'place' | 'fold' | 'gather' | 'lift' | 'liftLong' | 'slam' | 'boom', delay: number, from: number) => void;
+export type CardSound = (kind: 'deal' | 'flip' | 'fold' | 'gather' | 'turnLift' | 'turnLand' | 'lift' | 'liftLong' | 'slam' | 'boom' | 'quake', delay: number, from: number) => void;
 
 interface Item {
   key: string;
@@ -27,8 +28,8 @@ interface Item {
   opens: number | null;
   /** Seconds before someone turns over their cards at the end. */
   shows: number;
-  /** The fourth board card is put down with more weight, the last one is smashed onto the table. */
-  weight: 'light' | 'firm' | 'river';
+  /** The last two board cards put on a show instead of just being dealt. */
+  drama: Drama | null;
   look: 'plain' | 'best' | 'dim';
   /** Seconds before the look changes. The winning cards only light up when the winner is called. */
   lights: number;
@@ -43,34 +44,34 @@ interface Props {
   layout: Layout;
   still: boolean;
   sound: CardSound;
-  /** The last board card is about to be smashed onto the table. */
-  onRiver: (runout: boolean) => void;
+  /** One of the last two board cards leaves the deck. */
+  onDrama: (drama: Drama, runout: boolean) => void;
 }
 
 /** All cards on the table, dealt from the deck, turned over in place and picked up again at the end. */
-export const CardsLayer = memo(function CardsLayer({ view, layout, still, sound, onRiver }: Props) {
+export const CardsLayer = memo(function CardsLayer({ view, layout, still, sound, onDrama }: Props) {
   const items = cardItems(view, layout);
   const fresh = useFreshKeys(items, view);
   useCardSounds(items, fresh, layout.width, sound);
 
-  const river = items.find((item) => item.weight === 'river' && fresh.has(item.key));
-  const riverKey = river?.key;
-  const riverFrom = (river?.at.x ?? 0) / layout.width;
+  const star = items.findLast((item) => item.drama && fresh.has(item.key));
+  const { key: starKey, drama } = star ?? { key: undefined, drama: null };
   const runout = view.hand?.runout === true;
-  const thrown = useRef<string>(undefined);
+  const performed = useRef<string>(undefined);
   // Before the first paint, or the card would lie open on the table for one frame.
   useLayoutEffect(() => {
-    if (thrown.current === riverKey) return;
-    thrown.current = riverKey;
-    if (!riverKey) return;
-    const impact = still ? 0 : riverImpact(runout);
+    if (performed.current === starKey) return;
+    performed.current = starKey;
+    if (!drama) return;
+    const impact = still ? 0 : impactOf(drama, runout);
     if (!still) {
-      sound(runout ? 'liftLong' : 'lift', 0, riverFrom);
-      onRiver(runout);
+      sound(drama === 'turn' ? 'turnLift' : runout ? 'liftLong' : 'lift', 0, 0.5);
+      onDrama(drama, runout);
     }
-    sound('slam', impact, riverFrom);
-    if (runout) sound('boom', impact, riverFrom);
-  }, [riverKey, riverFrom, runout, still, sound, onRiver]);
+    sound(drama === 'turn' ? 'turnLand' : 'slam', impact, 0.5);
+    // Nothing breaks if nobody can see it.
+    if (drama === 'river' && !still) sound(runout ? 'quake' : 'boom', impact, 0.5);
+  }, [starKey, drama, runout, still, sound, onDrama]);
 
   const number = view.hand?.number;
   return (
@@ -124,11 +125,10 @@ function useFreshKeys(items: Item[], view: TableView): ReadonlySet<string> {
 }
 
 /** Seconds into each recording at which the card can be heard touching the felt. */
-const LANDS = { deal: 0.42, flip: 0.3, place: 0.415 };
+const LANDS = { deal: 0.42, flip: 0.3 };
 /** The same moments in the picture, as shares of the whole movement. */
 const dealSound = (delay: number): number => delay + PACE.glide * 0.88 - LANDS.deal;
 const flipSound = (opens: number): number => opens + PACE.flip * 0.8 - LANDS.flip;
-const placeSound = (opens: number): number => opens + PACE.flip - LANDS.place;
 
 /** One sound for every card that is dealt, turned over or thrown away. */
 function useCardSounds(items: Item[], fresh: ReadonlySet<string>, width: number, sound: CardSound): void {
@@ -138,13 +138,13 @@ function useCardSounds(items: Item[], fresh: ReadonlySet<string>, width: number,
     const now = new Map(items.map((item) => [item.key, { card: item.card, hand: item.hand }]));
     const shown = new Set<number>();
     for (const item of items) {
-      if (item.weight === 'river') continue;
+      if (item.drama) continue;
       const from = item.at.x / width;
       const before = last.get(item.key);
       if (!before) {
         if (!fresh.has(item.key)) continue;
         sound('deal', dealSound(item.delay), from);
-        if (item.opens !== null) sound(item.weight === 'firm' ? 'place' : 'flip', (item.weight === 'firm' ? placeSound : flipSound)(item.opens), from);
+        if (item.opens !== null) sound('flip', flipSound(item.opens), from);
       } else if (before.card === null && item.card !== null && !shown.has(item.shows)) {
         // Two cards that are turned over together make one sound.
         shown.add(item.shows);
@@ -193,7 +193,7 @@ function cardItems(view: TableView, layout: Layout): Item[] {
         delay: dealStart(hand.number === 1) + (turn + i * order.length) * dealGap(order.length),
         opens: mine ? ownCardOpens(hand, order.length, i) : null,
         shows: 0.15 + Math.min(shows.indexOf(seat.seat), 4) * PACE.showGap,
-        weight: 'light',
+        drama: null,
         look: mine && folded ? 'dim' : look(card),
         lights: folded ? 0 : PACE.callWinner,
         mine,
@@ -214,15 +214,15 @@ function cardItems(view: TableView, layout: Layout): Item[] {
       width: spot.width,
       scale: 1,
       turn: 0,
-      delay: i < 3 ? i * PACE.flopGap : 0,
-      opens: i < 3 ? PACE.flopTurn + i * PACE.flopGap : PACE.turnTurn,
+      delay: i * PACE.flopGap,
+      opens: PACE.flopTurn + i * PACE.flopGap,
       shows: 0,
-      weight: i < 3 ? 'light' : i === 3 ? 'firm' : 'river',
+      drama: i === 3 ? 'turn' : i === 4 ? 'river' : null,
       look: look(card),
       lights: PACE.callWinner,
       mine: false,
-      // The river passes over everything else on its way down.
-      z: i === 4 ? 40 : 5,
+      // The last two pass over everything else on their way down.
+      z: i < 3 ? 5 : 37 + i,
       sweep: i,
     });
   });
@@ -233,9 +233,9 @@ function cardItems(view: TableView, layout: Layout): Item[] {
 const DEAL: Transition = { duration: PACE.glide, ease: [0.16, 0.68, 0.28, 1] };
 const GLIDE: Transition = { type: 'spring', stiffness: 120, damping: 22 };
 const TURN: Transition = { duration: PACE.flip, ease: [0.45, 0.05, 0.25, 1] };
-/** Picked up, turned over and put down again with some force. */
-const FIRM: Transition = { duration: PACE.flip, ease: 'easeInOut', scale: { duration: PACE.flip, times: [0, 0.62, 1], ease: ['easeOut', 'easeIn'] } };
 const NONE: Transition = { duration: 0 };
+/** Trails behind the last card when it is smashed down. */
+const GHOSTS = [0, 1, 2];
 
 interface TableCardProps {
   item: Item;
@@ -245,11 +245,10 @@ interface TableCardProps {
 }
 
 function TableCard({ item, layout, dealt: isNew, still }: TableCardProps) {
-  const { card, at, width, scale, turn, delay, opens, shows, weight, mine, z, sweep } = item;
+  const { card, at, width, scale, turn, delay, opens, shows, drama, mine, z, sweep } = item;
   const present = useIsPresent();
-  const river = weight === 'river';
-  // The river has its own way onto the table, see slam.ts.
-  const dealt = isNew && !river;
+  // These have their own way onto the table, see drama.ts.
+  const dealt = isNew && !drama;
   // Cards arrive face down. This remembers when it is time to turn them over.
   const [ready, setReady] = useState(!dealt);
   const wait = opens ?? delay + PACE.glide;
@@ -261,7 +260,6 @@ function TableCard({ item, layout, dealt: isNew, still }: TableCardProps) {
   const look = useLater(item.look, item.lights);
 
   const open = card !== null && ready && present;
-  const firm = weight === 'firm' && dealt;
   const height = width * CARD_RATIO;
   const position = { x: at.x - width / 2, y: at.y - height / 2 - (look === 'best' ? 9 * layout.unit : 0), rotate: turn, scale };
   const deck = { x: layout.deck.x - width / 2, y: layout.deck.y - height / 2, scale: layout.deck.width / width };
@@ -272,8 +270,8 @@ function TableCard({ item, layout, dealt: isNew, still }: TableCardProps) {
       className="table-card"
       data-look={look}
       data-mine={mine || undefined}
-      data-river={river || undefined}
-      style={{ width, height, zIndex: z }}
+      data-drama={drama ?? undefined}
+      style={{ width, height, zIndex: z, '--card': `${width}px`, '--above': `${at.y}px` } as CSSProperties}
       initial={dealt ? { ...(still ? position : { ...deck, rotate: turn - 180 }), opacity: 0 } : { ...position, opacity: 1 }}
       animate={{ ...position, opacity: 1 }}
       variants={{
@@ -291,13 +289,27 @@ function TableCard({ item, layout, dealt: isNew, still }: TableCardProps) {
       exit="gone"
       transition={still ? { ...NONE, delay: ready ? 0 : delay } : !ready ? { ...DEAL, delay, opacity: { duration: 0.05, delay } } : revealed ? { ...GLIDE, delay: shows } : GLIDE}
     >
-      {river && <div className="card-shade" />}
+      {drama && (
+        <div className="card-lights" aria-hidden>
+          <div className="card-dark" />
+          {drama === 'turn' && <div className="card-beam" />}
+          {drama === 'turn' && card !== null && (
+            <svg className="card-crest" viewBox="0 0 100 100"><path d={SUIT_PATHS[suitOf(card)]} /><path d={SUIT_PATHS[suitOf(card)]} /></svg>
+          )}
+          <div className="card-aura" />
+          {drama === 'river' && GHOSTS.map((i) => <div key={i} className="card-ghost"><CardBack /></div>)}
+          <div className="card-held">
+            <div className="card-side">{card !== null && <CardFace card={card} />}{drama === 'turn' && <div className="card-sheen" />}</div>
+            <div className="card-side card-reverse"><CardBack /></div>
+          </div>
+        </div>
+      )}
       <div className="card-throw">
         <motion.div
           className="card-turner"
           initial={false}
-          animate={{ rotateY: open ? 0 : 180, scale: open && firm ? [1, 1.28, 1] : 1 }}
-          transition={still ? NONE : !present ? { ...TURN, duration: 0.4 } : firm ? FIRM : revealed ? { ...TURN, delay: shows } : TURN}
+          animate={{ rotateY: open ? 0 : 180 }}
+          transition={still ? NONE : !present ? { ...TURN, duration: 0.4 } : revealed ? { ...TURN, delay: shows } : TURN}
         >
           <div className="card-side">{card !== null && <CardFace card={card} />}</div>
           <div className="card-side card-reverse"><CardBack /></div>

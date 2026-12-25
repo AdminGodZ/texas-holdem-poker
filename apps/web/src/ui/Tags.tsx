@@ -23,7 +23,8 @@ export function Tags({ view, layout, reactions }: { view: TableView; layout: Lay
   const shown = Boolean(hand?.result?.shown.length);
   return (
     <div className="tags" data-portrait={layout.portrait || undefined} style={{ '--unit': layout.unit, '--console': `${layout.console.width}px` } as CSSProperties}>
-      {!lobby && <div className="console" style={{ top: layout.console.top, height: layout.height - layout.console.top }} />}
+      {/* Reaches below the window, so no gap opens when the table shakes. */}
+      {!lobby && <div className="console" style={{ top: layout.console.top, height: layout.height - layout.console.top + 80 * layout.unit }} />}
       <AnimatePresence>
         {hand && !hand.result && hand.pot > 0 && (
           <motion.div

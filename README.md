@@ -7,7 +7,7 @@ Texas Hold'em in the browser, with friends, bots or both. Free, with play money.
 - Accounts with a unique username and a password, no email needed
 - Side pots, all-in run-outs, reactions, moves picked in advance, keyboard control
 - An unhurried deal, card by card, with a lamp that shines on whoever has to decide
-- The last board card is smashed onto the table, so hard that everything on it jumps
+- The fourth board card spins in a beam of light. The last one is held up in the dark and smashed down so hard that the table cracks
 - A four-colour deck for telling suits apart, and a calm mode without camera moves and flashes
 
 Made for desktop browsers. Tested in Chromium and Firefox.

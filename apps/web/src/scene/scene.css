@@ -110,14 +110,54 @@
 @keyframes riffle-left { 0%, 100% { transform: none; } 42% { transform: translate(-.66em, .05em) rotate(-9deg); } 60% { transform: translate(-.5em, 0) rotate(-4deg); } }
 @keyframes riffle-right { 0%, 100% { transform: none; } 42% { transform: translate(.6em, .05em) rotate(9deg); } 60% { transform: translate(.44em, 0) rotate(4deg); } }
 .card-throw { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; }
-/* The shadow of the last card while it is held up. */
-.card-shade {
+/* Light and shade around the last two board cards. Nothing of it can be seen until drama.ts plays it. */
+.card-lights { position: absolute; inset: 0; pointer-events: none; }
+.card-lights > * { position: absolute; opacity: 0; }
+/* The whole room goes dark, except for a pool of light on the board. */
+.card-dark {
+  top: 50%;
+  left: 50%;
+  width: 300vmax;
+  height: 300vmax;
+  margin: -150vmax;
+  background: radial-gradient(calc(var(--card) * 5.2) calc(var(--card) * 2.5) at calc(50% - var(--card) * 1.7) 50%, #0100030d, #01060b59 45%, #01050ae6 100%);
+}
+.card-beam {
+  right: 50%;
+  bottom: calc(var(--card) * -.5);
+  width: calc(var(--card) * 5.4);
+  height: calc(var(--above) + var(--card) * 1.5);
+  margin-right: calc(var(--card) * -2.7);
+  background:
+    radial-gradient(46% calc(var(--card) * 1.05) at 50% calc(100% - var(--card) * 1.1), #ffd98ab3, #ffbe5c59 50%, transparent),
+    conic-gradient(from 180deg at 50% calc(var(--card) * -1.6), #ffc86a8c, #ffb84a4d 7deg, #ffa8361f 13deg, transparent 19deg 341deg, #ffa8361f 347deg, #ffb84a4d 353deg, #ffc86a8c);
+  mask-image: linear-gradient(#0008, #000 30%, #000 72%, transparent);
+  filter: blur(calc(var(--card) * .07));
+}
+.card-crest { inset: calc(var(--card) * -2.3) calc(var(--card) * -2.5); width: calc(var(--card) * 6); height: calc(var(--card) * 6); fill: none; stroke: #fff1c4; stroke-width: .5; }
+.card-crest path:first-child { fill: #ffc4551f; stroke: #ffab3d73; stroke-width: 2.6; }
+.card-aura {
+  inset: -75% -95%;
+  background: radial-gradient(closest-side, #ffe2a0 26%, #ffab4299 46%, #ff6a1f40 70%, transparent);
+}
+.table-card[data-drama='river'] .card-aura { background: radial-gradient(closest-side, #ffd08a 24%, #ff7a26b3 44%, #d8300f4d 70%, transparent); }
+/* Four times as large as on the table, see CLOSE_UP in drama.ts. */
+.card-lights > .card-held {
+  inset: -150%;
+  opacity: 1;
+  visibility: hidden;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.card-held > .card-side { will-change: transform; box-shadow: 0 0 0 1px #1e0a2859, 0 1.2em 3em #050214b3; }
+.card-ghost { inset: 0; overflow: hidden; border-radius: 8.5% / 6.1%; }
+.card-ghost svg { display: block; width: 100%; height: 100%; }
+.card-sheen {
   position: absolute;
-  inset: 0;
-  border-radius: 12%;
-  background: #020806;
-  filter: blur(.7em);
-  opacity: 0;
+  inset: -10% 0;
+  background: linear-gradient(105deg, transparent 30%, #fff8 44%, #ffe7ae 50%, #fff8 56%, transparent 70%);
+  mix-blend-mode: soft-light;
+  transform: translateX(130%);
 }
 .card-turner {
   position: relative;
@@ -160,29 +200,13 @@
   font-weight: 900;
   transition: left .9s cubic-bezier(.4,0,.2,1), top .9s cubic-bezier(.4,0,.2,1);
 }
-/* The last board card hits the table. Sizes are in card widths. */
-.impact { width: 0; height: 0; }
-.impact > * { position: absolute; opacity: 0; }
-.impact-glow {
-  inset: -2.3em -3em;
-  background: radial-gradient(closest-side, #fff3d0e6, #ffc56a70 32%, #ff9d3a26 60%, transparent);
-  mix-blend-mode: screen;
-}
-.impact-ring {
-  inset: -1.75em -2.6em;
-  border: .035em solid #ffe9b8;
-  border-radius: 50%;
-  box-shadow: 0 0 .3em #ffc87a99, inset 0 0 .3em #ffc87a66;
-}
-.impact-mote {
-  inset: -.035em;
-  border-radius: 50%;
-  background: #ffe6b0;
-  box-shadow: 0 0 .1em #ffc56a;
-}
-.hush {
+/* Cracks and dust lie below the cards, sparks and embers fly above everything. */
+.blast { top: 0; left: 0; pointer-events: none; }
+.blast-air { z-index: 2; }
+.impact-flash {
   inset: 0;
-  background: radial-gradient(75% 85% at 58% 42%, transparent 22%, #01060acc 74%, #010407f2);
+  background: radial-gradient(120vmax at var(--at, 50% 45%), #fff, #fff0c8 14%, #ffc566cc 34%, #ff7a2a66 62%, #ff5a1422);
+  mix-blend-mode: screen;
   opacity: 0;
   pointer-events: none;
 }

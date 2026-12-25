@@ -3,12 +3,12 @@
 import numpy as np
 
 from dsp import add, clock, filter_audio, grain, mode, samples, taper
-from foley import tabletop
+from cinema import pulse
 from studio import clip, play, room
 
 CUES = {"your-turn": (1.17, -28), "time-low": (.93, -27), "win-small": (1.91, -26),
         "win-big": (3.63, -21.5), "lose": (1.57, -31), "all-in": (4.42, -21),
-        "river-tension": (6.96, -26)}
+        "river-tension": (6.15, -26)}
 
 KEYS = {37: "1_rr1_008", 57: "1_rr1_018", 69: "1_rr1_024",
         65: "2_rr1_022", 73: "2_rr1_026", 81: "2_rr1_030"}
@@ -64,14 +64,14 @@ def stakes(rng, x, name, duration):
         add(x, 0, taper(bowed[:samples(4.33)], 1.6, 1.88), .58, -.14)
         add(x, .4, taper(tremolo[:samples(3.9)], 2.33, 1.53), .26, .27)
     else:
-        add(x, .44, taper(bowed, 2.99, 2.13), .18, -.16)
-        add(x, 1.82, taper(tremolo, 3.1, 1.53), .29, .23)
-        piano(x, 1.51, 57, .14, 4.86, 2.62)
-        piano(x, 2.25, 72, .14, 4.24, 2.92)
-        for i, at in enumerate([.19, 1.47, 2.62, 3.63, 4.51, 5.26]):
-            for lag, gain in ((0, 1), (.185, .56)):
-                add(x, at+lag, tabletop(rng, .66+lag), (.38+i*.079)*gain)
-                add(x, at+lag, mode(clock(.48), 66, .064, .67), (.32+i*.045)*gain)
+        # Three seconds alone, then yield the low end to the long lift.
+        add(x, 0, taper(bowed[:samples(3.74)], 1.5, 1.48), .22, -.24)
+        add(x, .21, taper(tremolo, 2.68, 1.94), .33, .31)
+        piano(x, .34, 57, .13, 4.9, 2.1)
+        piano(x, .81, 72, .085, 4.97, 2.63)
+        for at, weight in [(.16, .28), (1.42, .34), (2.53, .39)]:
+            pulse(x, at, weight)
+        return taper(x, .003, .81)
     t = clock(duration)
     for side in (-.82, .82):
         add(x, 0, taper(grain(rng, t, 96, 414), duration*.71, duration*.36), .018, side)

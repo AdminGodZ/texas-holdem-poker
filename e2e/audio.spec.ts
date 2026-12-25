@@ -30,8 +30,8 @@ interface Played {
   at: number;
 }
 
-/** Plays until the last board card has been dealt and returns what was heard, with times in seconds. */
-async function river(page: Page, motion: 'full' | 'calm') {
+/** Plays until the last board card has been dealt and returns what was heard for the last two, with times in seconds. */
+async function lastCards(page: Page, motion: 'full' | 'calm') {
   await page.addInitScript((picture) => {
     localStorage.setItem('poker-settings', JSON.stringify({ language: 'en', music: 0, motion: picture }));
     // Follows every recording from its address to the moment it is played.
@@ -58,7 +58,7 @@ async function river(page: Page, motion: 'full' | 'calm') {
     };
     let shaken = false;
     new MutationObserver(() => {
-      if (!document.querySelector('.table-card[data-river]')) return;
+      if (!document.querySelector('.table-card[data-drama="river"]')) return;
       const moves = document.querySelector('.table-zoom')!.getAnimations();
       shaken ||= moves.some((move) => !(move instanceof CSSAnimation || move instanceof CSSTransition));
     }).observe(document, { subtree: true, childList: true });
@@ -70,18 +70,25 @@ async function river(page: Page, motion: 'full' | 'calm') {
   const find = (played: Played[], family: string) => played.find(({ file }) => file.startsWith(family));
   await playUntil(page, async () => find((await heard()).played, 'card-slam') !== undefined);
   const { played, shaken } = await heard();
-  return { lift: find(played, 'river-lift'), slam: find(played, 'card-slam'), shaken };
+  return {
+    turn: { lift: find(played, 'turn-lift'), hit: find(played, 'turn-land') },
+    river: { lift: find(played, 'river-lift'), hit: find(played, 'card-slam'), after: find(played, 'river-boom') ?? find(played, 'river-quake') },
+    shaken,
+  };
 }
 
-test('smashes the last card onto the table exactly when the lift ends', async ({ page }) => {
-  const { lift, slam, shaken } = await river(page, 'full');
-  expect(Math.abs(slam!.at - lift!.at - lift!.seconds)).toBeLessThan(0.02);
+test('lands the last two cards exactly when their lifts end', async ({ page }) => {
+  const { turn, river, shaken } = await lastCards(page, 'full');
+  for (const { lift, hit } of [turn, river]) expect(Math.abs(hit!.at - lift!.at - lift!.seconds)).toBeLessThan(0.02);
+  expect(river.after!.at).toBeCloseTo(river.hit!.at, 2);
   expect(shaken).toBe(true);
 });
 
 test('keeps the picture steady in calm mode, but not the sound', async ({ page }) => {
-  const { lift, slam, shaken } = await river(page, 'calm');
-  expect(slam).toBeDefined();
-  expect(lift).toBeUndefined();
+  const { turn, river, shaken } = await lastCards(page, 'calm');
+  for (const { lift, hit } of [turn, river]) {
+    expect(hit).toBeDefined();
+    expect(lift).toBeUndefined();
+  }
   expect(shaken).toBe(false);
 });

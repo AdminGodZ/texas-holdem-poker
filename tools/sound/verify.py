@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 from scipy import signal
 
+from cinema import REVEALS
 from cues import CUES
 from dsp import SR, add, filter_audio, rms, samples
 from foley import EFFECTS, INTERFACE
@@ -33,7 +34,7 @@ def bands(y):
 
 
 def compare(sounds):
-    for family in ("card-deal", "card-flip", "card-place", "card-slam", "card-fold",
+    for family in ("card-deal", "card-flip", "turn-land", "card-slam", "card-fold",
                    "card-gather", "chips-bet", "chips-raise", "check", "thunder"):
         xs = [x for n, x in sounds.items() if n.startswith(family + "-")]
         values = []
@@ -93,17 +94,32 @@ def rapid(sounds, loops):
 
 
 def impact(tracks, loops):
-    # Bound every possible alignment of the two loops, even with no music duck.
+    # Bound both music parts at any phase. The game starts ducking at lift-off,
+    # reaches 4% plus a small exponential remainder at impact, then releases.
     music_peak = sum(10**((meter(loop)[3] + .05)/20) for loop in loops)
     for name, x in tracks.items():
         if not name.startswith("card-slam-"):
             continue
-        y = tracks["river-boom"].copy()
-        y[:len(x)] += x
-        peak = 10**(meter(y)[3]/20)
-        bound = db(peak * 10**(.05/20) + music_peak)
-        print(f"{name} with boom {db(peak):.1f} dBTP, with both music peaks at most {bound:.2f} dBTP")
-        assert bound < -1
+        results = []
+        for layer in ("river-boom", "river-quake"):
+            y = tracks[layer].copy()
+            y[:len(x)] += x
+            peak = meter(y)[3]
+            up = signal.resample_poly(y, 4, 1, axis=0)
+            t = np.arange(len(up))/(4*SR)
+            duck = .04 + .96*np.exp(-5)
+            level = 1 - (1-duck)*np.exp(-np.maximum(0, t-1.6)/.8)
+            bound = db((abs(up).max(axis=1) + music_peak*level).max())
+            start = db(rms(y[:samples(.3)]) * EFFECT_GAIN)
+            moment = meter(y * EFFECT_GAIN)[1]
+            print(f"{name} plus {layer} at full sliders {peak:.1f} dBTP, "
+                  f"with ducked music at most {bound:.2f} dBTP, "
+                  f"default first 300 ms {start:.1f} dBFS rms, loudest 400 ms {moment:.1f} LUFS")
+            assert peak <= -2 and bound < -1.5
+            assert start > -15 and -14 < moment < -9
+            results.append((peak, start, moment))
+        # The quake must speak louder from the start, before its long tail.
+        assert all(b > a for a, b in zip(*results)), results
 
 
 def playback(loops, levels, turn):
@@ -161,22 +177,35 @@ def plot_spectra(sounds, directory):
         plt.close(fig)
 
 
-def timing(name, mono, onset):
-    if name.startswith("card-slam-"):
+def timing(name, x, mono, onset):
+    if name.startswith(("turn-land-", "card-slam-")):
         assert onset <= 5, (name, onset)
+    if name.startswith("turn-land-"):
+        assert rms(mono[samples(.35):samples(1.26)]) > .008
+    elif name.startswith("card-slam-"):
         assert rms(mono[samples(.15):samples(.46)]) > .008
         # The dry paper should speak before the low table resonance.
         paper = filter_audio(mono, lo=2300)
         body = filter_audio(mono, hi=250)
         assert rms(paper[:samples(.014)]) > .025
         assert rms(body[:samples(.014)]) < rms(body[samples(.022):samples(.075)])
-    elif name in ("river-lift", "river-lift-long"):
-        impact = 1.1 if name == "river-lift" else 2.0
+    elif name in ("turn-lift", "river-lift", "river-lift-long"):
+        impact = {"turn-lift": 1.9, "river-lift": 2.4, "river-lift-long": 3.4}[name]
         assert len(mono) == samples(impact)
         # A rush right up to the cut, followed by a small pocket of silence.
         assert rms(mono[-samples(.1):-samples(.04)]) > .03
-        assert abs(mono[-samples(.012):]).max() < .002
-    elif name.startswith(("card-deal-", "card-flip-", "card-place-", "chips-bet-", "chips-raise-")):
+        assert abs(x[-samples(.012):]).max() < .002
+        if name == "turn-lift":
+            for glint in (.75, .93, 1.12):
+                assert rms(mono[samples(glint-.015):samples(glint+.045)]) > .006
+        else:
+            low = filter_audio(mono, hi=330)
+            for beat in ((1, 1.55) if name == "river-lift" else (1.1, 1.8, 2.45)):
+                assert rms(low[samples(beat):samples(beat+.084)]) > .025
+    elif name == "river-tension":
+        assert len(mono) == samples(6.4 - .25)
+        assert rms(mono[-samples(.1):]) < .005
+    elif name.startswith(("card-deal-", "card-flip-", "chips-bet-", "chips-raise-")):
         # The initial brush must be audible but the strongest contact comes later.
         contact = np.argmax(abs(mono)) / SR
         assert onset < 35 and rms(mono[:samples(.12)]) > .005, (name, onset)
@@ -185,23 +214,22 @@ def timing(name, mono, onset):
         elif name.startswith("card-deal-"):
             assert abs(contact - .42) <= .02, (name, contact)
         else:
-            target = .3 if name.startswith("card-flip-") else .42
             for rate in (.96, 1.04):
-                assert abs(contact/rate - target) <= .02, (name, rate, contact)
+                assert abs(contact/rate - .3) <= .02, (name, rate, contact)
         print(f"  {name} contact {contact*1000:.1f} ms")
     elif name.startswith("card-gather-"):
         assert onset < 40 and len(mono) <= samples(1.3)
         assert rms(mono[samples(.78):samples(1.07)]) > .01
-    elif name not in ("river-tension", "river-boom"):
+    else:
         assert onset < 60, (name, onset)
 
 
 def main(directory):
     rows = json.loads((DEST / "manifest.json").read_text())
-    groups = {"effect": EFFECTS, "interface": INTERFACE, "cue": CUES,
+    groups = {"effect": EFFECTS | REVEALS, "interface": INTERFACE, "cue": CUES,
               "music": MUSIC, "ambience": THUNDER}
-    specs = EFFECTS | INTERFACE | CUES | THUNDER | MUSIC
-    assert len(rows) == len(specs) == 58
+    specs = EFFECTS | REVEALS | INTERFACE | CUES | THUNDER | MUSIC
+    assert len(rows) == len(specs) == 60
     assert {item["name"] for item in rows} == set(specs)
     assert {f.name for f in DEST.glob("*.mp3")} == {r["file"] for r in rows}
     sounds, levels, tracks = {}, {}, {}
@@ -218,7 +246,7 @@ def main(directory):
         x, peak, loud = decode(path)
         duration = specs[name][0]
         fixed = name in MUSIC or name in THUNDER
-        stereo = fixed or name in CUES or name.startswith(("card-slam-", "card-gather-", "river-")) or name in (
+        stereo = fixed or name in CUES or name in REVEALS or name.startswith("card-gather-") or name in (
             "chips-collect", "chips-all-in", "chips-win")
         assert x.shape == (samples(duration), 2 if stereo else 1)
         assert item["duration"] == duration and np.isfinite(x).all()
@@ -242,17 +270,17 @@ def main(directory):
             # With no pan the browser copies mono sources into both channels.
             moment = meter(x)[1] + (0 if stereo else 3.01)
             levels[name] = moment + db(gain * EFFECT_GAIN)
-            timing(name, mono, onset)
-            if name.startswith("card-slam-") or name == "river-boom":
+            timing(name, x, mono, onset)
+            if name.startswith("card-slam-") or name in ("river-boom", "river-quake"):
                 tracks[name] = x * gain
                 assert knock > 12
                 assert meter(x, laptop=True)[1] > moment - 16
             if name.startswith(("card-deal", "card-flip", "card-fold", "card-gather", "chips-")) or name == "shuffle":
                 assert 10 < treble < 88, (name, treble)
-            if name.startswith(("card-slam-", "card-place-")):
+            if name.startswith(("card-slam-", "turn-land-")):
                 assert 1 < treble < 25
             if name.startswith("card-slam-"):
-                assert -17 <= levels[name] <= -13
+                assert -14.5 <= levels[name] <= -11.5
             else:
                 assert abs(levels[name] - specs[name][1]) < 1, name
         print(f"{name:20} {duration:6.3f} {path.stat().st_size:7} {peak:6.1f} {onset:8.2f} "
@@ -265,7 +293,7 @@ def main(directory):
     playback(loops, levels, sounds["your-turn"] * EFFECT_GAIN)
     size = sum(f.stat().st_size for f in DEST.iterdir() if f.is_file())
     print(f"{len(rows)} tracks, {size:,} bytes including manifest")
-    assert size < 6_000_000
+    assert size < 7_000_000
     if directory:
         plot_spectra(sounds, directory)
 

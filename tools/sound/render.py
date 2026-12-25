@@ -8,8 +8,9 @@ from pathlib import Path
 
 import numpy as np
 
+from cinema import REVEALS, reveal
 from cues import CUES, cue
-from dsp import SR, filter_audio, generator, samples, taper
+from dsp import SR, filter_audio, generator, ramp, samples, taper
 from foley import EFFECTS, INTERFACE, foley
 from landscape import THUNDER
 from score import MUSIC
@@ -63,12 +64,29 @@ def master(name, group, duration, target, synth):
     assert np.isfinite(x).all() and len(x) == samples(duration)
     x = filter_audio(x, lo=29 if x.ndim == 2 else 65)
     # Cut the lift and its room return just before impact.
-    end = len(x) - (samples(.023) if name.startswith("river-lift") else 0)
+    end = len(x) - (samples(.023) if name.startswith(("turn-lift", "river-lift")) else 0)
     x[end:] = 0
     x[:end] = taper(x[:end], .001, .015 if end < len(x) else .043)
     slam = name.startswith("card-slam")
-    drive = 4.2 if slam else (2.23 if name.startswith("card-place") else 1.55)
-    x = .68 * np.tanh(drive * x / np.max(abs(x)))
+    strike = slam or name.startswith("turn-land-")
+    if slam:
+        drive = 5.35
+    elif name == "river-quake":
+        drive = 4.46
+    elif name in REVEALS:
+        drive = 2.7
+    else:
+        drive = 1.55
+    x = (.59 if name in REVEALS else .68) * np.tanh(drive * x / np.max(abs(x)))
+    # Hand the air and room over to the second layer after the initial crack.
+    if slam or name in ("river-boom", "river-quake"):
+        cross = ramp(np.arange(len(x))/SR - .097, .201)[:, None]
+        if slam:
+            x *= 1 - .91*cross
+        elif name == "river-quake":
+            x *= .36 + .64*cross
+        else:
+            x *= .12 + .88*cross
     # Saturation can introduce a little dc on asymmetrical attacks.
     x -= x.mean(axis=0)
     x = taper(x, .00055, .018)
@@ -76,15 +94,15 @@ def master(name, group, duration, target, synth):
     with tempfile.TemporaryDirectory() as directory:
         tmp = Path(directory) / path.name
         # Find a quiet codec boundary to avoid a click from pre-echo.
-        rate = 224 if slam else (160 if x.ndim == 2 else 128)
-        offsets = (range(samples(.004), samples(.0024), -3) if slam else
+        rate = 224 if strike else (160 if x.ndim == 2 else 128)
+        offsets = (range(samples(.004), samples(.0024), -3) if strike else
                    (samples(t) for t in (.005, .0062, .0041, .0072, .0085, .0093)))
         for offset in offsets:
             shifted = np.roll(x, offset, axis=0)
             shifted[:offset] = 0
             encode(tmp, shifted, rate)
             audio, peak, _ = decode(tmp)
-            if slam and abs(audio[:samples(.005)]).max() < .1 * abs(audio).max():
+            if strike and abs(audio[:samples(.005)]).max() < .1 * abs(audio).max():
                 continue
             if abs(audio[0]).max() < .003 and peak <= -1.1:
                 break
@@ -93,9 +111,12 @@ def master(name, group, duration, target, synth):
         assert len(audio) == len(x)
         moment = meter(audio)[1] + (3.01 if x.ndim == 1 else 0)
         gain = min(1, 10**((target - moment)/20)/.8**1.5)
-        # Leave room for the delayed drop and both music loops at full volume.
-        if slam:
-            gain = min(gain, .505 / 10**(peak/20))
+        # Leave room for the layered impact and the ducked score at full volume.
+        if name in REVEALS:
+            # The third take reinforces the initial pressure wave in the quake.
+            ceiling = {"card-slam-1": .65, "card-slam-2": .65,
+                       "card-slam-3": .603, "river-quake": .69}.get(name, .49)
+            gain = min(gain, ceiling / 10**(peak/20))
         print(f"{name:20} {peak:.1f} dBTP, {moment:.1f} LUFS, gain {gain:.4f}", flush=True)
         path.write_bytes(tmp.read_bytes())
     return dict(name=name, file=path.name, group=group, duration=duration,
@@ -115,13 +136,14 @@ def render():
                               gain=gain, loop=group == "music"))
     rows = []
     for group, settings, synth in [
-            ("effect", EFFECTS, foley), ("interface", INTERFACE, foley), ("cue", CUES, cue)]:
+            ("effect", EFFECTS, foley), ("effect", REVEALS, reveal),
+            ("interface", INTERFACE, foley), ("cue", CUES, cue)]:
         for name, spec in settings.items():
             rows.append(master(name, group, *spec, synth))
     manifest.write_text(json.dumps(rows + fixed, indent=2) + "\n")
     size = sum(p.stat().st_size for p in DEST.iterdir() if p.is_file())
     print(f"{len(rows + fixed)} tracks, {size:,} bytes including manifest")
-    assert size < 6_000_000
+    assert size < 7_000_000
 
 
 if __name__ == "__main__":
