@@ -56,8 +56,10 @@ npm run check                             # lint, types, unit tests, then a buil
 npm ci
 npm run build
 (cd apps/server && npx convex deploy)
-NODE_ENV=production CONVEX_URL=https://... SERVER_SECRET=... npm start
+NODE_ENV=production CONVEX_URL=https://... SERVER_SECRET=... node apps/server/src/index.ts
 ```
+
+Start Node directly on a host. `npm start` does not pass on the signal to stop, so the server would not get to finish saving.
 
 `npx convex deploy` sends the functions to the live database. It has its own address and secret, separate from development: `npx convex env get SERVER_SECRET --prod` prints the secret, and the address is in the Convex dashboard. Both databases are in Europe (Ireland). A Convex database cannot change its region later, so pass `--region eu` when creating another one.
 
@@ -69,11 +71,35 @@ One Node process serves the website, the API and the live connection, so it need
 | `SERVER_SECRET` | none | Lets the server call the database functions. Required, and the same as `SERVER_SECRET` in Convex |
 | `PORT` | `3000` | Port to listen on |
 | `HOST` | `0.0.0.0` | Address to listen on |
-| `PROXIES` | `1` in production, otherwise `0` | Number of proxies in front of the server. Rate limits need the visitor's real address |
+| `PROXIES` | `1` in production, otherwise `0` | Number of proxies in front of the server. Rate limits need the visitor's real address. Railway has `2` |
 | `AUTH_LIMIT` | `10` | Sign-in and sign-up attempts per address and minute |
 | `GAME_PACE` | `1` | Speed of dealing and of the bots. Smaller is faster |
 
 Without an email address there is no way to reset a forgotten password.
+
+### On Railway
+
+The game runs on [Railway](https://railway.com) in Amsterdam, as the service `game` in the project `texas-holdem-poker`. Merging does not publish anything. To send a new version, pull `main` and run this in the project directory:
+
+```sh
+railway link --project texas-holdem-poker --environment production --service game   # once
+(cd apps/server && npx convex deploy)
+railway up
+```
+
+`railway up` uploads the folder as it is. Games in progress carry on after about a second. A hand that was being played is dealt again and everyone gets their bets back.
+
+The service has these settings, besides the variables above:
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Build command | `npm run build` | Builds the website |
+| Start command | `node apps/server/src/index.ts` | Lets the server save every table before it stops |
+| Region and replicas | EU West, 1 | Tables live in memory, so two instances would not know about each other |
+| Health check | `/api/health` | A version that cannot reach its database never goes live |
+| Overlap and draining | 0 and 30 seconds | The old version stops at once and has time to save |
+| Restart policy | Always | |
+| `RAILPACK_NODE_VERSION` | `26` | |
 
 ## How it is built
 
