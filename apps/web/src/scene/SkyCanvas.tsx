@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { startLoop } from './loop.ts';
 
 interface Props {
   storm: boolean;
@@ -142,17 +143,9 @@ export function SkyCanvas({ storm, onThunder }: Props) {
       context.globalAlpha = 1;
     };
 
-    let frame = 0;
-    let last = 0;
-    const loop = (time: number) => {
-      frame = requestAnimationFrame(loop);
-      if (time - last < FRAME_MS && !bolt) return;
-      last = time;
-      draw(time);
-    };
-    frame = requestAnimationFrame(loop);
+    const stop = startLoop(draw, () => (bolt ? 0 : FRAME_MS));
     return () => {
-      cancelAnimationFrame(frame);
+      stop();
       observer.disconnect();
     };
   }, []);

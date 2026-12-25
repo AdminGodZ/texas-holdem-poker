@@ -104,6 +104,10 @@ export function attachSockets(server: HttpServer, accounts: Accounts, tables: Ta
         stopListening = next.enter(user, {
           state: (view) => socket.emit('table:state', view),
           reaction: (event) => socket.emit('table:reaction', event),
+          removed: () => {
+            detach();
+            socket.emit('table:closed', problems.removed);
+          },
         });
         table = next;
         return {};
@@ -138,8 +142,7 @@ export function attachSockets(server: HttpServer, accounts: Accounts, tables: Ta
     );
     socket.on('table:remove-seat', (input, ack) =>
       answer(ack, () => {
-        const removed = current().removeSeat(user.id, removeSeatSchema.parse(input).seat);
-        if (removed) io.to(`user:${removed}`).emit('table:closed', problems.removed);
+        current().removeSeat(user.id, removeSeatSchema.parse(input).seat);
         return {};
       }),
     );

@@ -1,9 +1,7 @@
 import type { Card, Hole } from './cards.ts';
-import { categoryOf, evaluate } from './evaluate.ts';
+import { categoryOf, evaluate, evaluateMasks, HIGH_BIT, LOW_BIT } from './evaluate.ts';
+import type { Random } from './random.ts';
 import { handPercentile } from './ranges.ts';
-
-/** Returns a number in the range [0, 1). */
-export type Random = () => number;
 
 /** What we assume about an opponent's hidden cards, based only on how they have bet. */
 export interface OpponentRange {
@@ -66,9 +64,15 @@ export function estimateEquity(
   const live: Card[] = [];
   for (let card = 0; card < 52; card++) if (!known.has(card)) live.push(card);
 
-  const combos = opponents.map((range) =>
-    range.preflop < 1 || range.airFrequency < 1 ? buildCombos(live, board, range) : null,
-  );
+  // Opponents who bet the same way share one list.
+  const lists = new Map<string, Combo[]>();
+  const combos = opponents.map((range) => {
+    if (range.preflop >= 1 && range.airFrequency >= 1) return null;
+    const key = `${range.preflop} ${range.airFrequency}`;
+    const list = lists.get(key) ?? buildCombos(live, board, range);
+    lists.set(key, list);
+    return list;
+  });
 
   // usedIn[card] holds the last deal in which the card was drawn, so nothing has to be cleared.
   const usedIn = new Int32Array(52);
@@ -82,9 +86,13 @@ export function estimateEquity(
     }
   };
 
-  const mine: Card[] = [hole[0], hole[1], ...board, 0, 0, 0, 0, 0].slice(0, 7);
-  const theirs: Card[] = [0, 0, ...board, 0, 0, 0, 0, 0].slice(0, 7);
-  const firstMissing = 2 + board.length;
+  const missing = 5 - board.length;
+  let shownLow = 0;
+  let shownHigh = 0;
+  for (const card of board) {
+    shownLow |= LOW_BIT[card]!;
+    shownHigh |= HIGH_BIT[card]!;
+  }
   const hands = opponents.map((): [Card, Card] => [0, 0]);
 
   let won = 0;
@@ -110,19 +118,20 @@ export function estimateEquity(
         hand[1] = draw(deal);
       }
     }
-    for (let i = firstMissing; i < 7; i++) {
+    let low = shownLow;
+    let high = shownHigh;
+    for (let i = 0; i < missing; i++) {
       const card = draw(deal);
-      mine[i] = card;
-      theirs[i] = card;
+      low |= LOW_BIT[card]!;
+      high |= HIGH_BIT[card]!;
     }
 
-    const target = evaluate(mine);
+    const score = ([a, b]: Hole): number => evaluateMasks(low | LOW_BIT[a]! | LOW_BIT[b]!, high | HIGH_BIT[a]! | HIGH_BIT[b]!);
+    const target = score(hole);
     let ties = 1;
     let lost = false;
     for (const hand of hands) {
-      theirs[0] = hand[0];
-      theirs[1] = hand[1];
-      const value = evaluate(theirs);
+      const value = score(hand);
       if (value > target) {
         lost = true;
         break;

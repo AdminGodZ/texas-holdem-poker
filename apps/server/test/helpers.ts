@@ -12,9 +12,11 @@ interface Body {
 
 export type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
-export async function startServer(options: { db?: Db; pace?: number; authLimit?: number } = {}) {
+export async function startServer(options: { db?: Db; pace?: number; authLimit?: number; webRoot?: string } = {}) {
   const db = options.db ?? (await openDb({}));
-  const app = await buildApp({ db, pace: options.pace ?? 0, authLimit: options.authLimit ?? 1000 });
+  const app = await buildApp({
+    db, pace: options.pace ?? 0, authLimit: options.authLimit ?? 1000, ...(options.webRoot && { webRoot: options.webRoot }),
+  });
   await app.listen({ port: 0, host: '127.0.0.1' });
   const url = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
   const clients: Client[] = [];

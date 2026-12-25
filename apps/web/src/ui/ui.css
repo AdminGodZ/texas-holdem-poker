@@ -3,7 +3,6 @@
 :root {
   --cream: #fff1d8;
   --muted: #bacbcf;
-  --ink: #07141c;
   --plum: #0b202b;
   --plum-light: #203e4b;
   --ember: #ffca6d;
@@ -394,11 +393,23 @@ input[type='range']::-moz-range-thumb {
   left: 0.8em;
   height: 3.5px;
   border-radius: 4px;
-  background: var(--accent, var(--ember));
+  background: var(--ember);
   transform-origin: 0 50%;
   animation: run-out linear both;
 }
-@keyframes run-out { 70% { background: var(--accent, var(--ember)); } 82%, 100% { background: #ff4d3a; } to { transform: scaleX(0); } }
+/* Someone's clock is always running. Animating only transform and opacity keeps that off the main thread. */
+.clock::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #ff4d3a;
+  animation: hurry linear both;
+  animation-duration: inherit;
+  animation-delay: inherit;
+}
+@keyframes run-out { to { transform: scaleX(0); } }
+@keyframes hurry { 0%, 70% { opacity: 0; } 82%, 100% { opacity: 1; } }
 
 /* Your place: one long plaque behind your cards, with your chips on the left and your hand on the right. */
 .tags:not([data-portrait]) .tag-place[data-bottom] .tag {
@@ -510,7 +521,7 @@ input[type='range']::-moz-range-thumb {
   width: min(880px, calc(100% - 296px));
   transform: translateX(-50%);
 }
-.turn > .clock { position: relative; right: 0; bottom: 0; left: 0; display: block; height: 4px; margin-bottom: 9px; --accent: var(--ember); }
+.turn > .clock { position: relative; right: 0; bottom: 0; left: 0; display: block; height: 4px; margin-bottom: 9px; }
 .turn[data-sent] .sizing { opacity: 0.5; pointer-events: none; }
 .moves { display: grid; grid: auto / auto-flow minmax(110px, 1fr); justify-content: center; gap: 9px; max-width: 560px; margin: 0 auto; }
 .moves[data-sizing] { grid-template-columns: minmax(84px, .72fr) minmax(120px, 1.15fr) minmax(210px, 2.1fr) minmax(120px, 1.15fr); max-width: none; }

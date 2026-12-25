@@ -48,13 +48,13 @@ export function Controls({ view, onAct, onRebuy, onBack }: Props) {
   }
 
   const toCall = Math.min(highestBet(view) - me.hand.bet, me.stack);
-  // A blind has not acted yet, so it still gets a turn even with nothing to call.
   const choose = (next: Plan, on: boolean) => {
     audio.play('ui-tap');
     setPlan(on ? { street, plan: next } : null);
   };
   const second: Plan = toCall > 0 ? { kind: 'call', amount: toCall } : { kind: 'check' };
   const secondOn = current?.kind === second.kind && (current.kind !== 'call' || (second.kind === 'call' && current.amount === second.amount));
+  // A blind has not acted yet, so it still gets a turn even with nothing to call.
   const settled = me.hand.lastAction && !me.hand.lastAction.label.endsWith('blind') && toCall === 0;
   if (settled || !hand.turn) return null;
   return (
@@ -101,7 +101,8 @@ function Turn({ view, legal, turn, plan, onAct }: { view: TableView; legal: Lega
   const { raise } = legal;
   const [to, setTo] = useState(raise?.min ?? 0);
   const [sent, setSent] = useState(false);
-  const [planned] = useState(() => resolve(plan, legal));
+  /** A move picked in advance. It is dropped as soon as anything is sent, so it can never be sent on top. */
+  const [planned, setPlanned] = useState(() => resolve(plan, legal));
   const step = view.settings.smallBlind;
   const bet = highestBet(view);
   const pot = view.hand?.pot ?? 0;
@@ -110,6 +111,7 @@ function Turn({ view, legal, turn, plan, onAct }: { view: TableView; legal: Lega
   const act = useCallback(
     (action: Action) => {
       setSent(true);
+      setPlanned(null);
       // If it did not get through, the buttons come back.
       onAct(turn.id, action).catch(() => setSent(false));
     },

@@ -67,7 +67,7 @@ export class Tables {
       [JSON.stringify([{ id: user.id }])],
     );
     const tables = await Promise.all(rows.map((row) => this.get(row.id)));
-    return tables.filter((table) => table?.has(user.id)).map((table) => (table!).summary());
+    return tables.flatMap((table) => (table?.has(user.id) ? [table.summary()] : []));
   }
 
   /** Stops all games and waits until everything is stored. */
@@ -90,9 +90,7 @@ export class Tables {
             [id, JSON.stringify(snapshot)],
           ),
         ),
-      handFinished: (records) => {
-        this.accounts.recordHands(records).catch((error: unknown) => console.error('Could not save hand results:', error));
-      },
+      handFinished: (records) => this.write(id, () => this.accounts.recordHands(records)),
       empty: () => {
         this.live.delete(id);
         this.write(id, () => this.db.query('delete from poker_tables where id = $1', [id]));

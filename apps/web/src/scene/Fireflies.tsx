@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Point } from './layout.ts';
+import { startLoop } from './loop.ts';
 
 interface Props {
   /** Fireflies gather here while it is set. */
@@ -32,6 +33,8 @@ function glowSprite(): HTMLCanvasElement {
   return sprite;
 }
 
+const FRAME_MS = 1000 / 30;
+
 /** Motes of light in the saloon. They gather around whoever wins the pot. */
 export function Fireflies({ goal, horizon }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -63,12 +66,9 @@ export function Fireflies({ goal, horizon }: Props) {
     const flies = Array.from({ length: count }, (_, i): Fly => ({
       x: Math.random() * width, y: height * (0.3 + Math.random() * 0.7), vx: 0, vy: 0, phase: Math.random() * 6.28, size: 4 + Math.random() * 10, called: i % 5 !== 0,
     }));
-    let frame = 0;
     let last = performance.now();
 
-    const loop = (time: number) => {
-      frame = requestAnimationFrame(loop);
-      if (time - last < 1000 / (latest.current.goal ? 60 : 30)) return;
+    const draw = (time: number) => {
       const delta = Math.min(0.05, (time - last) / 1000);
       last = time;
       const state = latest.current;
@@ -102,9 +102,9 @@ export function Fireflies({ goal, horizon }: Props) {
 
       context.globalAlpha = 1;
     };
-    frame = requestAnimationFrame(loop);
+    const stop = startLoop(draw, () => (latest.current.goal ? 0 : FRAME_MS));
     return () => {
-      cancelAnimationFrame(frame);
+      stop();
       observer.disconnect();
     };
   }, []);

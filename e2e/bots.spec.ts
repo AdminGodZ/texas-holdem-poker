@@ -42,6 +42,33 @@ test('bets with the presets and the keyboard', async ({ page }) => {
   await expect(page.locator('.tag[data-mine] .tag-stack')).not.toHaveText('1,000');
 });
 
+test('never sends a move picked in advance on top of a click', async ({ page, context }) => {
+  let moves = 0;
+  // Slow answers leave time for both to be sent.
+  await context.routeWebSocket(/socket\.io/, (line) => {
+    const server = line.connectToServer();
+    server.onMessage((message) => setTimeout(() => line.send(message), 700));
+    line.onMessage((message) => {
+      if (message.includes('table:act')) moves++;
+      server.send(message);
+    });
+  });
+  await signUp(page);
+  await startBotGame(page, 7);
+  await page.evaluate(() => {
+    let pressed = false;
+    new MutationObserver(() => {
+      document.querySelector<HTMLInputElement>('.plan input:not(:checked)')?.click();
+      if (pressed || !document.querySelector('.controls.turn[data-sent]')) return;
+      pressed = true;
+      setTimeout(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true })), 50);
+    }).observe(document.body, { subtree: true, childList: true });
+  });
+  await expect.poll(() => moves, { timeout: 30_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(600);
+  expect(moves).toBe(1);
+});
+
 test('comes back to the same seat after a reload and from the home screen', async ({ page }) => {
   await signUp(page);
   await startBotGame(page, 3);
@@ -60,6 +87,20 @@ test('takes a break and comes back', async ({ page }) => {
   await expect(page.getByText('You are taking a break')).toBeVisible();
   await page.getByRole('button', { name: 'I am back' }).click();
   await expect(page.getByText('You are taking a break')).toBeHidden();
+});
+
+test('only downloads sounds once they are turned on', async ({ page }) => {
+  const sounds: string[] = [];
+  page.on('request', (request) => { if (request.url().includes('/sounds/')) sounds.push(request.url()); });
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('poker-settings', JSON.stringify({ language: 'en', muted: true })));
+  await page.reload();
+  await page.getByRole('button', { name: 'Which hand wins' }).click();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect(sounds).toEqual([]);
+  await page.getByRole('button', { name: 'Turn sound on' }).click();
+  await expect.poll(() => sounds.length).toBeGreaterThan(10);
 });
 
 test('remembers settings', async ({ page }) => {

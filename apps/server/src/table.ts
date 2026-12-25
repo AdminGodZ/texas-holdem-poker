@@ -1,8 +1,10 @@
 import {
-  type Action, advance, applyAction, BOT_LEVELS, type BotLevel, botView, collectedPots, createDeck, decide, describeHand,
-  type HandState, IllegalActionError, isRunout, legalActions, playerAt, potTotal, type RandomInt, shuffle, startHand,
+  type Action, advance, applyAction, type BotLevel, botView, collectedPots, createDeck, decide, describeHand,
+  type HandState, IllegalActionError, isRunout, legalActions, potTotal, type RandomInt, seededRandom, shuffle, startHand,
 } from '@poker/engine';
-import { MAX_WAITING, type OpenTable, type Reaction, SEAT_COUNT, type SeatView, type TableSettings, type TableView } from '@poker/protocol';
+import {
+  MAX_WAITING, type OpenTable, type Reaction, SEAT_COUNT, SEATING_ORDER, type SeatView, type TableSettings, type TableView,
+} from '@poker/protocol';
 import { problems } from '@poker/protocol/messages';
 import type { HandRecord, User } from './accounts.ts';
 
@@ -47,6 +49,8 @@ export class TableError extends Error {}
 export interface Listener {
   state: (view: TableView) => void;
   reaction: (event: { seat: number; reaction: Reaction }) => void;
+  /** The host took this person's seat away. Nothing else follows. */
+  removed: () => void;
 }
 
 const BOT_NAMES = [
@@ -64,7 +68,8 @@ const PAUSE = {
   runout: { preflop: 1900, flop: 2500, turn: 5400, river: 1700 },
   foldWin: 2800,
   showdown: 6500,
-  leaverFold: 350,
+  /** Before the table moves on for someone who left or is on a break. */
+  absent: 350,
 } as const;
 
 const MISSED_TURNS_ALLOWED = 2;
@@ -109,7 +114,7 @@ export class Table {
     );
     table.seats[0] = table.person(host);
     // Seat opponents in pairs. With an odd count one sits directly opposite the host.
-    const order = bots.length % 2 === 1 ? [4, 2, 6, 1, 7, 3, 5] : [3, 5, 1, 7, 2, 6];
+    const order = bots.length % 2 === 1 ? SEATING_ORDER.slice(1) : [3, 5, 1, 7, 2, 6];
     bots.forEach((level, i) => {
       table.seats[order[i]!] = table.bot(level);
     });
@@ -162,14 +167,15 @@ export class Table {
     this.remove(occupant);
   }
 
-  removeSeat(byUserId: string, seat: number): string | null {
+  removeSeat(byUserId: string, seat: number): void {
     this.requireHost(byUserId);
     const occupant = this.seats[seat];
     if (!occupant) throw new TableError(problems.seatEmpty);
     if (occupant.id === byUserId) throw new TableError(problems.ownSeat);
+    const listeners = this.listeners.get(occupant.id) ?? [];
     this.listeners.delete(occupant.id);
     this.remove(occupant);
-    return occupant.kind === 'human' ? occupant.id : null;
+    for (const listener of listeners) listener.removed();
   }
 
   addBot(byUserId: string, seat: number, level: BotLevel): void {
@@ -191,6 +197,8 @@ export class Table {
       this.hostId = [...this.seats, ...this.waiting].find((o) => o?.kind === 'human' && !o.leaving)?.id ?? null;
     }
     if (this.hostId === null) {
+      // Nobody is left to finish the hand, so it counts as folded.
+      if (this.hand && this.hand.phase !== 'complete') this.record(this.hand);
       this.close();
       this.hooks.empty();
       return;
@@ -338,24 +346,23 @@ export class Table {
   }
 
   private beginTurn(hand: HandState): void {
-    const seat = hand.toAct!;
-    const occupant = this.seats[seat];
-    const id = ++this.lastTurnId;
-
-    if (!occupant || occupant.leaving) {
-      this.pause(PAUSE.leaverFold, () => this.act({ type: 'fold' })); return;
-    }
-    if (occupant.kind === 'bot') {
-      const action = decide(botView(hand), occupant.level!, () => this.hooks.randomInt(2 ** 32) / 2 ** 32);
-      const thinking = this.thinkingTime(hand, action);
-      this.turn = { id, endsAt: Date.now() + this.settings.turnSeconds * 1000, totalMs: this.settings.turnSeconds * 1000 };
+    const occupant = this.seats[hand.toAct!];
+    if (!occupant || occupant.leaving || occupant.away) {
       this.publish();
-      this.pause(thinking, () => this.act(action)); return;
+      const move = occupant?.leaving ? { type: 'fold' as const } : this.passiveMove(hand);
+      this.pause(PAUSE.absent, () => this.act(move));
+      return;
     }
 
     const totalMs = this.settings.turnSeconds * 1000;
-    this.turn = { id, endsAt: Date.now() + totalMs, totalMs };
+    this.turn = { id: ++this.lastTurnId, endsAt: Date.now() + totalMs, totalMs };
     this.publish();
+    if (occupant.kind === 'bot') {
+      // Simulating deals takes thousands of random numbers. Unlike the shuffle, they do not have to be unpredictable.
+      const action = decide(botView(hand), occupant.level!, seededRandom(this.hooks.randomInt(2 ** 32)));
+      this.pause(this.thinkingTime(hand, action), () => this.act(action));
+      return;
+    }
     // A short grace period makes up for the time the last click needs to arrive.
     this.after(totalMs + 400, () => this.turnRanOut(occupant));
   }
@@ -373,7 +380,12 @@ export class Table {
     if (!this.hand) return;
     occupant.missedTurns++;
     if (occupant.missedTurns >= MISSED_TURNS_ALLOWED || !this.listeners.has(occupant.id)) occupant.away = true;
-    this.act(legalActions(this.hand)?.canCheck ? { type: 'check' } : { type: 'fold' });
+    this.act(this.passiveMove(this.hand));
+  }
+
+  /** What happens for someone who does not decide. */
+  private passiveMove(hand: HandState): Action {
+    return { type: legalActions(hand)?.canCheck ? 'check' : 'fold' };
   }
 
   private act(action: Action): void {
@@ -387,21 +399,25 @@ export class Table {
   }
 
   private finish(hand: HandState): void {
-    const records: HandRecord[] = [];
+    this.record(hand);
     for (const player of hand.players) {
       const occupant = this.seats[player.seat];
-      if (!occupant) continue;
-      if (occupant.kind === 'human') {
-        const payout = hand.result?.payouts.find((p) => p.seat === player.seat)?.amount ?? 0;
-        records.push({ userId: occupant.id, won: payout > 0, payout, net: player.stack - occupant.stack });
-      }
-      occupant.stack = player.stack;
+      if (occupant) occupant.stack = player.stack;
     }
-    this.hooks.handFinished(records);
     this.save();
     this.publish();
     this.botReacts(hand);
     this.pause(hand.result?.shown.length ? PAUSE.showdown : PAUSE.foldWin, () => this.nextHand());
+  }
+
+  /** Adds a hand to the results of the people in it. Has to run before their stacks are updated. */
+  private record(hand: HandState): void {
+    this.hooks.handFinished(hand.players.flatMap(({ seat, stack }) => {
+      const occupant = this.seats[seat];
+      if (occupant?.kind !== 'human') return [];
+      const payout = hand.result?.payouts.find((p) => p.seat === seat)?.amount ?? 0;
+      return [{ userId: occupant.id, won: payout > 0, payout, net: stack - occupant.stack }];
+    }));
   }
 
   /** After a big showdown, a bot at the table sometimes has something to say about it. */
@@ -429,8 +445,12 @@ export class Table {
     }
   }
 
+  private get phase(): TableView['phase'] {
+    return this.hand ? 'playing' : this.started ? 'paused' : 'lobby';
+  }
+
   /** Builds the table as one person sees it. Cards they may not see are never included. */
-  viewFor(userId: string): TableView {
+  private viewFor(userId: string): TableView {
     const { hand } = this;
     const seat = this.seats.findIndex((o) => o?.id === userId);
     const occupant = this.find(userId);
@@ -466,7 +486,7 @@ export class Table {
 
     return {
       id: this.id,
-      phase: hand ? 'playing' : this.started ? 'paused' : 'lobby',
+      phase: this.phase,
       settings: this.settings,
       seats,
       hand: hand && {
@@ -493,7 +513,7 @@ export class Table {
         isHost: userId === this.hostId,
         away: occupant?.away ?? false,
         outOfChips: occupant?.stack === 0 && (!me || hand?.phase === 'complete'),
-        holding: me && hand && !me.folded ? describeHand(playerAt(hand, seat).hole, hand.board) : null,
+        holding: me && hand && !me.folded ? describeHand(me.hole, hand.board) : null,
         legal: hand && this.turn && hand.toAct === seat ? legalActions(hand) : null,
       },
     };
@@ -512,7 +532,7 @@ export class Table {
       id: this.id,
       hostName: present.find((o) => o.id === this.hostId)?.name ?? '',
       players: present.length,
-      phase: this.hand ? 'playing' : this.started ? 'paused' : 'lobby',
+      phase: this.phase,
     };
   }
 
@@ -554,8 +574,7 @@ export class Table {
   }
 
   private freeSeat(): number | null {
-    const order = [0, 4, 2, 6, 1, 7, 3, 5];
-    return order.find((seat) => !this.seats[seat]) ?? null;
+    return SEATING_ORDER.find((seat) => !this.seats[seat]) ?? null;
   }
 
   private person(user: User): Occupant {
@@ -570,7 +589,7 @@ export class Table {
     const names = BOT_NAMES.filter((name) => !taken.has(name));
     const name = names[this.hooks.randomInt(names.length)]!;
     return {
-      id: `bot:${name}`, name, kind: 'bot', level: BOT_LEVELS.includes(level) ? level : 'medium',
+      id: `bot:${name}`, name, kind: 'bot', level,
       stack: this.settings.startingChips, away: false, missedTurns: 0, leaving: false,
     };
   }

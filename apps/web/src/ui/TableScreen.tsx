@@ -1,12 +1,12 @@
 import type { Action, BotLevel } from '@poker/engine';
-import type { ClientToServerEvents, Reply, TableView } from '@poker/protocol';
-import { REACTIONS } from '@poker/protocol/options';
+import type { Reaction, TableView } from '@poker/protocol';
+import { REACTIONS, SEATING_ORDER } from '@poker/protocol/options';
 import { AnimatePresence, motion } from 'motion/react';
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
-import type { Socket } from 'socket.io-client';
 import { useText, reactionText } from '../i18n/index.ts';
 import { audio } from '../lib/audio.ts';
 import { ask, type TableConnection } from '../lib/connection.ts';
+import { useNotice } from '../lib/notice.ts';
 import { navigate } from '../lib/route.ts';
 import { updateSettings, useSettings } from '../lib/settings.ts';
 import type { Caption } from '../lib/story.ts';
@@ -18,8 +18,6 @@ import { RankingsDialog } from './Rankings.tsx';
 import { SettingsDialog } from './Settings.tsx';
 import { myTagTop } from './Tags.tsx';
 
-type Send = (socket: Socket<object, ClientToServerEvents>, ack: (reply: Reply) => void) => void;
-
 const NOTICE_MS = 4200;
 
 /** Everything on top of the picture while you are at a table. */
@@ -27,17 +25,14 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
   const t = useText();
   const { muted } = useSettings();
   const [open, setOpen] = useState<'settings' | 'rankings' | 'players' | 'leave' | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [notice, showNotice] = useNotice(NOTICE_MS);
   const { you } = view;
 
   const complain = useCallback((error: unknown) => {
     audio.play('ui-error');
-    setNotice(messageOf(error));
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setNotice(null), NOTICE_MS);
-  }, []);
-  const tell = useCallback((send: Send) => void ask(send as Parameters<typeof ask>[0]).catch(complain), [complain]);
+    showNotice(messageOf(error));
+  }, [showNotice]);
+  const tell = useCallback((send: Parameters<typeof ask>[0]) => void ask(send).catch(complain), [complain]);
   const act = useCallback(
     (turnId: number, action: Action) =>
       ask((socket, ack) => socket.emit('table:act', { turnId, action }, ack)).then(
@@ -51,7 +46,7 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
   );
   const host: HostActions = {
     onAddBot: (level: BotLevel) => {
-      const seat = [4, 2, 6, 1, 7, 3, 5, 0].find((at) => !view.seats[at]);
+      const seat = SEATING_ORDER.find((at) => !view.seats[at]);
       if (seat !== undefined) tell((socket, ack) => socket.emit('table:add-bot', { seat, level }, ack));
     },
     onRemove: (seat) => tell((socket, ack) => socket.emit('table:remove-seat', { seat }, ack)),
@@ -201,7 +196,7 @@ function Title({ caption, top, pot }: { caption: Caption | null; top: number; po
   );
 }
 
-function Reactions({ onPick }: { onPick: (reaction: (typeof REACTIONS)[number]) => void }) {
+function Reactions({ onPick }: { onPick: (reaction: Reaction) => void }) {
   const t = useText();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);

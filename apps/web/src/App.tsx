@@ -1,9 +1,10 @@
 import type { Account } from '@poker/protocol';
 import { AnimatePresence, MotionConfig } from 'motion/react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchAccount } from './lib/api.ts';
 import { audio } from './lib/audio.ts';
 import { closeSocket, useTableConnection } from './lib/connection.ts';
+import { useNotice } from './lib/notice.ts';
 import { navigate, useTableId } from './lib/route.ts';
 import { sceneSound } from './lib/score.ts';
 import { texts } from './i18n/index.ts';
@@ -23,7 +24,7 @@ export function App() {
   const tableId = useTableId();
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
   const [unreachable, setUnreachable] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, showNotice] = useNotice(NOTICE_MS);
 
   const load = useCallback(() => {
     fetchAccount().then(
@@ -43,16 +44,15 @@ export function App() {
   }, []);
   const tableClosed = useCallback((message: string) => {
     navigate('/');
-    setNotice(message);
-    setTimeout(() => setNotice(null), NOTICE_MS);
-  }, []);
+    showNotice(message);
+  }, [showNotice]);
   const connection = useTableConnection(account ? tableId : null, { onSignedOut: signedOut, onClosed: tableClosed });
   const { view } = connection;
 
   const { hand } = view ?? {};
   const storm = Boolean(hand && !hand.result && view?.seats.some((seat) => seat?.hand?.allIn && !seat.hand.folded));
   const quiet = !view || view.phase === 'lobby';
-  useBackground(quiet, storm);
+  useBackground(quiet, storm, settings.muted);
 
   useEffect(() => {
     document.documentElement.dataset.deck = settings.deck;
@@ -89,23 +89,31 @@ export function App() {
 }
 
 /** Music on the way in, the night around you while playing, and wind when it gets serious. */
-function useBackground(quiet: boolean, storm: boolean): void {
+function useBackground(quiet: boolean, storm: boolean, muted: boolean): void {
+  const started = useRef(false);
+  const wasMuted = useRef(false);
   useEffect(() => {
-    let started = false;
+    // Nothing is downloaded or decoded for people who keep the sound off.
+    if (muted) {
+      wasMuted.current = true;
+      return;
+    }
     const start = () => {
-      const first = !started;
-      started = true;
+      const first = !started.current;
+      started.current = true;
       void audio.unlock().then(() => {
         if (first && window.location.pathname === '/') audio.play('title', 0, 1, 2);
       });
     };
+    // Browsers wait for a first click before they allow sound. Turning the sound on already was one.
+    if (wasMuted.current) start();
     window.addEventListener('pointerdown', start);
     window.addEventListener('keydown', start);
     return () => {
       window.removeEventListener('pointerdown', start);
       window.removeEventListener('keydown', start);
     };
-  }, []);
+  }, [muted]);
   useEffect(() => audio.bed('music-dusk', quiet, quiet ? 6 : 4), [quiet]);
   useEffect(() => audio.bed('night-ambience', !storm, 3), [storm]);
   useEffect(() => audio.bed('wind-storm', storm, storm ? 2.5 : 5), [storm]);

@@ -35,7 +35,7 @@ export function Saloon({ still }: { still: boolean }) {
   );
 }
 
-export const Scene = memo(function Scene({ view, layout, storm, cinema, still, sound, children }: Props) {
+export function Scene({ view, layout, storm, cinema, still, sound, children }: Props) {
   const t = useText();
   const flash = useRef<HTMLDivElement>(null);
   const { hand, you } = view;
@@ -71,9 +71,9 @@ export const Scene = memo(function Scene({ view, layout, storm, cinema, still, s
       {!still && goal && <Fireflies goal={goal} horizon={0.3} />}
     </div>
   );
-});
+}
 
-function Chips({ view, layout, still, sound }: { view: TableView; layout: Layout; still: boolean; sound: SceneSound }) {
+const Chips = memo(function Chips({ view, layout, still, sound }: { view: TableView; layout: Layout; still: boolean; sound: SceneSound }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const table = useRef<ChipTable | null>(null);
   const lastTable = useRef<string | null>(null);
@@ -94,4 +94,4 @@ function Chips({ view, layout, still, sound }: { view: TableView; layout: Layout
   }, [view, layout, still, sound]);
 
   return <canvas ref={canvas} className="chips" style={{ width: layout.width, height: layout.height }} aria-hidden />;
-}
+});

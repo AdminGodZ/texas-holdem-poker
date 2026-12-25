@@ -11,7 +11,7 @@
 
 .key-art {
   inset: 0;
-  background: url('/art/saloon.webp') center center / cover no-repeat;
+  background: url('./art/saloon.webp') center center / cover no-repeat;
   animation: arrive 1.3s cubic-bezier(0.2,0.7,0.2,1);
 }
 .key-art::after {
@@ -32,7 +32,7 @@
 .saloon .fireflies { opacity: .64; }
 .room {
   inset: 0;
-  background: linear-gradient(#02091266, transparent 20%, #02080d80 55%, #030b11 90%), url('/art/room.webp') center top / 100% 100%;
+  background: linear-gradient(#02091266, transparent 20%, #02080d80 55%, #030b11 90%), url('./art/room.webp') center top / 100% 100%;
   /* The room sets the mood, but the lamps and the moon must not outshine the cards. */
   filter: brightness(.68) saturate(.8);
   transition: filter 1.4s;
@@ -69,7 +69,7 @@
   height: 100%;
   border-radius: 50%;
   box-shadow: inset 0 0 0 2px #0d110f, inset 0 -6px 10px #0006;
-  background: url('/art/players.webp') no-repeat;
+  background: url('./art/players.webp') no-repeat;
   background-size: 300% 300%;
 }
 

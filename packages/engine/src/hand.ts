@@ -90,7 +90,8 @@ export interface HandSetup {
 
 export class IllegalActionError extends Error {}
 
-const byLeftOf = (players: readonly HandPlayer[], seat: number): HandPlayer[] => [
+/** Everyone in the order they act, starting with the first player to the left of a seat. */
+export const byLeftOf = <T extends { seat: number }>(players: readonly T[], seat: number): T[] => [
   ...players.filter((p) => p.seat > seat),
   ...players.filter((p) => p.seat <= seat),
 ];
