@@ -160,6 +160,35 @@ describe('table', () => {
     await expect(enter(friend.client, id)).rejects.toThrow('does not exist');
   });
 
+  it('only closes the table someone was removed from, not their other one', async () => {
+    const [host, friend] = [await person(), await person()];
+    const other = await server.connect(friend.cookie);
+    const elsewhere = watch(other);
+    await create(other, settings([], false));
+    const id = await create(host.client, settings([], false));
+    await enter(friend.client, id);
+    let closedElsewhere = false;
+    other.on('table:closed', () => { closedElsewhere = true; });
+    const closed = new Promise((resolve) => friend.client.on('table:closed', resolve));
+    const seat = host.table.latest().seats.findIndex((s) => s?.name === friend.name);
+    await ask((ack) => host.client.emit('table:remove-seat', { seat }, ack));
+    expect(await closed).toContain('removed');
+    await ask((ack) => other.emit('table:add-bot', { seat: 4, level: 'easy' }, ack));
+    await elsewhere.until((v) => v.seats[4] !== null);
+    expect(closedElsewhere).toBe(false);
+  });
+
+  it('stores the last results before the server stops', async () => {
+    const short = await startServer({ db: server.db });
+    const me = await person(short);
+    await create(me.client, settings(['easy'], true));
+    const view = await me.table.until((v) => v.you.legal !== null || v.hand?.result != null);
+    // Leaving counts as folding, so this is a lost hand that has to be stored on the way out.
+    if (!view.hand?.result) await ask((ack) => me.client.emit('table:leave', ack));
+    await short.stop();
+    expect((await server.get('/api/me', me.cookie)).body.account.stats.handsPlayed).toBeGreaterThanOrEqual(1);
+  });
+
   it('keeps the seat and chips through a reconnect and a server restart', async () => {
     const first = await startServer({ db: server.db });
     const host = await person(first);

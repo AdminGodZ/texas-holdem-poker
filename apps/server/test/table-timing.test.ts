@@ -10,7 +10,7 @@ const settings = { startingChips: 1000, smallBlind: 10, turnSeconds: 15 } as con
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
-const onState = (state: Listener['state']): Listener => ({ state, reaction: () => {} });
+const onState = (state: Listener['state']): Listener => ({ state, reaction: () => {}, removed: () => {} });
 
 function setup() {
   let seed = 1;
@@ -69,6 +69,33 @@ describe('turn timer', () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(view.phase).toBe('playing');
     expect(view.hand?.number).toBe(hands + 1);
+  });
+
+  it('does not hold up the table for someone on a break', async () => {
+    const { hooks } = setup();
+    const table = Table.create('aaaaaa', ann, settings, [], hooks);
+    let view = {} as TableView;
+    table.enter(ann, onState((v) => { view = v; }));
+    table.enter(ben, onState(() => {}));
+    table.start('ann');
+    await vi.advanceTimersByTimeAsync(2500);
+    table.setAway('ann', true);
+    table.setAway('ben', true);
+    // Both turns together take less time than a single one would if the table waited for the clock.
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(view.hand?.result).not.toBeNull();
+  });
+
+  it('counts a hand as lost for the last person to leave during it', () => {
+    const { hooks, records } = setup();
+    const table = Table.create('aaaaaa', ann, settings, ['easy'], hooks);
+    let view = {} as TableView;
+    table.enter(ann, onState((v) => { view = v; }));
+    table.start('ann');
+    const blind = view.seats[0]?.hand?.bet;
+    expect(blind).toBeGreaterThan(0);
+    table.leave('ann');
+    expect(records).toEqual([{ userId: 'ann', won: false, payout: 0, net: -blind! }]);
   });
 
   it('plays on when someone leaves in the middle of a hand, and closes once everyone has left', async () => {
