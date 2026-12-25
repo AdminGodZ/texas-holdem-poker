@@ -1,11 +1,14 @@
+import type { Suit } from '@poker/engine';
 import type { Blast } from './blast.ts';
 import type { ChipTable } from './chips.ts';
 import { CARD_RATIO, type Layout, type Point } from './layout.ts';
 import { type Drama, impactOf } from './rhythm.ts';
+import { type Flight, flightAt, Wave } from './wave.ts';
 
 /**
- * The last two board cards. The turn rises into a beam of light, spins, hangs there and snaps onto the
- * felt. The river is snatched off the deck, held up in the dark and smashed onto the table, which breaks.
+ * The last two board cards. The turn is all light: it rises into a beam, spins, hangs there and snaps onto the
+ * felt, where its suit lights up. The river is all wind: it is snatched off the deck, held up in the dark and
+ * smashed down, and the air it drives across the table lifts every other card for a moment.
  * Everything starts in the same frame and shares one clock, so picture and sound meet at the impact.
  */
 
@@ -54,7 +57,8 @@ interface Stage {
 /** Held up in front of everyone, but the other board cards can still be read. */
 function hoverAt({ width, height, portrait, unit }: Layout, slot: Point & { width: number }, share: number, most: number): Pose {
   const scale = Math.min(most, (height * share) / (slot.width * CARD_RATIO));
-  const x = portrait ? Math.min(0, width - 14 - (slot.width * scale) / 2 - slot.x) : 26 * unit;
+  // On a phone it also has to fit in when it is drawn back and larger for a moment.
+  const x = portrait ? Math.min(0, width - 10 - slot.width * scale * 0.72 - slot.x) : 26 * unit;
   return { x, y: Math.min(-30 * unit, height * 0.3 - slot.y), scale, turned: 180 };
 }
 
@@ -84,21 +88,13 @@ function spin(stage: Stage): void {
     { at: impact + 0.18, transform: 'scale(1.05)', easing: 'ease-in-out' },
     { at: impact + 0.36, transform: 'scale(1)' },
   ]);
-  // Its suit spreads across the cloth as a figure of light.
-  play(root.querySelector('.card-crest'), [
-    { at: 0, opacity: 0, transform: 'scale(.12)' },
-    { at: impact, opacity: 0, transform: 'scale(.12)' },
-    { at: impact + 0.02, opacity: 1, transform: 'scale(.16)', easing: 'cubic-bezier(.12,.75,.25,1)' },
-    { at: impact + 0.55, opacity: 0.8, transform: 'scale(.84)', easing: 'cubic-bezier(.2,.4,.6,1)' },
-    { at: impact + 1.35, opacity: 0, transform: 'scale(1)' },
-  ]);
   play(root.querySelector('.card-aura'), [
     { at: 0, opacity: 0, transform: place(deck) },
-    { at: 0.55, opacity: 0.5, transform: place(hover) },
-    { at: 0.95, opacity: 1, transform: place(hover, 1.12) },
-    { at: drop, opacity: 0.8, transform: place(open, 1.05), easing: 'ease-in' },
-    { at: impact, opacity: 1, transform: place({ ...open, x: 0, y: 0, scale: 1 }, 1.5), easing: 'ease-out' },
-    { at: impact + 0.7, opacity: 0, transform: place({ ...open, x: 0, y: 0, scale: 1 }, 1.1) },
+    { at: 0.55, opacity: 0.24, transform: place(hover) },
+    { at: 0.95, opacity: 0.5, transform: place(hover, 1.06) },
+    { at: drop, opacity: 0.4, transform: place(open, 1), easing: 'ease-in' },
+    { at: impact, opacity: 0.6, transform: place({ ...open, x: 0, y: 0, scale: 1 }, 1), easing: 'ease-out' },
+    { at: impact + 0.32, opacity: 0, transform: place({ ...open, x: 0, y: 0, scale: 1 }, 0.85) },
   ]);
   play(root.querySelector('.card-beam'), [
     { at: 0, opacity: 0, easing: 'ease-out' },
@@ -135,7 +131,7 @@ function smash(stage: Stage): void {
     { at: beat + 0.34, ...moment(1.025 + i * 0.035) },
   ]);
   const swing = (grow: number): string => pose({ ...hover, scale: hover.scale * grow, tilt: -5 + (grow - 1) * 40, lean: 9 });
-  const back = { ...hover, x: hover.x + (layout.portrait ? -12 : 34) * layout.unit, y: hover.y - layout.height * 0.09, scale: hover.scale * (runout ? 1.5 : 1.34) };
+  const back = { ...hover, x: hover.x + (layout.portrait ? -12 : 34) * layout.unit, y: hover.y - layout.height * 0.035, scale: hover.scale * (runout ? 1.36 : 1.24) };
   const flight: Moment[] = [
     { at: 0, transform: pose(deck), easing: 'cubic-bezier(.3,0,.2,1)' },
     { at: 0.3, transform: pose({ ...hover, x: (deck.x + hover.x) / 2, y: hover.y * 0.7, scale: hover.scale * 0.52, tilt: 17, lean: 22 }), easing: 'cubic-bezier(.2,.6,.2,1)' },
@@ -146,21 +142,21 @@ function smash(stage: Stage): void {
     { at: impact, transform: pose({ ...down, scale: 0.92 }) },
   ];
   land(stage, flight, [
+    // It is the only one that stays down while everything around it flies up.
     { at: impact, transform: 'scale(.92)' },
     { at: impact + FREEZE, transform: 'scale(.9)', easing: 'cubic-bezier(.1,.7,.4,1)' },
-    { at: impact + 0.19, transform: `translateY(${-9 * layout.unit}px) scale(1.13) rotate(2.4deg)`, easing: 'cubic-bezier(.6,0,.9,.5)' },
-    { at: impact + 0.33, transform: 'scale(.98) rotate(-.8deg)', easing: 'ease-out' },
-    { at: impact + 0.46, transform: 'scale(1)' },
+    { at: impact + 0.16, transform: 'scale(1.05) rotate(1deg)', easing: 'ease-in-out' },
+    { at: impact + 0.34, transform: 'scale(1)' },
   ]);
-  // Copies of the card that are late by a moment make the blow look faster than the eye.
+  // Copies of the card that are late by a moment make the blow look faster than the eye. All are gone when it hits.
   root.querySelectorAll('.card-ghost').forEach((ghost, i) => {
-    const late = 0.024 * (i + 1);
+    const late = 0.014 * (i + 1);
     play(ghost, [
       { at: 0, opacity: 0, transform: place(back) },
       { at: strike + late, opacity: 0, transform: `${place(back)} rotate(-14deg)` },
-      { at: strike + late + 0.01, opacity: 0.42 - i * 0.1, transform: `${place(back)} rotate(-14deg)`, easing: 'cubic-bezier(.6,0,1,.55)' },
-      { at: impact + late, opacity: 0.3 - i * 0.08, transform: place({ ...down, scale: 1 }) },
-      { at: impact + late + 0.03, opacity: 0, transform: place({ ...down, scale: 1 }) },
+      { at: strike + late + 0.01, opacity: 0.34 - i * 0.09, transform: `${place(back)} rotate(-14deg)`, easing: 'cubic-bezier(.6,0,1,.55)' },
+      { at: impact - 0.004, opacity: 0.2 - i * 0.05, transform: place({ ...down, scale: 1 + (i + 1) * 0.5 }) },
+      { at: impact, opacity: 0, transform: place({ ...down, scale: 1 }) },
     ]);
   });
   const glow = (grow: number): string => place(hover, grow);
@@ -175,8 +171,8 @@ function smash(stage: Stage): void {
     { at: impact - 0.4, opacity: 0.4, transform: glow(1.08), easing: 'ease-in' },
     // All light is drawn in before the blow.
     { at: strike, opacity: 0.08, transform: place(back, 0.7) },
-    { at: impact, opacity: 1, transform: place({ ...down, scale: 1 }, 2.1), easing: 'ease-out' },
-    { at: impact + 0.6, opacity: 0, transform: place({ ...down, scale: 1 }, 1.2) },
+    { at: impact, opacity: 0.6, transform: place({ ...down, scale: 1 }, 1.15), easing: 'ease-out' },
+    { at: impact + 0.2, opacity: 0, transform: place({ ...down, scale: 1 }, 1) },
   ]);
 }
 
@@ -253,44 +249,68 @@ function tremble(cards: Iterable<Element>, unit: number, from: number, to: numbe
   }
 }
 
-/** Speed of the shock wave in pixels per second. Whatever is further away jumps a little later. */
-const WAVE = 3600;
-
-/** Everything else on the table leaves the felt for a moment, first what lies closest. */
-function hop(cards: Iterable<Element>, unit: number, slot: Point, impact: number, power: number): void {
-  let n = 0;
-  for (const card of cards) {
+/**
+ * The wave gets under everything that lies on the table: each card is lifted by the edge that is hit first,
+ * sails for a moment and falls back into its place. The ones close by go first and highest.
+ */
+function lift(cards: Iterable<Element>, wave: Wave, unit: number, start: number, power: number): Flight[] {
+  return [...cards].flatMap((card, i): Flight[] => {
+    const spot = card.parentElement;
+    if (!spot) return [];
     const box = card.getBoundingClientRect();
-    const distance = Math.hypot(box.x + box.width / 2 - slot.x, box.y + box.height / 2 - slot.y);
-    const height = power * unit * Math.max(0.4, 1 - distance / unit / 1300);
-    const tilt = (n++ % 2 ? -1 : 1) * Math.min(11, height * 0.2);
-    // What is thrown higher stays up longer.
-    const long = 0.24 + Math.sqrt(height / unit) * 0.052;
-    card.animate([
-      { translate: '0px 0px', rotate: '0deg', easing: 'cubic-bezier(.1,.6,.4,1)' },
-      { offset: 0.33, translate: `0px ${-height}px`, rotate: `${tilt}deg`, easing: 'cubic-bezier(.6,0,.9,.4)' },
-      { offset: 0.64, translate: '0px 0px', rotate: `${tilt * 0.25}deg`, easing: 'cubic-bezier(.1,.6,.4,1)' },
-      { offset: 0.81, translate: `0px ${-height * 0.2}px`, rotate: `${tilt * -0.2}deg`, easing: 'cubic-bezier(.6,0,.9,.4)' },
-      { translate: '0px 0px', rotate: '0deg' },
-    ], { delay: ms(impact + distance / WAVE), duration: ms(long) });
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const { a, b } = new DOMMatrix(getComputedStyle(spot).transform);
+    const turn = (Math.atan2(b, a) * 180) / Math.PI;
+    const width = (card as HTMLElement).offsetWidth * Math.hypot(a, b);
+    const height = power * unit * Math.max(0.42, 1 - wave.distance(at) / (1250 * unit));
+    // What is thrown higher stays up longer. No two of them come down at quite the same time.
+    const flight = { at, width, turn, height, starts: wave.arrival(at), seconds: 0.3 + Math.sqrt(height / unit) * 0.066 + (i % 3) * 0.028 };
+
+    const [x, y] = [at.x - wave.at.x, at.y - wave.at.y];
+    const far = Math.hypot(x, y) || 1;
+    const way = { x: x / far, y: y / far };
+    // The axis lies across the wind, seen from a card that may lie at an angle itself.
+    const askew = (turn * Math.PI) / 180;
+    const axis = { x: -way.y * Math.cos(askew) + way.x * Math.sin(askew), y: way.y * Math.sin(askew) + way.x * Math.cos(askew) };
+    const lean = Math.min(58, 15 + (height / width) * 62);
+    const roll = (i % 2 ? -1 : 1) * Math.min(9, 2 + (height / width) * 9);
+    const timing = { delay: ms(start + flight.starts), duration: ms(flight.seconds) };
+    const frames = Array.from({ length: 33 }, (_, step) => flightAt(step / 32));
+    spot.animate(frames.map(({ up, out }) => ({
+      translate: `${way.x * out * height * 0.2}px ${way.y * out * height * 0.14 - up * height}px`,
+    })), timing);
+    card.animate(frames.map((now) => ({
+      transform: `scale(${1 + now.up * Math.min(0.2, (height / width) * 0.17)}) rotate3d(${axis.x}, ${axis.y}, 0, ${now.lean * lean}deg) rotate(${now.out * roll}deg)`,
+    })), timing);
+    return [flight];
+  });
+}
+
+/** The rest of the cards and the dealer button are heavier. They only jump a little. */
+function jump(things: Iterable<Element>, wave: Wave, unit: number, start: number, power: number): void {
+  for (const thing of things) {
+    const box = thing.getBoundingClientRect();
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const tilt = power * 0.32 * Math.sign(at.x - wave.at.x);
+    thing.animate(Array.from({ length: 21 }, (_, step) => {
+      const { up, lean } = flightAt(step / 20);
+      return { translate: `0px ${-up * power * unit}px`, rotate: `${lean * tilt}deg` };
+    }), { delay: ms(start + wave.arrival(at)), duration: 260 + 60 * Math.sqrt(power) });
   }
 }
 
-/** The wave knocks everyone at the table back. */
-function knockBack(players: Iterable<HTMLElement>, unit: number, slot: Point, impact: number, power: number): void {
+/** Everyone at the table leans back in the wind and swings upright again. */
+function sway(players: Iterable<HTMLElement>, wave: Wave, unit: number, start: number, power: number): void {
   for (const player of players) {
-    const [x, y] = [player.offsetLeft - slot.x, player.offsetTop - slot.y];
-    const distance = Math.max(1, Math.hypot(x, y));
-    const push = power * unit * Math.max(0.45, 1 - distance / unit / 1500);
-    const at = (share: number): string => `${(x / distance) * push * share}px ${(y / distance) * push * share}px`;
-    const lean = Math.sign(x) * push * 0.22;
-    player.animate([
-      { translate: '0px 0px', rotate: '0deg', easing: 'cubic-bezier(.1,.8,.3,1)' },
-      { offset: 0.16, translate: at(1), rotate: `${lean}deg`, easing: 'ease-in-out' },
-      { offset: 0.46, translate: at(-0.22), rotate: `${lean * -0.35}deg`, easing: 'ease-in-out' },
-      { offset: 0.72, translate: at(0.08), rotate: `${lean * 0.12}deg`, easing: 'ease-in-out' },
-      { translate: '0px 0px', rotate: '0deg' },
-    ], { delay: ms(impact + distance / WAVE), duration: 820 });
+    const at = { x: player.offsetLeft, y: player.offsetTop };
+    const [x, y] = [at.x - wave.at.x, at.y - wave.at.y];
+    const far = Math.hypot(x, y) || 1;
+    const push = power * unit * Math.max(0.45, 1 - wave.distance(at) / (1700 * unit));
+    player.animate(Array.from({ length: 31 }, (_, step) => {
+      const t = step / 30;
+      const force = push * Math.sin((t ** 0.62) * Math.PI * 3) * Math.exp(-3.1 * t) * 1.75 * (1 - t);
+      return { translate: `${(x / far) * force}px ${(y / far) * force}px`, rotate: `${Math.sign(x) * force * 0.2}deg` };
+    }), { delay: ms(start + wave.arrival(at)), duration: 1150 });
   }
 }
 
@@ -329,8 +349,8 @@ export interface Actors {
   blast: Blast | null;
 }
 
-/** Plays the way of one card onto the table, from the deck to the last ember. */
-export function perform(drama: Drama, { scene, chips, blast }: Actors, layout: Layout, runout: boolean): void {
+/** Plays the way of one card onto the table, from the deck until the last bit of dust has settled. */
+export function perform(drama: Drama, suit: Suit, { scene, chips, blast }: Actors, layout: Layout, runout: boolean): void {
   const river = drama === 'river';
   const slot = layout.board[river ? 4 : 3];
   const root = scene.querySelector(`.table-card[data-drama='${drama}']`);
@@ -352,12 +372,14 @@ export function perform(drama: Drama, { scene, chips, blast }: Actors, layout: L
   // On narrow screens, names and chips usually lie above the cards. Not now.
   play(scene.querySelector('.cards-layer'), [{ at: 0, zIndex: 1 }, { at: impact + 0.2, zIndex: 1 }]);
   const held = { x: slot.x + stage.hover.x, y: slot.y + stage.hover.y, width: slot.width * stage.hover.scale };
-  blast?.start(drama, layout, slot, impact, force, held);
+  const wave = river ? new Wave(slot, 1500 * unit * Math.sqrt(force), 1.25) : new Wave(slot, 1300 * unit, 0.9);
+  const waits = river ? FREEZE : 0;
+  const flights = lift(others, wave, unit, impact + waits, river ? (runout ? 82 : 54) : runout ? 15 : 10);
+  blast?.start({ drama, suit, impact, force, slot, held, wave, waits, flights }, layout);
 
   if (!river) {
     spin(stage);
-    hop(others, unit, slot, impact, runout ? 13 : 8);
-    chips?.jolt(slot, { impact, height: runout ? 0.6 : 0.38 });
+    chips?.jolt(wave, { impact, height: runout ? 0.6 : 0.38 });
     shake(scene.querySelector('.table-zoom'), impact, { strength: (runout ? 10 : 6) * unit, seconds: 0.42, closer: 0.035 });
     shake(scene.querySelector('.room'), impact, { strength: 3 * unit, seconds: 0.42, closer: 0.02 });
     stepBack(controls, impact, 2 * unit, 0.55, 0.4);
@@ -365,13 +387,13 @@ export function perform(drama: Drama, { scene, chips, blast }: Actors, layout: L
   }
 
   smash(stage);
-  const strength = (runout ? 34 : 22) * unit;
+  const strength = (runout ? 30 : 19) * unit;
   const seconds = runout ? 1.5 : 1;
   const beats = beatsOf(runout);
   tremble(others, unit, RISEN, impact - 0.02, runout ? 3.6 : 2.4);
-  hop(others, unit, slot, impact + FREEZE, runout ? 62 : 38);
-  chips?.jolt(slot, { impact: impact + FREEZE, height: runout ? 3.4 : 2.1, trembles: RISEN });
-  knockBack(players, unit, slot, impact + FREEZE, runout ? 40 : 24);
+  chips?.jolt(wave, { impact: impact + waits, height: runout ? 3.4 : 2.1, trembles: RISEN });
+  jump(scene.querySelectorAll('.deck > div:last-child, .dealer-button'), wave, unit, impact + waits, runout ? 26 : 16);
+  sway(players, wave, unit, impact + waits, runout ? 46 : 30);
   shake(scene.querySelector('.table-zoom'), impact, { strength, seconds, closer: runout ? 0.13 : 0.085, beats });
   // The picture of the room is only slightly larger than the window, so it moves less than it grows.
   shake(scene.querySelector('.room'), impact, { strength: strength * 0.5, seconds: seconds * 1.15, closer: runout ? 0.09 : 0.07, beats });
@@ -390,13 +412,13 @@ export function perform(drama: Drama, { scene, chips, blast }: Actors, layout: L
   const flash = scene.querySelector<HTMLElement>('.impact-flash');
   flash?.style.setProperty('--at', `${slot.x}px ${slot.y}px`);
   flash?.animate([
-    { opacity: runout ? 0.95 : 0.84 }, { offset: 0.14, opacity: runout ? 0.86 : 0.72, easing: 'cubic-bezier(.1,.6,.4,1)' }, { opacity: 0 },
-  ], { delay: ms(impact), duration: runout ? 620 : 440 });
+    { opacity: 1 }, { offset: 0.16, opacity: 0.9, easing: 'cubic-bezier(.1,.6,.4,1)' }, { opacity: 0 },
+  ], { delay: ms(impact), duration: runout ? 380 : 280 });
   if (runout) {
     // Lightning answers from outside.
     scene.querySelector('.flash')?.animate(
-      [{ opacity: 0, offset: 0 }, { opacity: 0.55, offset: 0.06 }, { opacity: 0.1, offset: 0.2 }, { opacity: 0.4, offset: 0.3 }, { opacity: 0 }],
-      { delay: ms(impact + 0.42), duration: 900, easing: 'ease-out' },
+      [{ opacity: 0, offset: 0 }, { opacity: 0.34, offset: 0.06 }, { opacity: 0.06, offset: 0.2 }, { opacity: 0.24, offset: 0.3 }, { opacity: 0 }],
+      { delay: ms(impact + 0.95), duration: 900, easing: 'ease-out' },
     );
   }
 }
