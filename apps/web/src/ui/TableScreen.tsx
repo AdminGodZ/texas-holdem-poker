@@ -13,7 +13,7 @@ import { updateSettings, useSettings } from '../lib/settings.ts';
 import { type Caption, championOf, isBetweenGames } from '../lib/story.ts';
 import type { Layout } from '../scene/layout.ts';
 import { Button, Dialog, IconButton, messageOf } from './bits.tsx';
-import { Controls } from './Controls.tsx';
+import { Controls, Paused } from './Controls.tsx';
 import { AddBots, type HostActions, Invite, PlayersDialog } from './Players.tsx';
 import { RankingsDialog } from './Rankings.tsx';
 import { HostTimer, SettingsDialog } from './Settings.tsx';
@@ -62,7 +62,9 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
     }
   };
 
-  const myTurn = you.legal !== null;
+  const setPaused = (paused: boolean) => tell((socket, ack) => socket.emit('table:pause', { paused }, ack));
+
+  const myTurn = you.legal !== null && !view.paused;
   useEffect(() => {
     document.title = myTurn ? `${t.turn} - Texas Hold'em Poker` : "Texas Hold'em Poker";
     return () => {
@@ -89,10 +91,11 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
 
   return (
     <motion.main
-      className="table-screen" data-portrait={layout.portrait || undefined}
+      className="table-screen" data-portrait={layout.portrait || undefined} data-paused={view.paused || undefined}
       style={{ '--unit': layout.unit, '--tag-top': `${myTagTop(layout)}px` } as CSSProperties}
       initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: .3, duration: .5 } }} exit={{ opacity: 0, transition: { duration: 0.3 } }}
     >
+      <div className="lights-down" />
       <h1 className="sr-only">{t.pokerTable} {view.id}</h1>
       <div className="bar">
         <IconButton icon="back" label={t.leaveTable} onClick={() => setOpen('leave')} />
@@ -117,10 +120,12 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
       {view.phase === 'over' && <Finale view={view} onRestart={() => tell((socket, ack) => socket.emit('table:restart', ack))} onLeave={() => void leave()} />}
       <Title key={view.hand?.number} caption={view.hand ? connection.caption : null} top={layout.pot.y} pot={view.hand?.pot ?? 0} />
 
-      {seated && !isBetweenGames(view) && (
+      {(seated || you.isHost) && !isBetweenGames(view) && (
         <div className="corner">
-          <Reactions onPick={(reaction) => tell((socket, ack) => socket.emit('table:react', { reaction }, ack))} />
-          {!you.away && !you.out && (
+          {seated && <Reactions onPick={(reaction) => tell((socket, ack) => socket.emit('table:react', { reaction }, ack))} />}
+          {you.isHost && !view.paused && <IconButton icon="pause" label={t.pause} onClick={() => setPaused(true)} />}
+          {/* Alone with bots there is nobody to play on, so pausing does the job. During a pause this would slide under the pointer. */}
+          {seated && !alone && !view.paused && !you.away && !you.out && (
             <IconButton icon="away" label={t.break} onClick={() => tell((socket, ack) => socket.emit('table:away', { away: true }, ack))} />
           )}
         </div>
@@ -131,6 +136,8 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
           onBack={() => tell((socket, ack) => socket.emit('table:away', { away: false }, ack))}
         />
       )}
+
+      {view.paused && <Paused view={view} onResume={() => setPaused(false)} />}
 
       <p className="sr-only" aria-live="polite">{connection.news}</p>
       <AnimatePresence>

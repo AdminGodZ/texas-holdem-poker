@@ -405,6 +405,7 @@ input[type='range']::-moz-range-thumb {
   animation: burn-first var(--total) var(--since) linear both;
 }
 .ring > i:first-child::before { left: -100%; border-top-color: #ffc861; border-right-color: #ffc861; }
+.ring[data-still] > i::before, .ring[data-still]::after, .clock[data-still], .clock[data-still]::after { animation-play-state: paused; }
 .ring > i:last-child::before { left: 0; border-bottom-color: #ffc861; border-left-color: #ffc861; animation-name: burn-second; }
 @keyframes burn-first { 0% { rotate: 45deg; } 50%, 100% { rotate: 225deg; } }
 @keyframes burn-second { 0%, 50% { rotate: 45deg; } 100% { rotate: 225deg; } }
@@ -595,6 +596,10 @@ input[type='range']::-moz-range-thumb {
 .table-screen { position: fixed; inset: 0; pointer-events: none; }
 .table-screen > * { pointer-events: auto; }
 .table-screen > .sr-only { pointer-events: none; }
+/* The saloon goes dark behind the message while the game is paused. */
+.table-screen > .lights-down { position: absolute; inset: 0; background: #080504; opacity: 0; pointer-events: none; transition: opacity .7s; }
+.table-screen[data-paused] > .lights-down { opacity: .6; }
+.table-screen[data-paused] > .controls:not([data-pause]) { display: none; }
 /* On big screens the buttons grow along with the table. */
 .table-screen:not([data-portrait]) > :is(.bar, .corner, .controls, .lobby) { zoom: clamp(1, var(--unit), 1.4); }
 .bar {

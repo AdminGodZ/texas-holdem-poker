@@ -22,6 +22,7 @@ const de: Record<keyof typeof problems, string> = {
   seatTaken: 'Dieser Platz ist besetzt.',
   players: 'Ihr müsst mindestens zu zweit sein. Füge einen Bot hinzu oder lade jemanden ein.',
   late: 'Du bist nicht mehr am Zug.',
+  paused: 'Das Spiel ist pausiert.',
   notSeated: 'Du hast keinen Platz an diesem Tisch.',
   notOver: 'Dieses Spiel läuft noch.',
   sit: 'Nimm zuerst Platz.',

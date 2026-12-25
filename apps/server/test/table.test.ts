@@ -1,6 +1,7 @@
 import type { BotLevel } from '@poker/engine';
 import type { CreateTable, TableView } from '@poker/protocol';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { api } from '../convex/_generated/api.js';
 import { ask, type Client, startServer, watch } from './helpers.ts';
 
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -161,6 +162,19 @@ describe('table', () => {
     expect((await friend.table.until((v) => v.settings.turnSeconds === 90)).phase).toBe('lobby');
     await ask((ack) => host.client.emit('table:start', ack));
     expect((await friend.table.until((v) => Boolean(v.hand?.turn))).hand?.turn?.totalMs).toBe(90_000);
+  });
+
+  it('pauses and continues for everyone, and stores that', async () => {
+    const [host, friend] = [await person(), await person()];
+    const id = await create(host.client, settings([], false));
+    await enter(friend.client, id);
+    await ask((ack) => host.client.emit('table:start', ack));
+    await expect(ask((ack) => friend.client.emit('table:pause', { paused: true }, ack))).rejects.toThrow('Only the host');
+    await ask((ack) => host.client.emit('table:pause', { paused: true }, ack));
+    await friend.table.until((v) => v.paused);
+    await vi.waitFor(async () => expect((await server.db.query(api.tables.get, { code: id }))?.paused).toBe(true));
+    await ask((ack) => host.client.emit('table:pause', { paused: false }, ack));
+    expect((await friend.table.until((v) => !v.paused && Boolean(v.hand?.turn))).phase).toBe('playing');
   });
 
   it('only closes the table someone was removed from, not their other one', async () => {

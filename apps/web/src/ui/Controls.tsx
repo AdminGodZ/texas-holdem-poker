@@ -50,7 +50,7 @@ export function Controls({ view, onAct, onBack }: Props) {
   if (you.away) {
     return <Note title={t.onBreak} action={<Button look="ember" onClick={onBack}>{t.return}</Button>}>{t.onBreakHint}</Note>;
   }
-  if (view.phase === 'paused') return <Note title={t.waiting}>{t.waitingHint}</Note>;
+  if (view.phase === 'waiting') return <Note title={t.waiting}>{t.waitingHint}</Note>;
   if (!hand || !me?.hand) return hand ? <Note title={t.next}>{t.nextHint}</Note> : null;
   if (hand.result || hand.runout || me.hand.folded || me.hand.allIn) return <Quiet text={waitingFor(view, t)} />;
   if (you.legal && hand.turn) {
@@ -76,6 +76,17 @@ export function Controls({ view, onAct, onBack }: Props) {
   );
 }
 
+/**
+ * Takes the place of the controls for everyone while the game is paused. Those are only hidden, so a move or an
+ * amount picked before is still there afterwards.
+ */
+export function Paused({ view, onResume }: { view: TableView; onResume: () => void }) {
+  const t = useText();
+  const { isHost, mayResume } = view.you;
+  const hint = isHost ? t.pausedHint : mayResume ? t.hostGone : t.waitingForHost(view.seats.find((seat) => seat?.isHost)?.name);
+  return <Note pause title={t.paused} action={mayResume && <Button look="ember" onClick={onResume}>{t.goOn}</Button>}>{hint}</Note>;
+}
+
 function Quiet({ text }: { text: string }) {
   return (
     <div className="controls quiet">
@@ -95,9 +106,9 @@ function PlanBox({ label, checked, onChange }: { label: string; checked: boolean
   );
 }
 
-function Note({ title, children, action, late = false }: { title: string; children?: ReactNode; action?: ReactNode; late?: boolean }) {
+function Note({ title, children, action, late = false, pause = false }: { title: string; children?: ReactNode; action?: ReactNode; late?: boolean; pause?: boolean }) {
   return (
-    <div className="controls note" role="status" data-late={late || undefined}>
+    <div className="controls note" role="status" data-late={late || undefined} data-pause={pause || undefined}>
       <div>
         <strong>{title}</strong>
         {children && <p>{children}</p>}
@@ -128,6 +139,7 @@ function Turn({ view, legal, turn, plan, onAct }: { view: TableView; legal: Lega
   const bet = highestBet(view);
   const pot = view.hand?.pot ?? 0;
   const allIn = to === raise?.max;
+  const still = view.paused;
 
   const act = useCallback(
     (action: Action) => {
@@ -147,16 +159,16 @@ function Turn({ view, legal, turn, plan, onAct }: { view: TableView; legal: Lega
   const pick = (amount: number) => setTo(near(amount));
 
   useEffect(() => {
-    if (!planned) return;
+    if (!planned || still) return;
     const timer = setTimeout(() => act(planned), 380);
     return () => clearTimeout(timer);
-  }, [planned, act]);
+  }, [planned, act, still]);
 
-  // A quiet tick when time is nearly up. It moves back if the host gives more time.
-  const [clock, setClock] = useState(turn);
-  if (clock.totalMs !== turn.totalMs) setClock(turn);
+  // A quiet tick when time is nearly up. It moves back if the host gives more time or pauses the game.
+  const [clock, setClock] = useState({ ...turn, still });
+  if (clock.totalMs !== turn.totalMs || clock.still !== still) setClock({ ...turn, still });
   useEffect(() => {
-    if (sent) return;
+    if (sent || clock.still) return;
     const timers = [5000, 3500, 2000].filter((left) => left < clock.remainingMs).map((left) => setTimeout(() => audio.play('time-low'), clock.remainingMs - left));
     return () => timers.forEach(clearTimeout);
   }, [clock, sent]);
@@ -164,7 +176,7 @@ function Turn({ view, legal, turn, plan, onAct }: { view: TableView; legal: Lega
   const latest = useRef<(key: string) => boolean>(() => false);
   useEffect(() => {
     latest.current = (key) => {
-      if (sent) return false;
+      if (sent || still) return false;
       if (key === 'f' && !legal.canCheck) act({ type: 'fold' });
       else if (key === 'c') act({ type: legal.canCheck ? 'check' : 'call' });
       else if (key === 'r' && raise) act({ type: 'raise', to });
@@ -216,7 +228,7 @@ function Turn({ view, legal, turn, plan, onAct }: { view: TableView; legal: Lega
 
   return (
     <div className="controls turn" role="group" aria-label={t.turn} data-sent={sent || planned ? true : undefined}>
-      <Clock key={turn.totalMs} remaining={turn.remainingMs} total={turn.totalMs} />
+      <Clock key={`${turn.totalMs}-${still}`} still={still} remaining={turn.remainingMs} total={turn.totalMs} />
       <div className="moves" data-sizing={sizes || undefined}>
         <Button look="line" className="fold" disabled={sent || legal.canCheck} onClick={() => act({ type: 'fold' })}>
           <span>{t.fold}</span><kbd>F</kbd>

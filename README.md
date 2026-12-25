@@ -6,6 +6,7 @@ Texas Hold'em in the browser, with friends, bots or both. Free, with play money.
 - Friends join with a link, bots in three strengths fill the other seats. Hard ones notice how you play and adjust
 - Accounts with a unique username and a password, no email needed
 - Whoever loses all their chips is out, bots and people alike. The last one with chips wins the game, and the host can start a new one
+- The host can pause the game for everyone. Dealer, bots and all clocks stop, and later carry on exactly where they were
 - The host can change the turn timer at any time, also during a hand. More time counts right away, less time from the next move on
 - Side pots, all-in run-outs, reactions, moves picked in advance, keyboard control
 - An unhurried deal, card by card, with a lamp that shines on whoever has to decide

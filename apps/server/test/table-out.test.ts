@@ -93,7 +93,7 @@ describe('running out of chips', () => {
 
   it('waits for someone who still has chips but is not here', () => {
     const table = running([person(ann, 0), person(ben, 1500), bot('Colt', 1500)]);
-    expect(watch(table, ann).latest().phase).toBe('paused');
+    expect(watch(table, ann).latest().phase).toBe('waiting');
   });
 
   it('gives a newcomer the seat of a bot that is out before that of one still playing', () => {

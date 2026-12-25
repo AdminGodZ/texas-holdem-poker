@@ -95,6 +95,43 @@ test('the host gives everyone more time in the middle of a hand', async ({ page,
   await guestContext.close();
 });
 
+test('the host pauses the game for everyone, while a guest can only take a break', async ({ page, browser }) => {
+  const hostName = await signUp(page);
+  await page.getByRole('button', { name: /^Play with friends/ }).click();
+  await page.getByRole('radio', { name: '1', exact: true }).check({ force: true });
+  await page.getByRole('button', { name: 'Open the table' }).click();
+  await expect(page.getByRole('button', { name: 'Deal the cards' })).toBeVisible();
+  const guest = await (await browser.newContext()).newPage();
+  await guest.goto(page.url());
+  await fillSignUp(guest);
+  await page.getByRole('button', { name: 'Deal the cards' }).click();
+
+  await expect(guest.getByRole('button', { name: 'Pause the game' })).toHaveCount(0);
+  await guest.getByRole('button', { name: 'Take a break' }).click();
+  await expect(guest.getByText('You are taking a break')).toBeVisible();
+  await guest.getByRole('button', { name: 'I am back' }).click();
+  await expect(guest.getByText('You are taking a break')).toBeHidden();
+
+  await page.getByRole('button', { name: 'Pause the game' }).dblclick();
+  await expect(guest.getByText('The game is paused')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Take a break' })).toHaveCount(0);
+  await expect(guest.locator('.tag-note', { hasText: 'Away' })).toHaveCount(0);
+  await expect(guest.getByText(`${hostName} can continue the game.`)).toBeVisible();
+  await expect(guest.getByRole('button', { name: 'Continue' })).toHaveCount(0);
+  const table = () => guest.locator('.tag-stack, .move, .hand-stage').allTextContents();
+  await guest.waitForTimeout(1200);
+  const frozen = await table();
+  await guest.waitForTimeout(2500);
+  expect(await table()).toEqual(frozen);
+
+  // Nobody is stuck if the host loses the connection.
+  await page.goto('about:blank');
+  await expect(guest.getByText('The host is not connected')).toBeVisible();
+  await guest.getByRole('button', { name: 'Continue' }).click();
+  await expect(guest.getByText('The game is paused')).toBeHidden();
+  await guest.context().close();
+});
+
 test('the host can remove someone', async ({ page, browser }) => {
   await signUp(page);
   await page.getByRole('button', { name: /^Play with friends/ }).click();
