@@ -1,4 +1,5 @@
 export * from './cards.ts';
+export * from './random.ts';
 export * from './evaluate.ts';
 export * from './pots.ts';
 export * from './hand.ts';

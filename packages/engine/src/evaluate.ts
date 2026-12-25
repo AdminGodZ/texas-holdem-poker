@@ -41,73 +41,78 @@ function packTop(mask: number, count: number, slots: number): number {
 
 const score = (category: number, detail: number): number => (category << 20) | detail;
 
-// Reused between calls. The evaluator is synchronous, so this is safe and avoids garbage.
-const counts = new Uint8Array(13);
-const suitMasks = new Uint16Array(4);
-const suitCounts = new Uint8Array(4);
+/**
+ * A set of cards as two bit masks with 13 bits per suit: clubs and diamonds in `low`, hearts and
+ * spades in `high`. Sets that share no cards are joined with a bitwise or.
+ */
+export const LOW_BIT = Int32Array.from({ length: 52 }, (_, card) => ((card & 3) < 2 ? 1 << ((card >> 2) + 13 * (card & 1)) : 0));
+export const HIGH_BIT = Int32Array.from({ length: 52 }, (_, card) => ((card & 3) < 2 ? 0 : 1 << ((card >> 2) + 13 * (card & 1))));
+const ONE_SUIT = 0x1fff;
+
+/** The mask if it holds at least five cards, otherwise 0. */
+function fiveOrMore(mask: number): number {
+  let rest = mask & (mask - 1); // clears the lowest bit
+  rest &= rest - 1;
+  rest &= rest - 1;
+  rest &= rest - 1;
+  return rest ? mask : 0;
+}
 
 /**
  * Scores the best five-card hand among 5 to 7 cards.
  * A higher score wins and equal scores split the pot.
  */
 export function evaluate(cards: readonly Card[]): number {
-  counts.fill(0);
-  suitMasks.fill(0);
-  suitCounts.fill(0);
-
-  let all = 0;
+  let low = 0;
+  let high = 0;
   for (const card of cards) {
-    const rank = card >> 2;
-    const suit = card & 3;
-    counts[rank]!++;
-    suitCounts[suit]!++;
-    suitMasks[suit]! |= 1 << rank;
-    all |= 1 << rank;
+    low |= LOW_BIT[card]!;
+    high |= HIGH_BIT[card]!;
+  }
+  return evaluateMasks(low, high);
+}
+
+/** The same for cards that are already packed into masks. */
+export function evaluateMasks(low: number, high: number): number {
+  const clubs = low & ONE_SUIT;
+  const diamonds = low >> 13;
+  const hearts = high & ONE_SUIT;
+  const spades = high >> 13;
+
+  // With at most seven cards, only one suit can have five.
+  const flush = fiveOrMore(clubs) | fiveOrMore(diamonds) | fiveOrMore(hearts) | fiveOrMore(spades);
+  if (flush) {
+    const top = straightHigh(flush);
+    if (top >= 0) return score(Category.straightFlush, top << 16);
   }
 
-  let flushMask = 0;
-  for (let suit = 0; suit < 4; suit++) {
-    if (suitCounts[suit]! >= 5) flushMask = suitMasks[suit]!;
-  }
+  // Ranks that appear at least once, twice, three times and four times.
+  const all = clubs | diamonds | hearts | spades;
+  const twice = (clubs & diamonds) | (hearts & spades) | ((clubs | diamonds) & (hearts | spades));
+  const thrice = (clubs & diamonds & (hearts | spades)) | (hearts & spades & (clubs | diamonds));
+  const quads = clubs & diamonds & hearts & spades;
 
-  if (flushMask) {
-    const high = straightHigh(flushMask);
-    if (high >= 0) return score(Category.straightFlush, high << 16);
+  if (quads) return score(Category.fourOfAKind, (topBit(quads) << 16) | packTop(all & ~quads, 1, 4));
+  if (thrice) {
+    const trips = topBit(thrice);
+    const pairs = twice & ~(1 << trips);
+    if (pairs) return score(Category.fullHouse, (trips << 16) | (topBit(pairs) << 12));
   }
+  if (flush) return score(Category.flush, packTop(flush, 5, 5));
 
-  let quads = -1;
-  let trips = -1;
-  let pairs = 0;
-  for (let rank = ACE; rank >= 0; rank--) {
-    const count = counts[rank]!;
-    if (count === 4 && quads < 0) quads = rank;
-    else if (count === 3 && trips < 0) trips = rank;
-    else if (count >= 2) pairs |= 1 << rank;
-  }
+  const top = straightHigh(all);
+  if (top >= 0) return score(Category.straight, top << 16);
 
-  if (quads >= 0) {
-    return score(Category.fourOfAKind, (quads << 16) | packTop(all & ~(1 << quads), 1, 4));
-  }
-  if (trips >= 0 && pairs) {
-    return score(Category.fullHouse, (trips << 16) | (topBit(pairs) << 12));
-  }
-  if (flushMask) return score(Category.flush, packTop(flushMask, 5, 5));
-
-  const high = straightHigh(all);
-  if (high >= 0) return score(Category.straight, high << 16);
-
-  if (trips >= 0) {
-    return score(Category.threeOfAKind, (trips << 16) | packTop(all & ~(1 << trips), 2, 4));
-  }
-  if (pairs) {
-    const first = topBit(pairs);
-    const rest = pairs & ~(1 << first);
+  if (thrice) return score(Category.threeOfAKind, (topBit(thrice) << 16) | packTop(all & ~thrice, 2, 4));
+  if (twice) {
+    const first = topBit(twice);
+    const rest = twice & ~(1 << first);
     if (rest) {
       const second = topBit(rest);
       const kicker = packTop(all & ~(1 << first) & ~(1 << second), 1, 3);
       return score(Category.twoPair, (first << 16) | (second << 12) | kicker);
     }
-    return score(Category.pair, (first << 16) | packTop(all & ~(1 << first), 3, 4));
+    return score(Category.pair, (first << 16) | packTop(all & ~twice, 3, 4));
   }
   return score(Category.highCard, packTop(all, 5, 5));
 }

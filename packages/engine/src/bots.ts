@@ -1,6 +1,7 @@
 import type { Card, Hole } from './cards.ts';
-import { ANY_TWO, estimateEquity, type OpponentRange, type Random } from './equity.ts';
-import { type Action, type HandState, type LegalActions, legalActions, playerAt, potTotal, type Street } from './hand.ts';
+import { ANY_TWO, estimateEquity, type OpponentRange } from './equity.ts';
+import { type Action, byLeftOf, type HandState, type LegalActions, legalActions, playerAt, potTotal, type Street } from './hand.ts';
+import type { Random } from './random.ts';
 import { handPercentile } from './ranges.ts';
 
 export const BOT_LEVELS = ['easy', 'medium', 'hard'] as const;
@@ -30,10 +31,7 @@ export function botView(state: HandState): BotView {
   const legal = legalActions(state);
   if (!legal || state.toAct === null) throw new Error('It is not a bot turn');
   const me = playerAt(state, state.toAct);
-  const live = [
-    ...state.players.filter((p) => p.seat > state.button),
-    ...state.players.filter((p) => p.seat <= state.button),
-  ].filter((p) => !p.folded);
+  const live = byLeftOf(state.players, state.button).filter((p) => !p.folded);
   return {
     hole: me.hole,
     board: [...state.board],
