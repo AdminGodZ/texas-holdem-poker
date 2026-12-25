@@ -10,7 +10,7 @@ Texas Hold'em in the browser, with friends, bots or both. Free, with play money.
 
 Made for desktop browsers. Tested in Chromium and Firefox.
 
-Use **EN** or **DE** on the home screen, or switch languages in **Settings** during a hand. Each browser remembers its own choice. Music starts at 15%. Turn it down to zero to silence the opening theme and background music while keeping the game sounds.
+Use **EN** or **DE** on the home screen, or switch languages in **Settings** during a hand. Each browser remembers its own choice. Quiet piano, bass and pedal steel continue from the home screen through every hand. Music starts at 15%. Set it to zero to silence the score and thunder while keeping card sounds, chips and turn reminders.
 
 ## Run it
 

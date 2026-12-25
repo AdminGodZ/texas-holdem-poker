@@ -68,12 +68,12 @@ def master(name, group, duration, gain, target, synth, rate):
     assert np.isfinite(x).all() and len(x) == round(duration * SR)
     close = group in ("effect", "interface")
     x = filter_audio(x, lo=52 if close else 30)
-    if name in ("music-dusk", "wind-storm", "night-ambience"):
+    if group == "music":
         fades = (.038, .055)
     elif close:
         fades = (.00045, .018)
     else:
-        fades = (.002, .04 if name == "river-tension" else .094)
+        fades = (.002, .094)
     x = taper(x, *fades)
     x /= max(abs(x.min()), abs(x.max()))
     # Apply additional compression only to exceptionally peaky musical
@@ -104,18 +104,19 @@ def master(name, group, duration, gain, target, synth, rate):
         print(f"  {peak} dBTP{meter}, {tmp.stat().st_size} bytes", flush=True)
         path.write_bytes(tmp.read_bytes())
     return dict(name=name, file=path.name, group=group, duration=duration,
-                gain=gain, loop=name in ("music-dusk", "night-ambience", "wind-storm"))
+                gain=gain, loop=group == "music")
 
 
 def render():
-    from landscape import AMBIENCE, landscape
-    from score import CUES, MUSIC, score
+    from landscape import THUNDER, thunder
+    from score import CUES, MUSIC, TENSION, score
     DEST.mkdir(parents=True, exist_ok=True)
     rows = []
     for group, settings, synth, rate in [
             ("effect", EFFECTS, foley, 128), ("interface", INTERFACE, foley, 128),
-            ("cue", CUES, score, 160), ("ambience", AMBIENCE, landscape, 160),
-            ("music", MUSIC, score, 160)]:
+            ("cue", CUES, score, 128), ("ambience", TENSION, score, 128),
+            ("ambience", THUNDER, thunder, 112),
+            ("music", MUSIC, score, 96)]:
         for name, spec in settings.items():
             rows.append(master(name, group, *spec, synth, rate))
     (DEST / "manifest.json").write_text(json.dumps(rows, indent=2) + "\n")
