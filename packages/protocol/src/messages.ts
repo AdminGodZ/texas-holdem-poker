@@ -34,6 +34,7 @@ export const problems = {
   notAtTable: 'You are not at a table.',
   gone: 'This table does not exist any more.',
   removed: 'The host removed you from the table.',
+  left: 'You left this table in another window.',
   unreachable: 'The game server cannot be reached. Check your connection and try again.',
   noReply: 'The game server is not answering. Try again in a moment.',
   timeout: 'The game server is not answering. Check your connection.',

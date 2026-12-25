@@ -178,6 +178,7 @@ export const en = {
   street: { preflop: 'Pre-flop', flop: 'The flop', turn: 'The turn', river: 'The river' },
   allInNow: 'All in. The cards decide now.',
   nextSoon: 'The next hand starts in a moment',
+  decided: 'That decides the game',
   less: 'Less',
   more: 'More',
   yourHand: 'Your hand',

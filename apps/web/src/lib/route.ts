@@ -19,6 +19,6 @@ export function useTableId(): string | null {
   return /^\/table\/([a-z0-9]{6})\/?$/i.exec(path)?.[1]?.toLowerCase() ?? null;
 }
 
-/** Accepts a code or a whole invite link. */
+/** Accepts a code or an invite link, also one that was copied along with the message around it. */
 export const readTableCode = (text: string): string | null =>
-  /(?:^|\/)([a-z0-9]{6})\/?$/i.exec(text.trim())?.[1]?.toLowerCase() ?? null;
+  (/\/table\/([a-z0-9]{6})(?![a-z0-9])/i.exec(text) ?? /^\s*([a-z0-9]{6})\s*$/i.exec(text))?.[1]?.toLowerCase() ?? null;

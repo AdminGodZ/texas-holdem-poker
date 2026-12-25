@@ -1,4 +1,5 @@
 import type { Server as HttpServer } from 'node:http';
+import { setTimeout } from 'node:timers/promises';
 import {
   actSchema, addBotSchema, awaySchema, type ClientToServerEvents, createTableSchema, pauseSchema, reactSchema, removeSeatSchema,
   type Reply, type ServerToClientEvents, tableIdSchema, turnSecondsSchema,
@@ -104,9 +105,9 @@ export function attachSockets(server: HttpServer, accounts: Accounts, tables: Ta
         stopListening = next.enter(user, {
           state: (view) => socket.emit('table:state', view),
           reaction: (event) => socket.emit('table:reaction', event),
-          removed: () => {
+          closed: (reason) => {
             detach();
-            socket.emit('table:closed', problems.removed);
+            socket.emit('table:closed', reason);
           },
         });
         table = next;
@@ -114,10 +115,12 @@ export function attachSockets(server: HttpServer, accounts: Accounts, tables: Ta
       }),
     );
     socket.on('table:leave', (ack) =>
-      answer(ack, () => {
+      answer(ack, async () => {
         const leaving = current();
         detach();
         leaving.leave(user.id);
+        // The home screen shows the results next, and the last hand should be in there. It is not worth a long wait.
+        await Promise.race([tables.stored(leaving.id), setTimeout(1000, undefined, { ref: false })]);
         return {};
       }),
     );

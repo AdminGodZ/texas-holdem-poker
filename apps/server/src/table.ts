@@ -54,8 +54,8 @@ export class TableError extends Error {}
 export interface Listener {
   state: (view: TableView) => void;
   reaction: (event: { seat: number; reaction: Reaction }) => void;
-  /** The host took this person's seat away. Nothing else follows. */
-  removed: () => void;
+  /** This person has no seat any more, for the given reason. Nothing else follows. */
+  closed: (reason: string) => void;
 }
 
 const BOT_NAMES = [
@@ -88,6 +88,9 @@ const PAUSE = {
 
 const MISSED_TURNS_ALLOWED = 2;
 
+/** How long the others wait for a host who lost the connection before one of them takes over. */
+const HOST_GONE_MS = 60_000;
+
 export class Table {
   readonly id: string;
   private settings: TableSettings;
@@ -99,6 +102,9 @@ export class Table {
   private readonly gone: Map<string, number>;
   private readonly listeners = new Map<string, Set<Listener>>();
   private hostId: string | null;
+  /** The real host, while someone else stands in for them. */
+  private absentHostId: string | null = null;
+  private hostTimer: NodeJS.Timeout | null = null;
   private started: boolean;
   private button: number | null;
   private handNumber: number;
@@ -120,24 +126,27 @@ export class Table {
     this.id = snapshot.id;
     this.settings = snapshot.settings;
     this.hooks = hooks;
-    this.hostId = snapshot.hostId;
     this.started = snapshot.started;
     this.pausedAt = snapshot.paused ? Date.now() : null;
     this.button = snapshot.button;
     this.handNumber = snapshot.handNumber;
     this.seats = snapshot.seats.map((s) => s && { ...s, missedTurns: 0, leaving: false });
     this.gone = new Map(Object.entries(snapshot.gone ?? {}));
+    // Whoever was only waiting for a seat is not stored, and a table without a host could never go on.
+    const people = snapshot.seats.flatMap((s) => (s?.kind === 'human' ? [s.id] : []));
+    this.hostId = people.find((id) => id === snapshot.hostId) ?? people[0] ?? null;
   }
 
   static create(id: string, host: User, settings: TableSettings, bots: readonly BotLevel[], hooks: TableHooks): Table {
     const table = new Table(
       {
-        id, settings, hostId: host.id, started: false, button: null, handNumber: 0,
+        id, settings, hostId: null, started: false, button: null, handNumber: 0,
         seats: new Array<null>(SEAT_COUNT).fill(null),
       },
       hooks,
     );
     table.seats[0] = table.person(host);
+    table.hostId = host.id;
     // Seat opponents in pairs. With an odd count one sits directly opposite the host.
     const order = bots.length % 2 === 1 ? SEATING_ORDER.slice(1) : [3, 5, 1, 7, 2, 6];
     bots.forEach((level, i) => {
@@ -160,13 +169,45 @@ export class Table {
       occupant.away = false;
       occupant.missedTurns = 0;
     }
+    if (user.id === this.absentHostId) {
+      this.hostId = user.id;
+      this.absentHostId = null;
+    }
+    this.watchHost();
     this.changed();
     return () => {
       own.delete(listener);
       if (own.size === 0 && this.listeners.get(user.id) === own) this.listeners.delete(user.id);
       if (this.listeners.size === 0) this.idleSince = Date.now();
+      this.watchHost();
       this.publish();
     };
+  }
+
+  /**
+   * Someone has to deal, start a new game and take away empty seats. If the host stays disconnected, the next
+   * person does that until they are back.
+   */
+  private watchHost(): void {
+    const needed = !this.closed && this.listeners.size > 0 && this.hostId !== null && !this.listeners.has(this.hostId);
+    if (!needed) {
+      if (this.hostTimer) clearTimeout(this.hostTimer);
+      this.hostTimer = null;
+      return;
+    }
+    this.hostTimer ??= setTimeout(() => {
+      this.hostTimer = null;
+      this.absentHostId ??= this.hostId;
+      this.hostId = this.nextHost();
+      this.save();
+      this.changed();
+    }, HOST_GONE_MS);
+  }
+
+  /** Whoever sits down first and is connected. If nobody is, anyone who still has a seat. */
+  private nextHost(): string | null {
+    const people = [...this.seats, ...this.waiting].filter((o) => o?.kind === 'human' && !o.leaving);
+    return (people.find((o) => this.listeners.has(o!.id)) ?? people[0])?.id ?? null;
   }
 
   private sit(user: User): void {
@@ -190,9 +231,7 @@ export class Table {
 
   leave(userId: string): void {
     const occupant = this.find(userId);
-    if (!occupant) return;
-    this.listeners.delete(userId);
-    this.remove(occupant);
+    if (occupant) this.dismiss(occupant, problems.left);
   }
 
   removeSeat(byUserId: string, seat: number): void {
@@ -200,10 +239,15 @@ export class Table {
     const occupant = this.seats[seat];
     if (!occupant) throw new TableError(problems.seatEmpty);
     if (occupant.id === byUserId) throw new TableError(problems.ownSeat);
+    this.dismiss(occupant, problems.removed);
+  }
+
+  /** Every browser tab of someone who lost their seat has to know, or it would show an old picture forever. */
+  private dismiss(occupant: Occupant, reason: string): void {
     const listeners = this.listeners.get(occupant.id) ?? [];
     this.listeners.delete(occupant.id);
     this.remove(occupant);
-    for (const listener of listeners) listener.removed();
+    for (const listener of listeners) listener.closed(reason);
   }
 
   addBot(byUserId: string, seat: number, level: BotLevel): void {
@@ -222,9 +266,8 @@ export class Table {
     const inHand = this.hand?.players.some((p) => p.seat === seat);
     if (seat >= 0 && !inHand) this.seats[seat] = null;
 
-    if (this.hostId === occupant.id) {
-      this.hostId = [...this.seats, ...this.waiting].find((o) => o?.kind === 'human' && !o.leaving)?.id ?? null;
-    }
+    if (this.absentHostId === occupant.id) this.absentHostId = null;
+    if (this.hostId === occupant.id) this.hostId = this.nextHost();
     if (this.hostId === null) {
       // Nobody is left to finish the hand, so it counts as folded.
       if (this.hand && this.hand.phase !== 'complete') this.record(this.hand);
@@ -232,6 +275,7 @@ export class Table {
       this.hooks.empty();
       return;
     }
+    this.watchHost();
     this.save();
     if (inHand && this.turn && this.hand?.toAct === seat) this.act({ type: 'fold' });
     else this.changed();
@@ -285,7 +329,7 @@ export class Table {
     this.pausedAt = paused ? Date.now() : null;
     this.schedule();
     this.save();
-    this.changed();
+    this.skipAway();
   }
 
   /** Nobody should be stuck at a paused table because the host lost the connection or went home. */
@@ -329,7 +373,14 @@ export class Table {
     occupant.away = away;
     occupant.missedTurns = 0;
     this.save();
-    this.changed();
+    this.skipAway();
+  }
+
+  /** Nobody has to watch the clock of someone who has just said they are not here. During a pause that has to wait. */
+  private skipAway(): void {
+    const acting = this.turn && this.hand && this.seats[this.hand.toAct!];
+    if (acting?.away && this.pausedAt === null) this.act(this.passiveMove(this.hand!));
+    else this.changed();
   }
 
   // --- The hand -------------------------------------------------------------
@@ -370,14 +421,17 @@ export class Table {
     this.after(ms * this.hooks.pace, step);
   }
 
-  /** Clears out leavers and seats people who are waiting. Only safe between hands. */
+  /**
+   * Clears out leavers and seats people who are waiting. Bots make room, but one that is still in the game
+   * does not have to go for somebody without chips. Only safe between hands.
+   */
   private tidy(): void {
     this.seats.forEach((occupant, seat) => {
       if (occupant?.leaving) this.seats[seat] = null;
     });
     for (const person of this.waiting.splice(0)) {
       const bots = this.seats.flatMap((o, at) => (o?.kind === 'bot' ? [{ at, out: o.stack === 0 }] : []));
-      const seat = this.freeSeat() ?? (bots.find((bot) => bot.out) ?? bots[0])?.at ?? -1;
+      const seat = this.freeSeat() ?? (bots.find((bot) => bot.out) ?? (person.stack > 0 ? bots[0] : undefined))?.at ?? -1;
       if (seat < 0) this.waiting.push(person);
       else this.seats[seat] = person;
     }
@@ -638,7 +692,7 @@ export class Table {
     const present = this.seats.filter((o) => o !== null);
     return {
       id: this.id,
-      hostName: present.find((o) => o.id === this.hostId)?.name ?? '',
+      hostName: (this.hostId && this.find(this.hostId)?.name) ?? '',
       players: present.length,
       phase: this.phase,
     };
@@ -653,15 +707,16 @@ export class Table {
     return {
       id: this.id,
       settings: this.settings,
-      hostId: this.hostId,
+      hostId: this.absentHostId ?? this.hostId,
       started: this.started,
       paused: this.pausedAt !== null,
       button: this.button,
       handNumber: this.handNumber,
       seats: this.seats.map((o) =>
-        o && !o.leaving ? { id: o.id, name: o.name, kind: o.kind, level: o.level, stack: o.stack, away: o.away } : null,
+        // Whoever only missed their turns is back as soon as they connect again.
+        o && !o.leaving ? { id: o.id, name: o.name, kind: o.kind, level: o.level, stack: o.stack, away: o.away && o.missedTurns === 0 } : null,
       ),
-      gone: Object.fromEntries(this.gone),
+      gone: Object.fromEntries([...this.gone, ...this.waiting.map((o) => [o.id, o.stack] as const)]),
     };
   }
 
@@ -669,6 +724,7 @@ export class Table {
     this.closed = true;
     this.next = null;
     this.schedule();
+    this.watchHost();
   }
 
   private save(): void {

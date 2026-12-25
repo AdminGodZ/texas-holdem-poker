@@ -35,6 +35,7 @@ const de: Record<keyof typeof problems, string> = {
   notAtTable: 'Du sitzt an keinem Tisch.',
   gone: 'Diesen Tisch gibt es nicht mehr.',
   removed: 'Der Gastgeber hat dich vom Tisch entfernt.',
+  left: 'Du hast diesen Tisch in einem anderen Fenster verlassen.',
   unreachable: 'Der Spielserver ist nicht erreichbar. Überprüfe deine Verbindung und versuche es erneut.',
   noReply: 'Der Spielserver antwortet nicht. Versuche es gleich noch einmal.',
   timeout: 'Der Spielserver antwortet nicht. Überprüfe deine Verbindung.',

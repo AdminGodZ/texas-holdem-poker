@@ -40,7 +40,7 @@ export function shownText(shown: ShownHand, language: Language): string {
 
 /** Only the kind of hand, for places where "Full house, kings over fours" does not fit. The cards show the rest. */
 export function shortText(shown: ShownHand, language: Language): string {
-  const text = shownText(shown, language).split(',')[0]!.replace(/^\w+-high /, '');
+  const text = shownText(shown, language).split(',')[0]!.replace(/^\w+-high |^Ein (?=Paar)/, '');
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 

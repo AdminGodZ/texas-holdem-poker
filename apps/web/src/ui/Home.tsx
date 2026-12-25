@@ -79,7 +79,7 @@ export function Home({ account, onAccount, invited, notice, onRetry }: Props) {
           >
             {account && page === 'menu' && (
               <button type="button" aria-label={`${t.account}, ${account.username}`} className="profile" onClick={() => go('account')}>
-                <Portrait seat={0} />{account.username}<Icon name="back" />
+                <Portrait seat={0} /><span>{account.username}</span><Icon name="back" />
               </button>
             )}
             <div className="home-column" data-page={page}>

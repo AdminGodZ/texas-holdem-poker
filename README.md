@@ -13,7 +13,7 @@ Texas Hold'em in the browser, with friends, bots or both. Free, with play money.
 - The fourth board card spins in a beam of light. The last one is held up in the dark and smashed down so hard that the wind of it lifts every other card off the table
 - A four-colour deck for telling suits apart, and a calm mode without camera moves and flashes
 
-Made for desktop browsers. Tested in Chromium and Firefox.
+Made for desktop browsers. Tested in Chromium, Firefox and WebKit, the engine of Safari.
 
 Use **EN** or **DE** on the home screen, or switch languages in **Settings** during a hand. Each browser remembers its own choice. Quiet piano, bass and pedal steel continue from the home screen through every hand. Music starts at 15%. Set it to zero to silence the score and thunder while keeping cards, chips, reminders and the big moments, which follow the Effects slider.
 

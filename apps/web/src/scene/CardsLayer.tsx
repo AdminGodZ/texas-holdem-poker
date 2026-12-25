@@ -197,7 +197,8 @@ function cardItems(view: TableView, layout: Layout): Item[] {
         look: mine && folded ? 'dim' : look(card),
         lights: folded ? 0 : PACE.callWinner,
         mine,
-        z: mine ? 30 + i : open ? 20 + i : 10 + i,
+        // On a phone, cards that are shown can overlap. Those of a winner lie on top.
+        z: (mine ? 30 : !open ? 10 : winners.has(seat.seat) ? 23 : 20) + i,
         sweep: 5 + turn * 2 + i,
       });
     });
