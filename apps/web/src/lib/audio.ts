@@ -10,12 +10,12 @@ interface Entry {
 
 /** Sounds with several takes are asked for by family, and a different take plays each time. */
 export type SoundName =
-  | 'card-deal' | 'card-flip' | 'card-place' | 'card-fold' | 'card-gather' | 'card-slam' | 'river-lift' | 'river-lift-long' | 'river-boom' | 'shuffle' | 'chips-bet' | 'chips-raise' | 'chips-all-in' | 'chips-collect' | 'chips-win'
+  | 'card-deal' | 'card-flip' | 'card-fold' | 'card-gather' | 'turn-lift' | 'turn-land' | 'card-slam' | 'river-lift' | 'river-lift-long' | 'river-boom' | 'river-quake' | 'shuffle' | 'chips-bet' | 'chips-raise' | 'chips-all-in' | 'chips-collect' | 'chips-win'
   | 'check' | 'ui-tap' | 'ui-open' | 'ui-error' | 'your-turn' | 'time-low' | 'all-in' | 'river-tension' | 'win-small' | 'win-big' | 'lose'
   | 'thunder';
 
 // The server caches sounds for a day. Change the revision for the manifest and recordings together.
-const soundUrl = (file: string) => `/sounds/${file}?v=3`;
+const soundUrl = (file: string) => `/sounds/${file}?v=5`;
 
 interface PlayOptions {
   /** Seconds until it starts. */
@@ -28,7 +28,7 @@ interface PlayOptions {
 
 /** Paper and clay never sound exactly the same twice, so their speed varies by up to this much. */
 const VARIATION = 0.04;
-const varies = (name: SoundName) => /^(card-(deal|flip|place|fold|gather)|chips|check)/.test(name);
+const varies = (name: SoundName) => /^(card-(deal|flip|fold|gather)|chips|check)/.test(name);
 
 const background = (entry: Entry) => entry.group === 'music' || entry.group === 'ambience';
 
@@ -142,14 +142,14 @@ class Audio {
     }
   }
 
-  /** The music holds its breath around a moment that lies a few seconds ahead, then comes back. */
-  duck(delay: number): void {
+  /** The music sinks to `level` until a moment that lies a few seconds ahead, and comes back a while after it. */
+  duck(until: number, level: number, after: number): void {
     const { context, ducker } = this;
     if (!context || !ducker) return;
-    const at = context.currentTime + delay;
-    ducker.gain.cancelScheduledValues(context.currentTime);
-    ducker.gain.setTargetAtTime(0.15, Math.max(context.currentTime, at - 0.4), 0.12);
-    ducker.gain.setTargetAtTime(1, at + 0.9, 0.7);
+    const now = context.currentTime;
+    ducker.gain.cancelScheduledValues(now);
+    ducker.gain.setTargetAtTime(level, now, until / 5);
+    ducker.gain.setTargetAtTime(1, now + until + after, 0.8);
   }
 
   private applySettings(initial = false): void {

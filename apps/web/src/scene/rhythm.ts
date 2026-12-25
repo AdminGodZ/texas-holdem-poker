@@ -2,8 +2,12 @@ import type { HandView } from '@poker/protocol';
 import { dealt, PACE } from '@poker/protocol/pace';
 import { useEffect, useState } from 'react';
 
-/** Seconds from the last board card leaving the deck until it hits the table. With everyone all in, it is held up for longer. */
-export const riverImpact = (runout: boolean): number => (runout ? PACE.riverAllIn : PACE.river);
+/** The last two board cards do not just get turned over. Each of them has its own way onto the table, see drama.ts. */
+export type Drama = 'turn' | 'river';
+
+/** Seconds from one of them leaving the deck until it hits the table. With everyone all in, the last one is held up for longer. */
+export const impactOf = (drama: Drama, runout: boolean): number =>
+  drama === 'turn' ? PACE.turn : runout ? PACE.riverAllIn : PACE.river;
 
 /** You turn over your own two cards one after the other, once everyone has theirs. */
 export const ownCardOpens = (hand: HandView, players: number, card: number): number =>
@@ -17,8 +21,7 @@ export function boardSeen({ street, runout }: HandView): number {
   switch (street) {
     case 'preflop': return 0;
     case 'flop': return PACE.flopTurn + 2 * PACE.flopGap + PACE.flip * 0.6;
-    case 'turn': return PACE.turnTurn + PACE.flip * 0.7;
-    case 'river': return riverImpact(runout);
+    default: return impactOf(street, runout);
   }
 }
 

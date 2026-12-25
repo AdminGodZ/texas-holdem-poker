@@ -1,7 +1,6 @@
 import type { TableView } from '@poker/protocol';
 import { PACE } from '@poker/protocol/pace';
 import { type Layout, type Point, relativeSeat } from './layout.ts';
-import { riverImpact } from './rhythm.ts';
 
 const VALUES = [5000, 1000, 500, 100, 25, 5, 1] as const;
 type Value = (typeof VALUES)[number];
@@ -102,7 +101,7 @@ export class ChipTable {
   private last = 0;
   private ratio = 1;
   /** Something hit the table. Chips leave the felt and settle again. */
-  private hit: { at: Point; time: number; height: number } | null = null;
+  private hit: { at: Point; time: number; height: number; trembles: number } | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -185,9 +184,10 @@ export class ChipTable {
     this.wake();
   }
 
-  /** The last board card is on its way down and will make every chip jump. */
-  jolt(at: Point, runout: boolean): void {
-    this.hit = { at, time: performance.now() + riverImpact(runout) * 1000, height: runout ? 0.95 : 0.6 };
+  /** A board card is on its way down and will make every chip jump. Heights are in chip widths, times in seconds. */
+  jolt(at: Point, { impact, height, trembles = impact }: { impact: number; height: number; trembles?: number }): void {
+    const now = performance.now();
+    this.hit = { at, time: now + impact * 1000, height, trembles: now + trembles * 1000 };
     this.wake();
   }
 
@@ -255,20 +255,26 @@ export class ChipTable {
   /** How far a chip is off the felt after a hit: one jump and a small bounce, higher up in the pile. */
   private bounce(chip: Chip, size: number): number {
     if (!this.hit) return 0;
-    const { at, time, height } = this.hit;
+    const { at, time, height, trembles } = this.hit;
+    const now = performance.now();
     const distance = Math.hypot(chip.to.x - at.x, chip.to.y - at.y) / size;
-    const t = (performance.now() - time) / 1000 - distance * 0.0025;
-    if (t <= 0) return 0;
+    const t = (now - time) / 1000 - distance * 0.0025;
+    if (t <= 0) {
+      if (now < trembles) return 0;
+      const fear = ((now - trembles) / (time - trembles)) ** 1.7;
+      return Math.abs(Math.sin(now * 0.055 + chip.level * 1.9 + chip.to.x)) * fear * size * 0.05 * (1 + chip.level);
+    }
     const top = height * size * (0.55 + chip.level * 0.22) * Math.max(0.35, 1 - distance / 32);
-    const first = 0.24 + chip.level * 0.018;
-    const second = 0.14;
+    // What is thrown higher stays up longer.
+    const first = 0.16 + 0.1 * Math.sqrt(height) + chip.level * 0.018;
+    const second = first * 0.55;
     const arc = (u: number) => 4 * u * (1 - u);
     if (t < first) return top * arc(t / first);
     return t < first + second ? top * 0.22 * arc((t - first) / second) : 0;
   }
 
   private draw(delta: number): boolean {
-    if (this.hit && performance.now() > this.hit.time + 700) this.hit = null;
+    if (this.hit && performance.now() > this.hit.time + 1100) this.hit = null;
     let moving = this.hit !== null;
     this.chips = this.chips.filter((chip) => {
       chip.time += delta;

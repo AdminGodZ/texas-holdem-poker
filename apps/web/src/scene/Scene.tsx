@@ -2,14 +2,15 @@ import type { TableView } from '@poker/protocol';
 import { PACE } from '@poker/protocol/pace';
 import { memo, type ReactNode, type RefObject, useCallback, useEffect, useRef } from 'react';
 import { useText } from '../i18n/index.ts';
+import { Blast } from './blast.ts';
 import { CardDefs } from './Card.tsx';
 import { type CardSound, CardsLayer } from './CardsLayer.tsx';
 import { type ChipSound, ChipTable } from './chips.ts';
+import { perform } from './drama.ts';
 import { Fireflies } from './Fireflies.tsx';
 import { type Layout, relativeSeat } from './layout.ts';
-import { useLater } from './rhythm.ts';
+import { type Drama, useLater } from './rhythm.ts';
 import { SkyCanvas } from './SkyCanvas.tsx';
-import { motes, slam } from './slam.ts';
 import { TableTop } from './TableTop.tsx';
 
 export type SceneSound = (kind: Parameters<CardSound>[0] | Parameters<ChipSound>[0] | 'thunder', delay: number, from?: number) => void;
@@ -43,6 +44,18 @@ export function Scene({ view, layout, storm, cinema, still, sound, children }: P
   const root = useRef<HTMLDivElement>(null);
   const flash = useRef<HTMLDivElement>(null);
   const chips = useRef<ChipTable>(null);
+  const blast = useRef<Blast>(null);
+  const ground = useRef<HTMLCanvasElement>(null);
+  const air = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (!ground.current || !air.current) return;
+    const effects = new Blast(ground.current, air.current);
+    blast.current = effects;
+    return () => {
+      effects.destroy();
+      blast.current = null;
+    };
+  }, []);
   const { hand, you } = view;
 
   const strike = useCallback(() => {
@@ -50,9 +63,8 @@ export function Scene({ view, layout, storm, cinema, still, sound, children }: P
     sound('thunder', 0.5 + Math.random() * 1.2);
   }, [sound]);
 
-  const throwRiver = useCallback((runout: boolean) => {
-    if (root.current) slam(root.current, layout, runout);
-    chips.current?.jolt(layout.board[4]!, runout);
+  const showDrama = useCallback((drama: Drama, runout: boolean) => {
+    if (root.current) perform(drama, { scene: root.current, chips: chips.current, blast: blast.current }, layout, runout);
   }, [layout]);
 
   // Neither the light nor the fireflies give away who won before the winner is called.
@@ -62,6 +74,7 @@ export function Scene({ view, layout, storm, cinema, still, sound, children }: P
   const goal = winnerPlace ? (winner === you.seat ? winnerPlace.cards : winnerPlace.tag) : null;
   const button = hand ? layout.places[relativeSeat(hand.button, you.seat)]?.button : undefined;
 
+  const size = { width: layout.width, height: layout.height };
   return (
     <div ref={root} className="scene" data-storm={storm || undefined} data-turn={you.legal !== null || undefined} data-still={still || undefined}>
       <CardDefs />
@@ -72,17 +85,18 @@ export function Scene({ view, layout, storm, cinema, still, sound, children }: P
       <div className="table-zoom">
         <TableTop layout={layout} lobby={view.phase === 'lobby'} />
         <Lamp seat={winner ?? hand?.toAct ?? null} mySeat={you.seat} layout={layout} />
+        <canvas ref={ground} className="blast" width={0} style={size} aria-hidden />
         <Chips tableRef={chips} view={view} layout={layout} still={still} sound={sound} />
         {button && (
           <div className="dealer-button" title={t.dealer} style={{ left: button.x, top: button.y, fontSize: 15 * layout.unit }}>
             D
           </div>
         )}
-        <Impact layout={layout} />
-        <CardsLayer view={view} layout={layout} still={still} sound={sound} onRiver={throwRiver} />
+        <CardsLayer view={view} layout={layout} still={still} sound={sound} onDrama={showDrama} />
         {children}
+        <canvas ref={air} className="blast blast-air" width={0} style={size} aria-hidden />
       </div>
-      <div className="hush" />
+      <div className="impact-flash" />
       {!still && goal && <Fireflies goal={goal} horizon={0.3} />}
     </div>
   );
@@ -98,18 +112,6 @@ const Lamp = memo(function Lamp({ seat, mySeat, layout }: { seat: number | null;
   return (
     <div className="lamp" style={{ clipPath: `ellipse(${table.rx}px ${table.ry}px at ${table.x}px ${table.y}px)` }} aria-hidden>
       <div data-wide={place ? undefined : true} style={{ ...size, transform: `translate(${at.x - size.width / 2}px, ${at.y - size.height / 2}px)` }} />
-    </div>
-  );
-});
-
-/** Light and dust under the last board card. Out of sight until it hits the table. */
-const Impact = memo(function Impact({ layout }: { layout: Layout }) {
-  const slot = layout.board[4]!;
-  return (
-    <div className="impact" style={{ left: slot.x, top: slot.y, fontSize: slot.width }} aria-hidden>
-      <div className="impact-glow" />
-      <div className="impact-ring" />
-      {motes.map((i) => <i key={i} className="impact-mote" />)}
     </div>
   );
 });
