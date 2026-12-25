@@ -8,7 +8,7 @@ Texas Hold'em in the browser, with friends, bots or both. Free, with play money.
 - Whoever loses all their chips is out, bots and people alike. The last one with chips wins the game, and the host can start a new one
 - Side pots, all-in run-outs, reactions, moves picked in advance, keyboard control
 - An unhurried deal, card by card, with a lamp that shines on whoever has to decide
-- The fourth board card spins in a beam of light. The last one is held up in the dark and smashed down so hard that the table cracks
+- The fourth board card spins in a beam of light. The last one is held up in the dark and smashed down so hard that the wind of it lifts every other card off the table
 - A four-colour deck for telling suits apart, and a calm mode without camera moves and flashes
 
 Made for desktop browsers. Tested in Chromium and Firefox.

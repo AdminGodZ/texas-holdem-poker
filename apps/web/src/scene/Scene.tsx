@@ -1,3 +1,4 @@
+import type { Suit } from '@poker/engine';
 import type { TableView } from '@poker/protocol';
 import { PACE } from '@poker/protocol/pace';
 import { memo, type ReactNode, type RefObject, useCallback, useEffect, useRef } from 'react';
@@ -64,8 +65,8 @@ export function Scene({ view, layout, storm, cinema, still, sound, children }: P
     sound('thunder', 0.5 + Math.random() * 1.2);
   }, [sound]);
 
-  const showDrama = useCallback((drama: Drama, runout: boolean) => {
-    if (root.current) perform(drama, { scene: root.current, chips: chips.current, blast: blast.current }, layout, runout);
+  const showDrama = useCallback((drama: Drama, suit: Suit, runout: boolean) => {
+    if (root.current) perform(drama, suit, { scene: root.current, chips: chips.current, blast: blast.current }, layout, runout);
   }, [layout]);
 
   // Neither the light nor the fireflies give away who won before the winner is called.

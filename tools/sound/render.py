@@ -64,13 +64,14 @@ def master(name, group, duration, target, synth):
     assert np.isfinite(x).all() and len(x) == samples(duration)
     x = filter_audio(x, lo=29 if x.ndim == 2 else 65)
     # Cut the lift and its room return just before impact.
-    end = len(x) - (samples(.023) if name.startswith(("turn-lift", "river-lift")) else 0)
+    lift = name.startswith(("turn-lift", "river-lift"))
+    end = len(x) - (samples(.029) if lift else 0)
     x[end:] = 0
     x[:end] = taper(x[:end], .001, .015 if end < len(x) else .043)
     slam = name.startswith("card-slam")
     strike = slam or name.startswith("turn-land-")
     if slam:
-        drive = 5.35
+        drive = 5.62
     elif name == "river-quake":
         drive = 4.46
     elif name in REVEALS:
@@ -78,17 +79,22 @@ def master(name, group, duration, target, synth):
     else:
         drive = 1.55
     x = (.59 if name in REVEALS else .68) * np.tanh(drive * x / np.max(abs(x)))
-    # Hand the air and room over to the second layer after the initial crack.
+    # Leave space for the outward gust below the dry paper and palm.
     if slam or name in ("river-boom", "river-quake"):
-        cross = ramp(np.arange(len(x))/SR - .097, .201)[:, None]
+        cross = ramp(np.arange(len(x))/SR - .087, .198)[:, None]
         if slam:
             x *= 1 - .91*cross
         elif name == "river-quake":
             x *= .36 + .64*cross
         else:
-            x *= .12 + .88*cross
+            x *= .173 + .827*cross
     # Saturation can introduce a little dc on asymmetrical attacks.
-    x -= x.mean(axis=0)
+    if lift:
+        # Correct the offset only over the active part, preserving the silent tail.
+        window = taper(np.ones(end), .004, .025)[:, None]
+        x[:end] -= window * (x.sum(axis=0) / window.sum())
+    else:
+        x -= x.mean(axis=0)
     x = taper(x, .00055, .018)
     path = DEST / (name + ".mp3")
     with tempfile.TemporaryDirectory() as directory:
@@ -103,6 +109,8 @@ def master(name, group, duration, target, synth):
             encode(tmp, shifted, rate)
             audio, peak, _ = decode(tmp)
             if strike and abs(audio[:samples(.005)]).max() < .1 * abs(audio).max():
+                continue
+            if lift and abs(audio[-samples(.012):]).max() >= .002:
                 continue
             if abs(audio[0]).max() < .003 and peak <= -1.1:
                 break

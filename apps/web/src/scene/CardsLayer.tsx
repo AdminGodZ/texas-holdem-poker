@@ -1,4 +1,4 @@
-import { byLeftOf, type Card, suitOf } from '@poker/engine';
+import { byLeftOf, type Card, type Suit, suitOf } from '@poker/engine';
 import type { TableView } from '@poker/protocol';
 import { dealGap, dealStart, PACE } from '@poker/protocol/pace';
 import { AnimatePresence, motion, type Transition, useIsPresent } from 'motion/react';
@@ -7,7 +7,6 @@ import { isBeingDealt, isBetweenGames } from '../lib/story.ts';
 import { CardBack, CardFace } from './Card.tsx';
 import { CARD_RATIO, type Layout, type Point, relativeSeat } from './layout.ts';
 import { type Drama, impactOf, ownCardOpens, useLater } from './rhythm.ts';
-import { SUIT_PATHS } from './suits.ts';
 
 /** Where a sound comes from is given as a share of the width of the picture. */
 export type CardSound = (kind: 'deal' | 'flip' | 'fold' | 'gather' | 'turnLift' | 'turnLand' | 'lift' | 'liftLong' | 'slam' | 'boom' | 'quake', delay: number, from: number) => void;
@@ -45,7 +44,7 @@ interface Props {
   still: boolean;
   sound: CardSound;
   /** One of the last two board cards leaves the deck. */
-  onDrama: (drama: Drama, runout: boolean) => void;
+  onDrama: (drama: Drama, suit: Suit, runout: boolean) => void;
 }
 
 /** All cards on the table, dealt from the deck, turned over in place and picked up again at the end. */
@@ -56,6 +55,7 @@ export const CardsLayer = memo(function CardsLayer({ view, layout, still, sound,
 
   const star = items.findLast((item) => item.drama && fresh.has(item.key));
   const { key: starKey, drama } = star ?? { key: undefined, drama: null };
+  const suit = star?.card ? suitOf(star.card) : 'spades';
   const runout = view.hand?.runout === true;
   const performed = useRef<string>(undefined);
   // Before the first paint, or the card would lie open on the table for one frame.
@@ -66,12 +66,12 @@ export const CardsLayer = memo(function CardsLayer({ view, layout, still, sound,
     const impact = still ? 0 : impactOf(drama, runout);
     if (!still) {
       sound(drama === 'turn' ? 'turnLift' : runout ? 'liftLong' : 'lift', 0, 0.5);
-      onDrama(drama, runout);
+      onDrama(drama, suit, runout);
     }
     sound(drama === 'turn' ? 'turnLand' : 'slam', impact, 0.5);
-    // Nothing breaks if nobody can see it.
+    // No wind if nobody can see what it moves.
     if (drama === 'river' && !still) sound(runout ? 'quake' : 'boom', impact, 0.5);
-  }, [starKey, drama, runout, still, sound, onDrama]);
+  }, [starKey, drama, suit, runout, still, sound, onDrama]);
 
   const number = view.hand?.number;
   return (
@@ -293,9 +293,6 @@ function TableCard({ item, layout, dealt: isNew, still }: TableCardProps) {
         <div className="card-lights" aria-hidden>
           <div className="card-dark" />
           {drama === 'turn' && <div className="card-beam" />}
-          {drama === 'turn' && card !== null && (
-            <svg className="card-crest" viewBox="0 0 100 100"><path d={SUIT_PATHS[suitOf(card)]} /><path d={SUIT_PATHS[suitOf(card)]} /></svg>
-          )}
           <div className="card-aura" />
           {drama === 'river' && GHOSTS.map((i) => <div key={i} className="card-ghost"><CardBack /></div>)}
           <div className="card-held">
