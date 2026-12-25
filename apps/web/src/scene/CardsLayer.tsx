@@ -1,7 +1,7 @@
-import type { Card } from '@poker/engine';
+import { byLeftOf, type Card } from '@poker/engine';
 import type { TableView } from '@poker/protocol';
 import { AnimatePresence, motion, type Transition } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { isBeingDealt } from '../lib/story.ts';
 import { CardBack, CardFace } from './Card.tsx';
 import { CARD_RATIO, type Layout, type Point, relativeSeat } from './layout.ts';
@@ -29,7 +29,7 @@ const DEAL_START = 0.35;
 const FIRST_DEAL_START = 1.9;
 
 /** All cards on the table, dealt from the deck, turned over in place and swept away when folded. */
-export function CardsLayer({ view, layout, still, sound }: { view: TableView; layout: Layout; still: boolean; sound: CardSound }) {
+export const CardsLayer = memo(function CardsLayer({ view, layout, still, sound }: { view: TableView; layout: Layout; still: boolean; sound: CardSound }) {
   const items = cardItems(view, layout);
   const fresh = useFreshKeys(items, view);
   useCardSounds(items, fresh, sound);
@@ -43,7 +43,7 @@ export function CardsLayer({ view, layout, still, sound }: { view: TableView; la
       </AnimatePresence>
     </div>
   );
-}
+});
 
 interface Seen {
   view: TableView;
@@ -99,8 +99,7 @@ function cardItems(view: TableView, layout: Layout): Item[] {
   const { hand, you } = view;
   if (!hand) return [];
   const items: Item[] = [];
-  const dealt = view.seats.flatMap((s) => (s?.hand ? [s.seat] : []));
-  const order = [...dealt.filter((s) => s > hand.button), ...dealt.filter((s) => s <= hand.button)];
+  const order = byLeftOf(view.seats.flatMap((s) => (s?.hand ? [s] : [])), hand.button).map((s) => s.seat);
 
   const winners = new Set(hand.result?.payouts.map((p) => p.seat));
   const best = new Set(hand.result?.shown.filter((s) => winners.has(s.seat)).flatMap((s) => s.best));

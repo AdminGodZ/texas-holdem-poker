@@ -9,7 +9,7 @@ import { ask, closeSocket } from '../lib/connection.ts';
 import { navigate, readTableCode, tablePath } from '../lib/route.ts';
 import { updateSettings, useSettings } from '../lib/settings.ts';
 import { Portrait } from '../scene/Portrait.tsx';
-import { Button, Field, Icon, IconButton, messageOf, Problem } from './bits.tsx';
+import { Button, Field, Icon, IconButton, type IconName, messageOf, Problem } from './bits.tsx';
 import { RankingsDialog } from './Rankings.tsx';
 import { LanguageSwitch, SettingsDialog } from './Settings.tsx';
 import { TableSetup } from './TableSetup.tsx';
@@ -31,7 +31,7 @@ export function Home({ account, onAccount, invited, notice, onRetry }: Props) {
   const t = useText();
   const { muted } = useSettings();
   const [page, setPage] = useState<Page>('menu');
-  const [window, setWindow] = useState<'settings' | 'rankings' | null>(null);
+  const [dialog, setDialog] = useState<'settings' | 'rankings' | null>(null);
   const go = (next: Page) => {
     audio.play('ui-open');
     setPage(next);
@@ -64,8 +64,8 @@ export function Home({ account, onAccount, invited, notice, onRetry }: Props) {
       <div className="home-corner">
         <LanguageSwitch compact />
         <IconButton icon={muted ? 'muted' : 'sound'} label={muted ? t.soundOn : t.soundOff} onClick={() => updateSettings({ muted: !muted })} />
-        <IconButton icon="cards" label={t.rankings} onClick={() => setWindow('rankings')} />
-        <IconButton icon="settings" label={t.settings} onClick={() => setWindow('settings')} />
+        <IconButton icon="cards" label={t.rankings} onClick={() => setDialog('rankings')} />
+        <IconButton icon="settings" label={t.settings} onClick={() => setDialog('settings')} />
       </div>
       {/* Keep the logo, actions and their layout together until the outgoing screen is invisible. */}
       <AnimatePresence mode="wait" initial={false}>
@@ -91,8 +91,8 @@ export function Home({ account, onAccount, invited, notice, onRetry }: Props) {
           </motion.div>
         )}
       </AnimatePresence>
-      {window === 'settings' && <SettingsDialog onClose={() => setWindow(null)} />}
-      {window === 'rankings' && <RankingsDialog onClose={() => setWindow(null)} />}
+      {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
+      {dialog === 'rankings' && <RankingsDialog onClose={() => setDialog(null)} />}
     </motion.main>
   );
 }
@@ -109,7 +109,7 @@ function Menu({ intro, children }: { intro: string; children: ReactNode }) {
 function MenuItem({ title, detail, icon, onClick }: {
   title: string;
   detail?: string;
-  icon: Parameters<typeof Icon>[0]['name'];
+  icon: IconName;
   onClick: () => void;
 }) {
   return (

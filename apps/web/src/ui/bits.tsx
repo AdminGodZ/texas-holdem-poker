@@ -20,7 +20,9 @@ const ICONS = {
   away: 'M8.5 5.5v13M15.5 5.5v13',
 } as const;
 
-export function Icon({ name }: { name: keyof typeof ICONS }) {
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name }: { name: IconName }) {
   return (
     <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d={ICONS[name]} />
@@ -46,7 +48,7 @@ export function Button({ look = 'plum', className = '', onClick, ...rest }: Butt
   );
 }
 
-export function IconButton({ icon, label, ...rest }: { icon: keyof typeof ICONS; label: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
+export function IconButton({ icon, label, ...rest }: { icon: IconName; label: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button type="button" className="icon-button" aria-label={label} title={label} {...rest}>
       <Icon name={icon} />
