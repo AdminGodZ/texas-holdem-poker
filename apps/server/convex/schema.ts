@@ -7,6 +7,7 @@ export const tableState = v.object({
   settings: v.object({ startingChips: v.number(), smallBlind: v.number(), turnSeconds: v.number() }),
   hostId: v.union(v.string(), v.null()),
   started: v.boolean(),
+  paused: v.optional(v.boolean()),
   button: v.union(v.number(), v.null()),
   handNumber: v.number(),
   seats: v.array(

@@ -1,4 +1,6 @@
+import type { TableSettings } from '@poker/protocol';
 import { problems } from '@poker/protocol/messages';
+import { TURN_SECONDS } from '@poker/protocol/options';
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from 'react';
 import { useText } from '../i18n/index.ts';
 import { audio } from '../lib/audio.ts';
@@ -17,7 +19,8 @@ const ICONS = {
   muted: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5',
   settings: 'M4 7.5h9M17.5 7.5H20M4 16.5h2.5M11 16.5h9M15.2 9.7a2.2 2.2 0 100-4.4 2.2 2.2 0 000 4.4zM8.7 18.7a2.2 2.2 0 100-4.4 2.2 2.2 0 000 4.4z',
   smile: 'M12 20.5a8.5 8.5 0 100-17 8.5 8.5 0 000 17zM8.5 14c.8 1.3 2 2 3.5 2s2.7-.7 3.5-2M9 9.5v.6M15 9.5v.6',
-  away: 'M8.5 5.5v13M15.5 5.5v13',
+  pause: 'M8.5 5.5v13M15.5 5.5v13',
+  away: 'M5 9.5h11v4.7a4.6 4.6 0 01-4.6 4.6H9.6A4.6 4.6 0 015 14.2zM16 11h1.4a2.4 2.4 0 010 4.8h-1.7M8.5 3.8v2.4M12.5 3.8v2.4',
   less: 'M6 12h12',
   more: 'M6 12h12M12 6v12',
 } as const;
@@ -91,16 +94,17 @@ export function Dialog({ title, onClose, children, wide = false }: { title: stri
 
 interface ChoiceProps<T extends string | number> {
   label: string;
+  hint?: string | undefined;
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
 }
 
 /** One pick out of a few, all visible at once. */
-export function Choice<T extends string | number>({ label, options, value, onChange }: ChoiceProps<T>) {
+export function Choice<T extends string | number>({ label, hint, options, value, onChange }: ChoiceProps<T>) {
   const name = useId();
   return (
-    <fieldset className="choice">
+    <fieldset className="choice" aria-describedby={hint ? `${name}-hint` : undefined}>
       <legend>{label}</legend>
       <div>
         {options.map((option) => (
@@ -118,8 +122,16 @@ export function Choice<T extends string | number>({ label, options, value, onCha
           </label>
         ))}
       </div>
+      {hint && <small id={`${name}-hint`}>{hint}</small>}
     </fieldset>
   );
+}
+
+type TurnSeconds = TableSettings['turnSeconds'];
+
+export function TurnTimer({ hint, value, onChange }: { hint?: string; value: TurnSeconds; onChange: (value: TurnSeconds) => void }) {
+  const t = useText();
+  return <Choice label={t.timer} hint={hint} options={TURN_SECONDS.map((seconds) => ({ value: seconds, label: `${seconds} s` }))} value={value} onChange={onChange} />;
 }
 
 export function Slider({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {

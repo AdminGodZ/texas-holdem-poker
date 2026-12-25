@@ -22,6 +22,12 @@ test('uses the browser language and remembers the language and music chosen in s
   await page.close();
 });
 
+test('keeps browsers from translating the page, which would freeze chips and clocks', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('translate', 'no');
+  await expect(page.locator('meta[name="google"]')).toHaveAttribute('content', 'notranslate');
+});
+
 test('lowers the old music default while keeping custom volume and deck settings', async ({ page }) => {
   await page.goto('/');
   for (const [old, expected] of [[0.55, 15], [0.3, 30], [0, 0]] as const) {

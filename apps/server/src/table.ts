@@ -28,6 +28,8 @@ export interface TableSnapshot {
   settings: TableSettings;
   hostId: string | null;
   started: boolean;
+  /** Tables stored by older versions do not have it. */
+  paused?: boolean;
   button: number | null;
   handNumber: number;
   seats: (Pick<Occupant, 'id' | 'name' | 'kind' | 'level' | 'stack' | 'away'> | null)[];
@@ -88,7 +90,7 @@ const MISSED_TURNS_ALLOWED = 2;
 
 export class Table {
   readonly id: string;
-  readonly settings: TableSettings;
+  private settings: TableSettings;
   private readonly hooks: TableHooks;
   private readonly seats: (Occupant | null)[];
   /** People watching until a seat is free. Bots give up theirs as soon as the current hand is over. */
@@ -105,7 +107,12 @@ export class Table {
   private readonly habits = new Habits();
   private turn: { id: number; endsAt: number; totalMs: number } | null = null;
   private lastTurnId = 0;
+  /** What the table does next by itself, such as dealing a card, and when. It waits while the game is paused. */
+  private next: { at: number; step: () => void } | null = null;
   private timer: NodeJS.Timeout | null = null;
+  private pausedAt: number | null;
+  /** How long the game has been paused in total. */
+  private pausedFor = 0;
   private closed = false;
   private idleSince = Date.now();
 
@@ -115,6 +122,7 @@ export class Table {
     this.hooks = hooks;
     this.hostId = snapshot.hostId;
     this.started = snapshot.started;
+    this.pausedAt = snapshot.paused ? Date.now() : null;
     this.button = snapshot.button;
     this.handNumber = snapshot.handNumber;
     this.seats = snapshot.seats.map((s) => s && { ...s, missedTurns: 0, leaving: false });
@@ -241,6 +249,7 @@ export class Table {
   }
 
   playerActs(userId: string, turnId: number, action: Action): void {
+    if (this.pausedAt !== null) throw new TableError(problems.paused);
     const seat = this.seats.findIndex((o) => o?.id === userId);
     if (!this.turn || !this.hand || seat < 0 || this.hand.toAct !== seat || this.turn.id !== turnId) {
       throw new TableError(problems.late);
@@ -265,6 +274,41 @@ export class Table {
     this.button = null;
     this.save();
     this.changed();
+  }
+
+  /** Stops the dealer, the bots and every clock, or lets them carry on exactly where they stopped. */
+  setPaused(byUserId: string, paused: boolean): void {
+    if (paused) this.requireHost(byUserId);
+    else if (!this.mayResume(byUserId)) throw new TableError(problems.host);
+    if (paused === (this.pausedAt !== null)) return;
+    if (this.pausedAt !== null) this.pausedFor += Date.now() - this.pausedAt;
+    this.pausedAt = paused ? Date.now() : null;
+    this.schedule();
+    this.save();
+    this.changed();
+  }
+
+  /** Nobody should be stuck at a paused table because the host lost the connection or went home. */
+  private mayResume(userId: string): boolean {
+    return userId === this.hostId || this.hostId === null || !this.listeners.has(this.hostId);
+  }
+
+  /**
+   * Changes how long everyone may think, also in the middle of a hand. Whoever is thinking right now gets
+   * the longer time at once. A shorter one waits for the next turn, so it never cuts anybody off.
+   */
+  setTurnSeconds(byUserId: string, turnSeconds: TableSettings['turnSeconds']): void {
+    this.requireHost(byUserId);
+    this.settings = { ...this.settings, turnSeconds };
+    this.save();
+    const { turn, hand } = this;
+    const thinking = turn && hand ? this.seats[hand.toAct!] : null;
+    const extra = turn ? turnSeconds * 1000 - turn.totalMs : 0;
+    if (turn && thinking?.kind === 'human' && extra > 0) {
+      this.turn = { id: turn.id, endsAt: turn.endsAt + extra, totalMs: turn.totalMs + extra };
+      this.waitFor(thinking, this.turn.endsAt);
+    }
+    this.publish();
   }
 
   react(userId: string, reaction: Reaction): void {
@@ -293,19 +337,33 @@ export class Table {
   /** Tells everyone what changed and deals the next hand if the table was waiting for that. */
   private changed(): void {
     if (this.closed) return;
-    if (!this.hand && !this.timer && this.started) this.nextHand();
+    if (!this.hand && !this.next && this.started && this.pausedAt === null) this.nextHand();
     else {
       if (!this.hand) this.tidy();
       this.publish();
     }
   }
 
+  /** The time at this table. It stands still while the game is paused. */
+  private now(): number {
+    return (this.pausedAt ?? Date.now()) - this.pausedFor;
+  }
+
   private after(ms: number, step: () => void): void {
+    this.next = { at: this.now() + ms, step };
+    this.schedule();
+  }
+
+  private schedule(): void {
     if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    const { next } = this;
+    if (!next || this.pausedAt !== null) return;
     this.timer = setTimeout(() => {
       this.timer = null;
-      if (!this.closed) step();
-    }, ms);
+      this.next = null;
+      if (!this.closed) next.step();
+    }, next.at - this.now());
   }
 
   private pause(ms: number, step: () => void): void {
@@ -376,7 +434,7 @@ export class Table {
     }
 
     const totalMs = this.settings.turnSeconds * 1000;
-    this.turn = { id: ++this.lastTurnId, endsAt: Date.now() + totalMs, totalMs };
+    this.turn = { id: ++this.lastTurnId, endsAt: this.now() + totalMs, totalMs };
     this.publish();
     if (occupant.kind === 'bot') {
       // Simulating deals takes thousands of random numbers. Unlike the shuffle, they do not have to be unpredictable.
@@ -385,8 +443,12 @@ export class Table {
       this.pause(this.thinkingTime(hand, action), () => this.act(action));
       return;
     }
-    // A short grace period makes up for the time the last click needs to arrive.
-    this.after(totalMs + 400, () => this.turnRanOut(occupant));
+    this.waitFor(occupant, this.turn.endsAt);
+  }
+
+  /** A short grace period makes up for the time the last click needs to arrive. */
+  private waitFor(occupant: Occupant, endsAt: number): void {
+    this.after(endsAt - this.now() + 400, () => this.turnRanOut(occupant));
   }
 
   /** Bots take longer over decisions that matter, so they do not all act at the same rhythm. */
@@ -483,7 +545,7 @@ export class Table {
   }
 
   private get phase(): TableView['phase'] {
-    return this.hand ? 'playing' : !this.started ? 'lobby' : this.over ? 'over' : 'paused';
+    return this.hand ? 'playing' : !this.started ? 'lobby' : this.over ? 'over' : 'waiting';
   }
 
   /** Someone is out of chips, and either one player has them all or only bots are left. */
@@ -531,6 +593,7 @@ export class Table {
     return {
       id: this.id,
       phase: this.phase,
+      paused: this.pausedAt !== null,
       settings: this.settings,
       seats,
       hand: hand && {
@@ -544,7 +607,7 @@ export class Table {
         toAct: this.turn ? hand.toAct : null,
         turn: this.turn && {
           id: this.turn.id,
-          remainingMs: Math.max(0, this.turn.endsAt - Date.now()),
+          remainingMs: Math.max(0, this.turn.endsAt - this.now()),
           totalMs: this.turn.totalMs,
         },
         runout: isRunout(hand),
@@ -555,6 +618,7 @@ export class Table {
         seat: seat < 0 ? null : seat,
         queue: occupant && seat < 0 ? this.waiting.indexOf(occupant) + 1 : null,
         isHost: userId === this.hostId,
+        mayResume: this.mayResume(userId),
         away: occupant?.away ?? false,
         out: occupant?.stack === 0 && (!me || hand?.phase === 'complete'),
         holding: me && hand && !me.folded ? describeHand(me.hole, hand.board) : null,
@@ -591,6 +655,7 @@ export class Table {
       settings: this.settings,
       hostId: this.hostId,
       started: this.started,
+      paused: this.pausedAt !== null,
       button: this.button,
       handNumber: this.handNumber,
       seats: this.seats.map((o) =>
@@ -602,8 +667,8 @@ export class Table {
 
   close(): void {
     this.closed = true;
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
+    this.next = null;
+    this.schedule();
   }
 
   private save(): void {

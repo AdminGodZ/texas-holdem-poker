@@ -21,6 +21,7 @@ export const problems = {
   seatTaken: 'That seat is taken.',
   players: 'You need at least two players. Add a bot or invite a friend.',
   late: 'It is not your turn any more.',
+  paused: 'The game is paused.',
   notSeated: 'You do not have a seat at this table.',
   notOver: 'This game is not over yet.',
   sit: 'Take a seat first.',

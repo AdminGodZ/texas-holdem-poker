@@ -1,16 +1,21 @@
 import { parseCards } from '@poker/engine';
+import type { TableSettings } from '@poker/protocol';
+import { type ReactNode, startTransition, useOptimistic, useState } from 'react';
 import { useText } from '../i18n/index.ts';
+import { ask } from '../lib/connection.ts';
 import { updateSettings, useSettings } from '../lib/settings.ts';
 import { MiniCard } from '../scene/Card.tsx';
-import { Dialog, Slider, Toggle } from './bits.tsx';
+import { Dialog, messageOf, Problem, Slider, Toggle, TurnTimer } from './bits.tsx';
 
 const SAMPLE = parseCards('As Kh Qc Jd');
 
-export function SettingsDialog({ onClose }: { onClose: () => void }) {
+/** Your own preferences. A table can add what the host decides for everyone. */
+export function SettingsDialog({ onClose, children }: { onClose: () => void; children?: ReactNode }) {
   const t = useText();
   const settings = useSettings();
   return (
     <Dialog title={t.settings} onClose={onClose}>
+      {children}
       <LanguageSwitch />
       <Toggle label={t.sound} checked={!settings.muted} onChange={(on) => updateSettings({ muted: !on })} />
       <Slider label={t.effects} value={settings.effects} onChange={(effects) => updateSettings({ effects })} />
@@ -29,6 +34,29 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         onChange={(on) => updateSettings({ motion: on ? 'calm' : 'full' })}
       />
     </Dialog>
+  );
+}
+
+/** Lets the host change how long everyone may think, without interrupting the game. */
+export function HostTimer({ seconds }: { seconds: TableSettings['turnSeconds'] }) {
+  const t = useText();
+  // The pick shows at once. If the server does not accept it, it jumps back by itself.
+  const [shown, show] = useOptimistic(seconds);
+  const [problem, setProblem] = useState<string | null>(null);
+  const change = (turnSeconds: TableSettings['turnSeconds']) => startTransition(async () => {
+    show(turnSeconds);
+    setProblem(null);
+    try {
+      await ask((socket, ack) => socket.emit('table:turn-seconds', { turnSeconds }, ack));
+    } catch (error) {
+      setProblem(messageOf(error));
+    }
+  });
+  return (
+    <div className="host-timer">
+      <TurnTimer hint={t.timerHint} value={shown} onChange={change} />
+      <Problem>{problem}</Problem>
+    </div>
   );
 }
 

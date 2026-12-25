@@ -72,6 +72,8 @@ export type Act = z.infer<typeof actSchema>;
 
 export const addBotSchema = z.object({ seat: z.number().int().min(0).max(SEAT_COUNT - 1), level: z.enum(BOT_LEVELS) });
 export const removeSeatSchema = z.object({ seat: z.number().int().min(0).max(SEAT_COUNT - 1) });
+export const turnSecondsSchema = createTableSchema.pick({ turnSeconds: true });
+export const pauseSchema = z.object({ paused: z.boolean() });
 export const awaySchema = z.object({ away: z.boolean() });
 export const reactSchema = z.object({ reaction: z.enum(REACTIONS) });
 
@@ -117,10 +119,12 @@ export interface HandView {
 export interface TableView {
   id: string;
   /**
-   * lobby: not started. paused: started, but not enough players right now. over: whoever loses all chips is
+   * lobby: not started. waiting: started, but not enough players right now. over: whoever loses all chips is
    * out, and now either one player has everything or only bots are left.
    */
-  phase: 'lobby' | 'playing' | 'paused' | 'over';
+  phase: 'lobby' | 'playing' | 'waiting' | 'over';
+  /** The host stopped the game for everyone. No clock runs and nobody can act until it goes on. */
+  paused: boolean;
   settings: TableSettings;
   seats: (SeatView | null)[];
   hand: HandView | null;
@@ -132,6 +136,8 @@ export interface TableView {
     /** Place in the queue for a seat, starting at 1. */
     queue: number | null;
     isHost: boolean;
+    /** The host, or anyone while the host is not connected, so a paused table is never stuck. */
+    mayResume: boolean;
     away: boolean;
     /** You lost everything and are out until a new game starts. */
     out: boolean;
@@ -159,6 +165,8 @@ export interface ClientToServerEvents {
   'table:act': (input: Act, ack: Ack) => void;
   'table:restart': (ack: Ack) => void;
   'table:away': (input: { away: boolean }, ack: Ack) => void;
+  'table:pause': (input: z.infer<typeof pauseSchema>, ack: Ack) => void;
+  'table:turn-seconds': (input: z.infer<typeof turnSecondsSchema>, ack: Ack) => void;
   'table:add-bot': (input: z.infer<typeof addBotSchema>, ack: Ack) => void;
   'table:remove-seat': (input: z.infer<typeof removeSeatSchema>, ack: Ack) => void;
   'table:react': (input: { reaction: Reaction }, ack: Ack) => void;

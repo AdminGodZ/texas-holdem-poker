@@ -164,13 +164,28 @@ test('names your hand only once your cards are turned over', async ({ page }) =>
   for (const card of cards) expect(card).toBeGreaterThan(-0.9);
 });
 
-test('takes a break and comes back', async ({ page }) => {
+test('pauses the whole game against bots, and keeps the picked amount', async ({ page }) => {
   await signUp(page);
-  await startBotGame(page, 3);
-  await page.getByRole('button', { name: 'Take a break' }).click();
-  await expect(page.getByText('You are taking a break')).toBeVisible();
-  await page.getByRole('button', { name: 'I am back' }).click();
-  await expect(page.getByText('You are taking a break')).toBeHidden();
+  await startBotGame(page, 2);
+  await expect(myTurn(page)).toBeVisible({ timeout: 20_000 });
+  await myTurn(page).getByRole('button', { name: 'Pot', exact: true }).click();
+  const amount = page.locator('.raise b');
+  const picked = await amount.textContent();
+  await page.getByRole('button', { name: 'Pause the game' }).click();
+  await expect(page.getByText('The game is paused')).toBeVisible();
+  await expect(myTurn(page)).toBeHidden();
+
+  const left = page.locator('.tag[data-mine] .move b');
+  const before = await left.textContent();
+  await page.keyboard.press('f');
+  await page.waitForTimeout(2500);
+  await expect(left).toHaveText(before!);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(myTurn(page)).toBeVisible();
+  await expect(amount).toHaveText(picked!);
+  await expect(left).not.toHaveText(before!);
+  await page.keyboard.press('r');
+  await expect(myTurn(page)).toBeHidden();
 });
 
 test('only downloads sounds once they are turned on', async ({ page }) => {

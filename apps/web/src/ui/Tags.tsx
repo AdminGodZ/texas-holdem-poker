@@ -101,6 +101,9 @@ function Tag({ view, seat, hand, mine, apart, amounts }: TagProps) {
   const paid = useLater(payout, payout === undefined ? 0 : arrives);
 
   const acting = hand?.toAct === seat.seat && hand.turn;
+  // The host can pause a turn or give it more time. All clocks then start over from what is left.
+  const still = view.paused;
+  const clock = acting ? `${acting.id}-${acting.totalMs}-${still}` : null;
   const last = seat.hand?.lastAction;
   // Whoever loses everything is out for good, but only once the winner has the chips.
   const lost = seat.stack === 0 && (!seat.hand || Boolean(result));
@@ -126,9 +129,9 @@ function Tag({ view, seat, hand, mine, apart, amounts }: TagProps) {
       data-won={won !== undefined || championOf(view)?.seat === seat.seat || undefined}
     >
       {(!mine || apart) && <Portrait seat={seat.seat} />}
-      {acting && !mine && <Ring key={`ring-${acting.id}`} remaining={acting.remainingMs} total={acting.totalMs} />}
+      {acting && !mine && <Ring key={`ring-${clock}`} still={still} remaining={acting.remainingMs} total={acting.totalMs} />}
       {acting && mine ? (
-        <span className="move" data-tone="turn">{t.turn} <Seconds key={acting.id} remaining={acting.remainingMs} /></span>
+        <span className="move" data-tone="turn">{t.turn} <Seconds key={clock} still={still} remaining={acting.remainingMs} /></span>
       ) : (
         <AnimatePresence initial={false}>
           {move && (
@@ -140,7 +143,7 @@ function Tag({ view, seat, hand, mine, apart, amounts }: TagProps) {
       <strong className="tag-stack"><Count value={seat.stack} delay={payout === undefined ? 0 : arrives} /></strong>
       {note && <span key={note} className="tag-note">{note}</span>}
       {mine && hand && <Holding key={`hand-${hand.number}`} view={view} hand={hand} />}
-      {acting && <Clock key={`clock-${acting.id}`} remaining={acting.remainingMs} total={acting.totalMs} />}
+      {acting && <Clock key={`clock-${clock}`} still={still} remaining={acting.remainingMs} total={acting.totalMs} />}
     </div>
   );
 }
@@ -160,9 +163,10 @@ function Holding({ view, hand }: { view: TableView; hand: HandView }) {
 }
 
 /** Recompute from a deadline, including after a background tab stops receiving timers. */
-function Seconds({ remaining }: { remaining: number }) {
+function Seconds({ remaining, still }: { remaining: number; still: boolean }) {
   const [seconds, setSeconds] = useState(() => Math.ceil(remaining / 1000));
   useEffect(() => {
+    if (still) return;
     const end = performance.now() + remaining;
     const tick = setInterval(() => {
       const left = Math.max(0, Math.ceil((end - performance.now()) / 1000));
@@ -170,16 +174,23 @@ function Seconds({ remaining }: { remaining: number }) {
       if (left === 0) clearInterval(tick);
     }, 250);
     return () => clearInterval(tick);
-  }, [remaining]);
+  }, [remaining, still]);
   return <b data-low={seconds <= 5 || undefined}>{seconds}s</b>;
 }
 
+interface ClockProps {
+  remaining: number;
+  total: number;
+  /** The game is paused, so the clock shows what is left without running. */
+  still: boolean;
+}
+
 /** A bar that runs out. It starts where the server's clock was when this turn first showed up. */
-export function Clock({ remaining, total }: { remaining: number; total: number }) {
+export function Clock({ remaining, total, still }: ClockProps) {
   const [start] = useState({ remaining, total });
   return (
     <span
-      className="clock"
+      className="clock" data-still={still || undefined}
       style={{ animationDuration: `${start.total}ms`, animationDelay: `${start.remaining - start.total}ms` }}
       aria-hidden
     />
@@ -187,10 +198,10 @@ export function Clock({ remaining, total }: { remaining: number; total: number }
 }
 
 /** The same clock as a ring around the portrait. Two halves turn out of sight, one after the other. */
-function Ring({ remaining, total }: { remaining: number; total: number }) {
+function Ring({ remaining, total, still }: ClockProps) {
   const [start] = useState({ remaining, total });
   return (
-    <span className="ring" style={{ '--total': `${start.total}ms`, '--since': `${start.remaining - start.total}ms` } as CSSProperties} aria-hidden>
+    <span className="ring" data-still={still || undefined} style={{ '--total': `${start.total}ms`, '--since': `${start.remaining - start.total}ms` } as CSSProperties} aria-hidden>
       <i /><i />
     </span>
   );

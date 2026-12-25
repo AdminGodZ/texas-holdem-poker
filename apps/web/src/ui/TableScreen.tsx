@@ -13,10 +13,10 @@ import { updateSettings, useSettings } from '../lib/settings.ts';
 import { type Caption, championOf, isBetweenGames } from '../lib/story.ts';
 import type { Layout } from '../scene/layout.ts';
 import { Button, Dialog, IconButton, messageOf } from './bits.tsx';
-import { Controls } from './Controls.tsx';
+import { Controls, Paused } from './Controls.tsx';
 import { AddBots, type HostActions, Invite, PlayersDialog } from './Players.tsx';
 import { RankingsDialog } from './Rankings.tsx';
-import { SettingsDialog } from './Settings.tsx';
+import { HostTimer, SettingsDialog } from './Settings.tsx';
 import { myTagTop } from './Tags.tsx';
 
 const NOTICE_MS = 4200;
@@ -27,6 +27,7 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
   const { muted } = useSettings();
   const [open, setOpen] = useState<'settings' | 'rankings' | 'players' | 'leave' | null>(null);
   const [notice, showNotice] = useNotice(NOTICE_MS);
+  const [newTimer, showNewTimer] = useNotice<number>(NOTICE_MS);
   const { you } = view;
 
   const complain = useCallback((error: unknown) => {
@@ -61,13 +62,26 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
     }
   };
 
-  const myTurn = you.legal !== null;
+  const setPaused = (paused: boolean) => tell((socket, ack) => socket.emit('table:pause', { paused }, ack));
+
+  const myTurn = you.legal !== null && !view.paused;
   useEffect(() => {
     document.title = myTurn ? `${t.turn} - Texas Hold'em Poker` : "Texas Hold'em Poker";
     return () => {
       document.title = "Texas Hold'em Poker";
     };
   }, [myTurn, t]);
+
+  const { turnSeconds } = view.settings;
+  const knownTimer = useRef(turnSeconds);
+  useEffect(() => {
+    if (knownTimer.current === turnSeconds) return;
+    knownTimer.current = turnSeconds;
+    showNewTimer(turnSeconds);
+  }, [turnSeconds, showNewTimer]);
+
+  const problem = !connection.online ? t.lost : notice && t.error(notice);
+  const message = problem ?? (newTimer && t.newTimer(newTimer));
 
   const close = () => setOpen(null);
   const mine = you.seat === null ? undefined : view.seats[you.seat]?.hand;
@@ -77,10 +91,11 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
 
   return (
     <motion.main
-      className="table-screen" data-portrait={layout.portrait || undefined}
+      className="table-screen" data-portrait={layout.portrait || undefined} data-paused={view.paused || undefined}
       style={{ '--unit': layout.unit, '--tag-top': `${myTagTop(layout)}px` } as CSSProperties}
       initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: .3, duration: .5 } }} exit={{ opacity: 0, transition: { duration: 0.3 } }}
     >
+      <div className="lights-down" />
       <h1 className="sr-only">{t.pokerTable} {view.id}</h1>
       <div className="bar">
         <IconButton icon="back" label={t.leaveTable} onClick={() => setOpen('leave')} />
@@ -105,10 +120,12 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
       {view.phase === 'over' && <Finale view={view} onRestart={() => tell((socket, ack) => socket.emit('table:restart', ack))} onLeave={() => void leave()} />}
       <Title key={view.hand?.number} caption={view.hand ? connection.caption : null} top={layout.pot.y} pot={view.hand?.pot ?? 0} />
 
-      {seated && !isBetweenGames(view) && (
+      {(seated || you.isHost) && !isBetweenGames(view) && (
         <div className="corner">
-          <Reactions onPick={(reaction) => tell((socket, ack) => socket.emit('table:react', { reaction }, ack))} />
-          {!you.away && !you.out && (
+          {seated && <Reactions onPick={(reaction) => tell((socket, ack) => socket.emit('table:react', { reaction }, ack))} />}
+          {you.isHost && !view.paused && <IconButton icon="pause" label={t.pause} onClick={() => setPaused(true)} />}
+          {/* Alone with bots there is nobody to play on, so pausing does the job. During a pause this would slide under the pointer. */}
+          {seated && !alone && !view.paused && !you.away && !you.out && (
             <IconButton icon="away" label={t.break} onClick={() => tell((socket, ack) => socket.emit('table:away', { away: true }, ack))} />
           )}
         </div>
@@ -120,16 +137,18 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
         />
       )}
 
+      {view.paused && <Paused view={view} onResume={() => setPaused(false)} />}
+
       <p className="sr-only" aria-live="polite">{connection.news}</p>
       <AnimatePresence>
-        {(notice ?? !connection.online) && (
-          <motion.p className="notice" role="alert" initial={{ opacity: 0, y: -16, x: '-50%' }} animate={{ opacity: 1, y: 0, x: '-50%' }} exit={{ opacity: 0, y: -10, x: '-50%' }}>
-            {connection.online && notice ? t.error(notice) : t.lost}
+        {message && (
+          <motion.p className="notice" data-news={!problem || undefined} role="alert" initial={{ opacity: 0, y: -16, x: '-50%' }} animate={{ opacity: 1, y: 0, x: '-50%' }} exit={{ opacity: 0, y: -10, x: '-50%' }}>
+            {message}
           </motion.p>
         )}
       </AnimatePresence>
 
-      {open === 'settings' && <SettingsDialog onClose={close} />}
+      {open === 'settings' && <SettingsDialog onClose={close}>{you.isHost && <HostTimer seconds={turnSeconds} />}</SettingsDialog>}
       {open === 'rankings' && <RankingsDialog cards={myCards} onClose={close} />}
       {open === 'players' && <PlayersDialog view={view} onClose={close} {...host} />}
       {open === 'leave' && (
