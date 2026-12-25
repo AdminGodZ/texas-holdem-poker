@@ -284,7 +284,7 @@
     "file": "turn-land-1.mp3",
     "group": "effect",
     "duration": 1.86,
-    "gain": 0.6689,
+    "gain": 0.6767,
     "loop": false
   },
   {
@@ -308,7 +308,7 @@
     "file": "river-lift.mp3",
     "group": "effect",
     "duration": 2.4,
-    "gain": 0.4031,
+    "gain": 0.3634,
     "loop": false
   },
   {
@@ -316,7 +316,7 @@
     "file": "river-lift-long.mp3",
     "group": "effect",
     "duration": 3.4,
-    "gain": 0.4902,
+    "gain": 0.4471,
     "loop": false
   },
   {
@@ -324,7 +324,7 @@
     "file": "card-slam-1.mp3",
     "group": "effect",
     "duration": 1.42,
-    "gain": 0.9726,
+    "gain": 1,
     "loop": false
   },
   {
@@ -332,7 +332,7 @@
     "file": "card-slam-2.mp3",
     "group": "effect",
     "duration": 1.42,
-    "gain": 0.9181,
+    "gain": 0.9076,
     "loop": false
   },
   {
@@ -340,7 +340,7 @@
     "file": "card-slam-3.mp3",
     "group": "effect",
     "duration": 1.42,
-    "gain": 0.8716,
+    "gain": 0.8919,
     "loop": false
   },
   {
@@ -348,7 +348,7 @@
     "file": "river-boom.mp3",
     "group": "effect",
     "duration": 2.85,
-    "gain": 0.6388,
+    "gain": 0.6924,
     "loop": false
   },
   {
@@ -356,7 +356,7 @@
     "file": "river-quake.mp3",
     "group": "effect",
     "duration": 3.92,
-    "gain": 0.8767,
+    "gain": 0.8373,
     "loop": false
   },
   {

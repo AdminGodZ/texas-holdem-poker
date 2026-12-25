@@ -3,7 +3,7 @@
 import numpy as np
 from scipy import signal
 
-from dsp import SR, add, samples, taper
+from dsp import SR, add, clock, ramp, samples, taper
 from studio import clip, play, room
 
 # Duration and loudest 400 ms at default effects volume, before layering.
@@ -18,11 +18,10 @@ REVEALS = {
 }
 
 DRUM = "Timpani1_Hit_v3_rr1_Sum"
-TREE = "867699"
-SPLIT = "624150"
+GUST = "655669"
+WIND = "509560"
+PAPER = "320913"
 BREATH = "471854"
-BOTTLES = "164343"
-SPIN = "485744"
 
 
 def fragment(name, start, length, speed=1, lo=75, hi=13500, reverse=False):
@@ -54,11 +53,10 @@ def turn_lift(x):
                                   (1.12, -.34, 1.125, .025)]:
         play(x, at-.081, "swing3", .038, .98, pan, lo=450, hi=7100)
         bell = clip("glock_medium_G4", pitch, lo=1200)
-        add(x, at-.03, taper(bell[:samples(.456)], .025, .39), level, pan)
-        play(x, at-.009, "card-shove-3", .041, 1.46, pan, length=.086, strike=True)
-        play(x, at-.006, "beltHandle2", .025, 1.41, -pan, length=.093, lo=3400)
+        add(x, at-.03, taper(bell[:samples(.456)], .032, .39), level, pan)
+        play(x, at-.009, "card-shove-3", .034, 1.39, pan, length=.084, hi=9500, strike=True)
     # Let the last reflection disappear before the short drop.
-    play(x, 1.739, "swing", .29, .93, .07, lo=195)
+    play(x, 1.739, "swing", .26, .93, .07, lo=195)
     play(x, 1.764, "card-shove-2", .28, .92, -.08, length=.101)
     return room(x, .49, .83)
 
@@ -79,7 +77,6 @@ def turn_land(x, n):
     play(x, .037, "card-shove-4", .39, .68)
     # A soft puff, then the gold from the spin ringing through the table.
     play(x, .082, "cloth2", .21, .81, -.56, hi=4400)
-    play(x, .096, "impact_mining_001", .055, .85, .39, lo=1250)
     halo(x, 0, .235, 1.54, -.59, [1, .75, 1][n-1])
     halo(x, .146, .116, 1.42, .54, [1.5, 1.5, .75][n-1])
     add(x, .032, fragment(BREATH, 2.54, 1.29, 1.18, 480, 6400, True), .025, -.39)
@@ -99,6 +96,14 @@ def pulse(x, at, weight):
     play(x, at+.129, "impact_punch_heavy_001", .48*weight, .77, lo=45, hi=410, strike=True)
 
 
+def air(length, start, speed, lo, hi):
+    """Let the recorded gust slow and darken as it travels away from the card."""
+    y = clip(GUST, lo=lo, hi=hi)
+    t = clock(length)
+    step = speed * (.72 + .38*np.exp(-t/.21))
+    return np.interp(start*SR + np.cumsum(step), np.arange(len(y)), y)
+
+
 def river_lift(rng, x, duration):
     play(x, 0, "card-slide-7", .52, .89, -.17)
     play(x, .014, "card-place-3", .39, .73, .16, strike=True)
@@ -111,87 +116,119 @@ def river_lift(rng, x, duration):
         strength = .74 + .31*i
         pulse(x, at, strength)
         play(x, at-.003, DRUM, .38*strength, 1.17, lo=46, hi=510, length=.33, strike=True)
-    # As the wood bends, chips lift by fractions and fall back in little groups.
+    # Small groups of chips tremble before the air draws in.
     windup = duration - .5
     for i in range(17):
         u = (i+rng.random())/17
         at = .81 + (windup-.81)*(1-(1-u)**1.47)
-        play(x, at, f"chips-stack-{1+i%6}", .022+.109*u*u, rng.uniform(.58, .96),
-             rng.uniform(-.75, .75), hi=8100)
-    add(x, windup-.79, fragment(TREE, 0, .58, .75, hi=4500), .135, -.44)
-    # Pull the breath and a reversed drum skin towards the wind-up.
-    for pan, pitch in [(-.74, 1.1), (.74, 1.16)]:
-        air = fragment(BREATH, 2.01, 2, pitch, 165, 7100)
-        span = min(samples(windup-.37), len(air))
-        air = taper(air[-span:], .42, .09)
-        add(x, windup+.31-span/SR, air, .18, pan)
+        play(x, at, f"chips-stack-{1+i%6}", .017+.078*u*u, rng.uniform(.58, .96),
+             rng.uniform(-.75, .75), hi=7600)
+
+    # The breath converges from the sides, accelerates and then cuts off.
+    for side, start in [(-1, .85), (1, 1.81)]:
+        y = air(.655, start, 1.01, 146, 4260)[::-1]
+        pan = side*.83*(1-ramp(clock(.655), .62))
+        add(x, duration-.755, taper(y, .49, .075), .38, pan)
     add(x, windup-.71, fragment(DRUM, 0, 1.04, 1.03, 42, 660, True), .73)
-    add(x, windup, fragment("cloth-heavy", 0, .21, .75, reverse=True), .68, .28)
-    add(x, windup, fragment(TREE, 2.52, .45, 1.46, 90, 3500, True), .45, -.42)
-    play(x, duration-.16, "swing", .84, .84, .05)
+    add(x, windup, fragment("cloth-heavy", 0, .21, .75, reverse=True), .49, .28)
+    breath = fragment(BREATH, 2.41, .94, 1.5, 340, 4100)
+    add(x, duration-.743, taper(breath, .46, .066), .179, -.18)
+    play(x, duration-.16, "swing", .43, .84, .05)
     play(x, duration-.164, "cloth3", .49, 1.33, -.27, hi=5500, length=.12)
     play(x, duration-.126, "card-shove-4", .68, .88, -.17, length=.096)
-    return room(x, .38, .79)
+    return room(x, .35, .79)
 
 
 def slam(x, n):
-    # The flash coincides with the paper and palm. Fracture starts on unfreeze.
+    # Keep the paper close and dry. The palm, the table and the drum skin
+    # give the sound its weight in the first few frames of the flash.
     at = [.015, .012, .017][n-1]
     play(x, at, f"bookPlace{n}", .89, [.8, .95, .83][n-1], hi=7600, strike=True)
     play(x, at+.002, "impact_punch_heavy_001", .76, .78, lo=43)
     play(x, at, f"impact_plank_medium_00{2*n-2}", 1.03, [.78, .97, .72][n-1], lo=54)
     play(x, .018, "doorClose_4", .71, .59, hi=950, length=.159)
-    play(x, .061, "impact_plate_medium_001", .56, .68, lo=50)
-    play(x, .058, "chainmail2", .59, .62, -.24, hi=5900)
-    add(x, .061, fragment(SPLIT, [.024, .35, .72][n-1], .32, [.74, .59, .65][n-1],
-                         lo=93, hi=9100), .81, [.24, -.33, .31][n-1])
-    add(x, .086, fragment(TREE, [.06, .48, .18][n-1], .56, .72, hi=6300), .43, -.59)
     play(x, .011, DRUM, .93, [.91, .8, .99][n-1], lo=40, hi=550, length=.62, strike=True)
     play(x, .032, "impact_wood_heavy_000", .83, 1.07, lo=40, strike=True)
-    add(x, .038, fragment(TREE, 2.9, .48, .76, 48, 1260), .64, .11)
+    play(x, .048, "cloth-heavy", .61, [.69, .63, .72][n-1], -.21, hi=1900)
+    play(x, .023, f"card-slide-{n+4}", .49, .78, .23, hi=8900, strike=True, length=.039)
+    play(x, .059, "impact_punch_heavy_001", .65, .62, .13, lo=40, hi=1320)
+    play(x, .068, DRUM, .59, .73 + .11*n, lo=43, hi=750, length=.39)
     if n == 2:
         play(x, .07, "doorClose_4", .84, .73, -.29, hi=1850, length=.208)
-    x = room(x, .56, 1.19)
+    x = room(x, .53, 1.19)
     snap(x, n, 1.36)
     return x
 
 
-def aftermath(rng, x, quake):
-    # An actual tree hitting the ground, a broad membrane and a second return.
+def wave(x, quake):
+    # The first rush is narrow. Two different parts of the same gust travel
+    # outwards together, reaching the sides of the table at 350 ms.
+    length = 1.64 if quake else 1.23
+    t = clock(length)
+    spread = 1 - (1 - np.minimum(1, t/.33))**2.4
+    for side, start in [(-1, .57), (1, 1.86)]:
+        rush = air(length, start, .79, 115, 2580)
+        trail = air(length, start+.48, .82, 107, 1570)
+        y = rush*np.exp(-t/.36) + .47*trail*ramp(t, .165)
+        add(x, .055, taper(y, .048, length*.93), .763, side*.91*spread)
+    add(x, .056, taper(air(.61, 1.08, .87, 135, 2080), .062, .48), .55)
+    # The resonance stays low and centred while the paper travels above it.
+    pressure = fragment(WIND, 0, 1.61, .96 if quake else 1.17, 43, 670)
+    add(x, .055, taper(pressure, .19, len(pressure)/SR*.91), .345)
     play(x, .025, DRUM, 1.06, .69 if quake else .83, lo=35, strike=True)
-    play(x, .085, "doorClose_4", .77, .53, .15, hi=870, length=.353)
-    play(x, .28, DRUM, .94, .84 if quake else .71, lo=36)
-    add(x, .083, fragment(BREATH, 2.3, 1.91, .86, 180, 3800, True), .16, -.48)
-    add(x, .134, fragment(TREE, 2.43, 2.21, .79 if quake else .98, 34, 4200), .91, -.24)
-    add(x, .22, fragment(TREE, .23, 1.08, .79, hi=7300), .35, .65)
-    play(x, .48, "impact_wood_heavy_000", .66, .74, lo=34)
-    play(x, .51, "wood-small", .31, .74, -.51)
-    # Glass on the far side, chips and falling splinters closer to the listener.
-    for i, at in enumerate([.37, .49, .68, .77, .96, 1.21]):
-        pan = -.74 if i%2 else .67
-        play(x, at, "impact_glass_medium_003" if i%2 else "impact_glass_light_001",
-             .079/(1+at), rng.uniform(.63, 1.03), pan, hi=8700)
-        play(x, at+.019, "chip-lay-3", .25/(1+at), .89, pan)
-    for i in range(24 if quake else 17):
-        at = .32 + rng.random()**1.56 * (1.9 if quake else 1.24)
-        play(x, at, f"chips-stack-{1+i%6}", .18/(1+at), rng.uniform(.58, 1),
-             rng.uniform(-.85, .85), hi=9400)
-    play(x, .668, BOTTLES, .153 if quake else .126, .73, .72, hi=6600)
+    play(x, .085, "impact_wood_heavy_000", .6, .81, .15, lo=33, hi=370, length=.28)
+    play(x, .168, DRUM, .73, .73 if quake else .81, lo=36, hi=550, strike=True, length=.845)
     if quake:
         play(x, .006, "impact_plank_medium_000", 1.18, .82, lo=48, strike=True)
         play(x, .016, "impact_wood_heavy_000", 1.2, .91, lo=37, strike=True)
-        play(x, .034, "impact_plate_medium_001", .91, .68, lo=64)
-        play(x, .114, "chainmail2", .73, .42, .37, hi=3260)
-        play(x, .63, "doorClose_4", .67, .38, .29, hi=940)
-        add(x, .72, fragment(TREE, 2.48, 1.76, .65, 45, 1850), .63, .28)
-        play(x, 1.11, "chainmail2", .18, .57, -.69)
-        play(x, 1.42, "beltHandle2", .17, .56, -.6)
-        play(x, 1.62, "metal-small3", .096, .56, -.61, hi=7000)
-        play(x, 1.74, "impact_glass_medium_003", .079, .69, .48)
-        spin = clip(SPIN, 1.93, lo=170, hi=6400)
-        add(x, 2.14, taper(spin, .22, .18), .047, .36)
-        play(x, 3.214, "chip-lay-3", .093, .79, .35)
-    return room(x, .68, 2.56 if quake else 2.01)
+        play(x, .034, "impact_punch_heavy_001", .91, .68, lo=64)
+        play(x, .114, "cloth-heavy", .71, .45, .37, hi=2850)
+        play(x, .435, DRUM, .67, .64, lo=36, hi=470, length=.96)
+        for side, start in [(-.73, .67), (.73, 1.8)]:
+            echo = air(2.21, start, .59, 92, 2100)
+            add(x, 1.102, taper(echo, .436, 1.65), .144, side)
+        add(x, 1.17, taper(fragment(WIND, 1.32, 2.8, 1.27, 70, 680), .47, 1.77), .062)
+
+
+def settling(rng, x, quake):
+    # The fronts of the nearest cards lift first, then the far edges flutter.
+    for when, start, pan in [(.108, .52, .19), (.219, 1.51, -.39), (.315, 2.1, -.6),
+                             (.414, 1.06, .43), (.527, 2.61, -.31)]:
+        y = fragment(PAPER, start, .18, rng.uniform(.86, 1.07), 390, 9400)
+        add(x, when + (.048 if quake else 0), taper(y, .015, .051), .105, pan)
+
+    # The chips come back first, in little groups along the path of the wind.
+    first, last = (.45, .75) if quake else (.35, .6)
+    for j, at in enumerate(np.linspace(first, last-.035, 4)):
+        pan = rng.uniform(-.72, .72)
+        play(x, at, "chip-lay-3", .12, rng.uniform(.83, 1.07), pan, length=.08)
+        for k in range(3):
+            play(x, at+k*.013, f"chips-stack-{1+(j+k)%6}", .102/(1+k*.64),
+                 rng.uniform(.64, .92), pan, hi=9100)
+
+    # Six cards settle right to left. Allow for the codec lead and the few
+    # milliseconds of paper flex before each sample's strongest contact.
+    times = (.82, .832, .844, .856, .868, .88) if quake else (.74, .76, .78, .80, .82, .86)
+    for i, at in enumerate(times):
+        pan = .76 - .304*i
+        level = [.38, .217, .284, .213, .25, .32][i]
+        play(x, at-.008, f"card-slide-{i+1}", level, [.79, .93, .88, .92, .73, .85][i],
+             pan, lo=205, hi=11000, strike=True, length=.027)
+        play(x, at-.006, f"card-place-{i%4+1}", level*.87, .84, pan, lo=134, hi=7540,
+             strike=True, length=.031)
+        play(x, at+.123-i*.004, f"card-slide-{i+1}", level*.27, 1.08, pan,
+             strike=True, length=.036, hi=5900)
+
+
+def aftermath(rng, x, quake):
+    wave(x, quake)
+    x = room(x, .28, 2.11 if quake else 1.54)
+    # The air leaves the table as the cards touch down.
+    t = np.arange(len(x)) / SR
+    down = .82 if quake else .74
+    x *= (1-.42*ramp(t-down+.21, .22)*(1-ramp(t-down-.12, .33)))[:, None]
+    settling(rng, x, quake)
+    return room(x, .1, .55)
 
 
 def reveal(rng, name, duration):

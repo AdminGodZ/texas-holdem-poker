@@ -15,7 +15,7 @@ export type SoundName =
   | 'thunder';
 
 // The server caches sounds for a day. Change the revision for the manifest and recordings together.
-const soundUrl = (file: string) => `/sounds/${file}?v=5`;
+const soundUrl = (file: string) => `/sounds/${file}?v=6`;
 
 interface PlayOptions {
   /** Seconds until it starts. */

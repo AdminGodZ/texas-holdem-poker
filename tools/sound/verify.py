@@ -177,14 +177,55 @@ def plot_spectra(sounds, directory):
         plt.close(fig)
 
 
+def wave(name, x):
+    """Measure the decoded air separately from the low thump and paper edges."""
+    quake = name == "river-quake"
+    air = filter_audio(x, 380, 1750, order=4)
+
+    def width(start, end):
+        left, right = air[samples(start):samples(end)].T
+        return db(rms(left-right) / rms(left+right))
+
+    # A narrow front after the flash opens into a wide gust across the table.
+    opening = width(.06, .15)
+    spread = width(.30, .46)
+    assert spread > opening + 3 and spread > -9, (name, opening, spread)
+    crest = rms(air[samples(.21):samples(.51)])
+    breath = rms(air[samples(1.55):samples(2.17)])
+    assert crest > .06
+    if quake:
+        assert .12*crest < breath < .56*crest
+    else:
+        assert breath < .04*crest
+
+    # Each pat is a short, bright contact over the softer bed of air.
+    times = (.82, .832, .844, .856, .868, .88) if quake else (.74, .76, .78, .80, .82, .86)
+    edges = filter_audio(x, 2400, 9800, order=4)
+    quiet = rms(edges[samples(times[0]-.056):samples(times[0]-.012)])
+    pans = []
+    contacts = []
+    for at in times:
+        start = samples(at-.004)
+        pat = edges[start:samples(at+.006)]
+        peak = start + np.argmax(abs(pat).max(axis=1))
+        assert abs(peak/SR-at) < .004 and rms(pat) > max(.013, 1.5*quiet), (name, at)
+        contacts.append(f"{1000*peak/SR:.1f}")
+        pans.append(db(rms(pat[:, 1]) / rms(pat[:, 0])))
+    assert pans[0] > 4 and pans[-1] < -4 and np.all(np.diff(pans) < 0), pans
+    print(f"  {name} side to mid {opening:.1f} to {spread:.1f} dB, "
+          f"right to left contacts {', '.join(contacts)} ms")
+
+
 def timing(name, x, mono, onset):
     if name.startswith(("turn-land-", "card-slam-")):
         assert onset <= 5, (name, onset)
-    if name.startswith("turn-land-"):
+    if name in ("river-boom", "river-quake"):
+        wave(name, x)
+    elif name.startswith("turn-land-"):
         assert rms(mono[samples(.35):samples(1.26)]) > .008
     elif name.startswith("card-slam-"):
         assert rms(mono[samples(.15):samples(.46)]) > .008
-        # The dry paper should speak before the low table resonance.
+        # Check that the paper slap precedes the palm and low table response.
         paper = filter_audio(mono, lo=2300)
         body = filter_audio(mono, hi=250)
         assert rms(paper[:samples(.014)]) > .025
@@ -199,6 +240,9 @@ def timing(name, x, mono, onset):
             for glint in (.75, .93, 1.12):
                 assert rms(mono[samples(glint-.015):samples(glint+.045)]) > .006
         else:
+            air = filter_audio(mono, 380, 1750, order=4)
+            inhale = rms(air[-samples(.35):-samples(.15)])
+            assert inhale > 2*rms(air[-samples(.75):-samples(.56)]), name
             low = filter_audio(mono, hi=330)
             for beat in ((1, 1.55) if name == "river-lift" else (1.1, 1.8, 2.45)):
                 assert rms(low[samples(beat):samples(beat+.084)]) > .025
