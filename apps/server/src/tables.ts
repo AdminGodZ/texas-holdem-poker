@@ -51,7 +51,7 @@ export class Tables {
   async get(id: string): Promise<Table | null> {
     const live = this.live.get(id);
     if (live) return live;
-    await this.writes.get(id);
+    await this.stored(id);
     const state = await this.db.query(api.tables.get, { code: id });
     // Another request may have loaded the table while this one was waiting.
     const loaded = this.live.get(id);
@@ -86,6 +86,11 @@ export class Tables {
         this.write(id, () => this.db.mutation(api.tables.remove, { code: id }));
       },
     };
+  }
+
+  /** Resolves once everything that happened at a table so far is in the database. */
+  async stored(id: string): Promise<void> {
+    await this.writes.get(id);
   }
 
   private write(id: string, run: () => Promise<unknown>): void {

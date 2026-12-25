@@ -104,6 +104,20 @@ describe('running out of chips', () => {
     expect(stackOf(view, 'Ben')).toBe(1000);
   });
 
+  it('does not take the seat of a bot that is still playing for someone without chips', async () => {
+    const bots = ['Colt', 'Sage', 'Tex', 'Hank', 'Boone', 'Willa'].map((name) => bot(name, 1000));
+    const table = running([person(ann, 1000), person(ben, 0), ...bots]);
+    const { latest } = watch(table, ann);
+    table.leave('ben');
+    const stranger = watch(table, { id: 'eve', username: 'Eve' });
+    expect(stranger.latest().you.seat).toBe(1);
+
+    const back = watch(table, ben);
+    await play(table, latest, () => table.snapshot().handNumber === 11);
+    expect(back.latest().you).toMatchObject({ seat: null, queue: 1, out: true });
+    expect(latest().seats.filter((seat) => seat?.kind === 'bot')).toHaveLength(6);
+  });
+
   it('plays a whole game to its end without a single chip coming or going', async () => {
     const { hooks } = setup();
     const table = Table.create('aaaaaa', ann, settings, ['easy', 'medium', 'hard'], hooks);

@@ -249,6 +249,30 @@ describe('turn timer', () => {
     expect(view.hand?.result).not.toBeNull();
   });
 
+  it('moves on at once when someone takes a break during their own turn', async () => {
+    const table = Table.create('aaaaaa', ann, settings, [], setup().hooks);
+    const views: Record<string, TableView> = {};
+    table.enter(ann, onState((view) => { views.ann = view; }));
+    table.enter(ben, onState((view) => { views.ben = view; }));
+    table.start('ann');
+    await vi.advanceTimersByTimeAsync(8000);
+    const [acting, other] = views.ann!.you.legal ? ['ann', 'ben'] as const : ['ben', 'ann'] as const;
+    // The blinds are not matched yet, so whoever goes away gives up the hand.
+    table.setAway(acting, true);
+    expect(views[other]!.hand?.result?.payouts).toHaveLength(1);
+    expect(views[acting]!.you).toMatchObject({ away: true, legal: null });
+  });
+
+  it('makes no move for someone who takes a break during a pause until the game goes on', async () => {
+    const { table, latest } = await firstMove();
+    const { toAct } = latest().hand!;
+    table.setPaused('ann', true);
+    table.setAway(toAct === 0 ? 'ann' : 'ben', true);
+    expect(latest().hand).toMatchObject({ toAct, result: null });
+    table.setPaused('ann', false);
+    expect(latest().hand?.result?.payouts).toHaveLength(1);
+  });
+
   it('counts a hand as lost for the last person to leave during it', () => {
     const { hooks, records } = setup();
     const table = Table.create('aaaaaa', ann, settings, ['easy'], hooks);
