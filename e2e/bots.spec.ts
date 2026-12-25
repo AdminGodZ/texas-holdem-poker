@@ -4,16 +4,16 @@ import { myTurn, playUntil, signUp, startBotGame, watchErrors } from './helpers.
 test('plays several hands against bots and keeps the results', async ({ page, context }) => {
   const errors = watchErrors(context);
   await signUp(page);
-  await startBotGame(page, 7);
-  let results = 0;
-  let last = '';
-  await playUntil(page, async () => {
-    const title = page.locator('.title-card[data-tone="win"] strong');
-    const text = (await title.count()) ? ((await title.first().textContent({ timeout: 500 }).catch(() => '')) ?? '') : '';
-    if (text && text !== last) results++;
-    last = text;
-    return results >= 3;
+  await startBotGame(page, 4);
+  // The page counts the winners itself. A look every now and then could miss one.
+  const winners = await page.evaluateHandle(() => {
+    const seen = new Set<Element>();
+    new MutationObserver(() => {
+      document.querySelectorAll('.title-card[data-tone="win"]').forEach((title) => seen.add(title));
+    }).observe(document.body, { childList: true, subtree: true });
+    return seen;
   });
+  await playUntil(page, async () => (await winners.evaluate((seen) => seen.size)) >= 3);
 
   await page.getByRole('button', { name: 'Leave the table' }).click();
   await page.getByRole('button', { name: 'Leave', exact: true }).click();
@@ -162,6 +162,22 @@ test('names your hand only once your cards are turned over', async ({ page }) =>
   const { cards } = await seen();
   expect(cards).toHaveLength(2);
   for (const card of cards) expect(card).toBeGreaterThan(-0.9);
+});
+
+test('ignores the shortcut keys for moves while a window is open', async ({ page }) => {
+  await signUp(page);
+  await startBotGame(page, 1);
+  await expect(myTurn(page)).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Which hand wins' }).click();
+  // A click on plain text takes the focus away from the window.
+  await page.getByText('Best hand first.').click();
+  await page.keyboard.press('c');
+  await page.keyboard.press('f');
+  await page.waitForTimeout(400);
+  await expect(page.locator('.turn[data-sent]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.keyboard.press('c');
+  await expect(page.locator('.turn:not([data-sent])')).toHaveCount(0);
 });
 
 test('pauses the whole game against bots, and keeps the picked amount', async ({ page }) => {

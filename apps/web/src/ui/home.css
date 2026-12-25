@@ -55,7 +55,7 @@
 }
 .home-notice { margin: 10px auto; padding: 10px 16px; border-radius: 9px; background: #5d1220; border: 1px solid #d3596a99; }
 .menu {
-  margin: 0 auto;
+  align-self: center;
   width: clamp(290px, 73%, 510px);
   font-size: clamp(17px, min(1.5vw, 2.72vh), 30px);
 }
@@ -137,12 +137,25 @@
   .home-column[data-page='menu'] { padding-top: 74px; padding-bottom: 18px; }
   .home-intro { margin: .6vh auto 2vh; }
 }
+/* A phone held sideways has room for the logo and the buttons, but not for a greeting as well. */
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) {
+  .home { --sign: min(38vw, 50vh); }
+  .home-corner, .profile { top: 8px; }
+  .profile { padding-block: 3px; }
+  .home-column[data-page='menu'] { padding-top: 62px; }
+  .home-intro { height: 10px; margin: 0; visibility: hidden; }
+}
 @media (min-width: 1700px) and (min-height: 940px) {
   .home-column:not([data-page='menu']), .home-corner, .profile { zoom: 1.2; }
 }
 @media (max-aspect-ratio: 1/1) {
   .home { --centre: 50vw; --sign: min(70vw, 58vh); background: #03131bb3; }
   .home-column:not([data-page='menu']) { width: min(490px,94vw); margin: auto; padding-top: 76px; }
+}
+/* On a phone your picture is enough next to the other buttons. The greeting has your name. */
+@media (max-width: 560px) {
+  .profile { padding: 4px; }
+  .profile > :is(span:last-of-type, .icon) { display: none; }
 }
 
 /* Opponents are picked by face: everyone up to the one you point at sits down. */

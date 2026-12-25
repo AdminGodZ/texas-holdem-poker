@@ -6,12 +6,33 @@ import { useText } from '../i18n/index.ts';
 import { playEvents } from './score.ts';
 import { type Caption, captionAfter, type CaptionEvent, describe, eventsBetween, type StoryEvent } from './story.ts';
 
+const RETRY_MS = 3000;
+
 type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 let socket: GameSocket | null = null;
+let signedOut: (() => void) | null = null;
+
+/** Decides what happens when the session is over, for example because the password was changed on another device. */
+export const whenSignedOut = (run: () => void): void => {
+  signedOut = run;
+};
 
 /** One connection per signed-in visit. It authenticates with the session cookie. */
-export const getSocket = (): GameSocket => (socket ??= io({ transports: ['websocket', 'polling'] }));
+export function getSocket(): GameSocket {
+  if (socket) return socket;
+  const fresh: GameSocket = io({ transports: ['websocket', 'polling'] });
+  // The connection only retries by itself if the server cannot be reached or the line breaks. It gives up if the
+  // server refuses it, which also happens while the database does not answer, and if the server ends it on purpose.
+  fresh.on('connect_error', (error) => {
+    if (error.message === 'signed-out') signedOut?.();
+    else if (!fresh.active) setTimeout(() => { if (fresh === socket) fresh.connect(); }, RETRY_MS);
+  });
+  fresh.on('disconnect', (reason) => {
+    if (reason === 'io server disconnect') fresh.connect();
+  });
+  return (socket = fresh);
+}
 
 export function closeSocket(): void {
   socket?.disconnect();
@@ -52,14 +73,11 @@ export interface TableConnection {
 
 const REACTION_MS = 3200;
 
-interface Handlers {
-  onSignedOut: () => void;
-  /** The table cannot be opened, or the seat was lost. */
-  onClosed: (message: string) => void;
-}
-
-/** Joins a table and keeps up with it, also through lost connections. The handlers must not change between renders. */
-export function useTableConnection(tableId: string | null, { onSignedOut, onClosed }: Handlers): TableConnection {
+/**
+ * Joins a table and keeps up with it, also through lost connections.
+ * @param onClosed The table cannot be opened, or the seat was lost. Must not change between renders.
+ */
+export function useTableConnection(tableId: string | null, onClosed: (message: string) => void): TableConnection {
   const t = useText();
   const [state, setState] = useState<{ view: TableView; caption: CaptionEvent | null; news: StoryEvent[] } | null>(null);
   const [online, setOnline] = useState(true);
@@ -80,15 +98,7 @@ export function useTableConnection(tableId: string | null, { onSignedOut, onClos
       setOnline(true);
       enter();
     };
-    const lost = (reason: string) => {
-      setOnline(false);
-      // The server ends connections on purpose when the password changed. Those do not retry by themselves.
-      if (reason === 'io server disconnect') connection.connect();
-    };
-    const refused = (error: Error) => {
-      if (error.message === 'signed-out') onSignedOut();
-      else setOnline(false);
-    };
+    const lost = () => setOnline(false);
     const receive = (view: TableView) => {
       if (view.id !== tableId) return;
       const events = eventsBetween(last, view);
@@ -108,7 +118,7 @@ export function useTableConnection(tableId: string | null, { onSignedOut, onClos
     };
     connection.on('connect', connected);
     connection.on('disconnect', lost);
-    connection.on('connect_error', refused);
+    connection.on('connect_error', lost);
     connection.on('table:state', receive);
     connection.on('table:closed', onClosed);
     connection.on('table:reaction', reacted);
@@ -116,7 +126,7 @@ export function useTableConnection(tableId: string | null, { onSignedOut, onClos
     return () => {
       connection.off('connect', connected);
       connection.off('disconnect', lost);
-      connection.off('connect_error', refused);
+      connection.off('connect_error', lost);
       connection.off('table:state', receive);
       connection.off('table:closed', onClosed);
       connection.off('table:reaction', reacted);
@@ -126,7 +136,7 @@ export function useTableConnection(tableId: string | null, { onSignedOut, onClos
       setReactions([]);
       setOnline(true);
     };
-  }, [tableId, onSignedOut, onClosed]);
+  }, [tableId, onClosed]);
 
   const mine = state?.view.id === tableId ? state : null;
   const caption = mine?.caption;

@@ -25,6 +25,7 @@ export default defineConfig({
         launchOptions: process.platform === 'darwin' ? { env: { ...process.env, HOME: firefoxHome, CFFIXED_USER_HOME: firefoxHome } } : {},
       },
     },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: {
     command: 'node e2e/server.ts',

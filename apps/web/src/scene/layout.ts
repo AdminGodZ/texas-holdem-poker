@@ -72,8 +72,10 @@ function wide(width: number, height: number): Layout {
   const cardWidth = 88 * unit;
   const gap = 9 * unit;
   const boardY = table.y - 38 * unit;
-  const mine = 110 * unit;
+  const potY = boardY + (cardWidth * CARD_RATIO) / 2 + 38 * unit;
   const plaque = height - DOCK * dockScale(unit) - 62 * unit;
+  // A phone held sideways has less room than that, and the pot must never be under your cards.
+  const mine = Math.min(110 * unit, (plaque + 26 * unit - potY) / CARD_RATIO);
   const mineY = plaque + 50 * unit - (mine * CARD_RATIO) / 2;
   // Your bet and the button lie on either side of your cards, but still on the felt.
   const besideMine = Math.min(mineY - 87 * unit, table.y + ry - 62 * unit);
@@ -94,7 +96,7 @@ function wide(width: number, height: number): Layout {
     // Bets and the button stay outside the gap reserved for a revealed pair, even at showdown.
     const top = Math.abs(fx) < .7;
     const cards = top
-      ? { x: edge.x, y: edge.y + 94 * unit }
+      ? { x: edge.x, y: edge.y + 99 * unit }
       : { x: edge.x + side * (fy > 0 ? 145 : 130) * unit, y: edge.y + 4 * unit };
     const across = side || 1;
     const lower = fy > 0;
@@ -104,7 +106,8 @@ function wide(width: number, height: number): Layout {
       shown: { ...cards, y: cards.y + (top ? 11 : 0) * unit, width: 57 * unit },
       purse: { x: edge.x, y: edge.y + 24 * unit },
       bet: top
-        ? { x: edge.x + across * 88 * unit, y: cards.y - 4 * unit }
+        // The number below the chips would touch the board in the two outer places.
+        ? { x: edge.x + across * 88 * unit, y: cards.y - (side ? 22 : 4) * unit }
         : { x: cards.x + side * (lower ? 124 : 93) * unit, y: edge.y + (lower ? -57 : 64) * unit },
       button: top
         ? { x: edge.x - across * 82 * unit, y: cards.y - 15 * unit }
@@ -115,7 +118,7 @@ function wide(width: number, height: number): Layout {
   return {
     width, height, portrait: false, unit, table, places,
     board: [0, 1, 2, 3, 4].map((i) => ({ x: table.x + (i - 2) * (cardWidth + gap), y: boardY, width: cardWidth })),
-    pot: { x: table.x, y: boardY + (cardWidth * CARD_RATIO) / 2 + 38 * unit },
+    pot: { x: table.x, y: potY },
     deck: { x: table.x - 280 * unit, y: boardY, width: 52 * unit, hidden: false },
     console: { top: plaque, width: consoleWidth(width, unit) },
     chip: 27 * unit,
@@ -163,7 +166,10 @@ function tall(width: number, height: number): Layout {
         ? { x: edge.x, y: edge.y - 30 * unit, width: 38 * unit }
         : { x: cards.x + side * (belowBoard ? 20 : 8) * unit, y: figure.y + (besideBoard ? 1 : belowBoard ? -45 : -20) * unit, width: 38 * unit },
       purse: { x: figure.x, y: figure.y + 24 * unit },
-      bet: topSeat ? { x: edge.x + 40 * unit, y: edge.y + 84 * unit } : { x: figure.x + side * 92 * unit, y: figure.y + 12 * unit },
+      // Clear of the pot next to the board, and of your own cards further down.
+      bet: topSeat ? { x: edge.x + 40 * unit, y: edge.y + 84 * unit }
+        : besideBoard ? { x: figure.x + side * 66 * unit, y: figure.y + 30 * unit }
+          : { x: figure.x + side * 92 * unit, y: figure.y + (belowBoard ? -40 : 12) * unit },
       button: topSeat ? { x: edge.x - 40 * unit, y: edge.y + 74 * unit } : besideBoard ? { x: figure.x - side * 8 * unit, y: figure.y - 27 * unit } : { x: figure.x + side * 64 * unit, y: figure.y - 51 * unit },
     };
   });

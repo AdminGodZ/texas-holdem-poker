@@ -22,6 +22,13 @@ export function championOf({ phase, seats }: TableView): SeatView | null {
   return left.length === 1 ? left[0]! : null;
 }
 
+/** The hand that just ended was the last one. Nobody is left to play against, or only bots are. */
+export const isDecided = ({ hand, seats }: TableView): boolean => {
+  if (!hand?.result) return false;
+  const left = seats.filter((seat) => seat && seat.stack > 0);
+  return left.length < 2 || left.every((seat) => seat!.kind === 'bot');
+};
+
 export type StoryEvent =
   | { kind: 'hand'; number: number }
   | { kind: 'street' }

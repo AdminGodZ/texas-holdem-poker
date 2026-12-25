@@ -52,9 +52,11 @@ export function Tags({ view, layout, reactions }: { view: TableView; layout: Lay
         const mine = seat.seat === you.seat;
         const bottom = !apart && seat.seat === (you.seat ?? 0);
         const spot = bottom ? { x: layout.width / 2, y: myTagTop(layout) } : place.tag;
+        // At the top of a wide table there is only room beside the portrait. Narrow windows have no portraits.
+        const beside = !layout.portrait && spot.y < layout.height * .28;
         const reaction = reactions.find((r) => r.seat === seat.seat);
         return (
-          <div key={`${seat.seat}-${seat.name}`} className="tag-place" data-bottom={bottom || undefined} style={{ left: spot.x, top: spot.y }}>
+          <div key={`${seat.seat}-${seat.name}`} className="tag-place" data-bottom={bottom || undefined} style={{ left: spot.x, top: spot.y, '--from-left': `${spot.x}px`, '--from-right': `${layout.width - spot.x}px` } as CSSProperties}>
             <Tag view={view} seat={seat} hand={hand} mine={mine} apart={apart} amounts={layout.portrait} />
             <AnimatePresence>
               {reaction && (
@@ -62,7 +64,7 @@ export function Tags({ view, layout, reactions }: { view: TableView; layout: Lay
                   key={reaction.id}
                   className="reaction"
                   data-words={reaction.reaction.length > 3 || undefined}
-                  style={bottom ? { bottom: place.cards.width * 1.48 } : { bottom: (spot.y < layout.height * .28 ? 48 : 105) * layout.unit, left: spot.y < layout.height * .28 ? 124 * layout.unit : 0 }}
+                  style={bottom ? { bottom: place.cards.width * 1.48 } : { bottom: (layout.portrait ? 6 : beside ? 48 : 105) * layout.unit, left: beside ? 124 * layout.unit : 0 }}
                   initial={{ opacity: 0, scale: 0.3, y: 30, x: '-50%' }}
                   animate={{ opacity: 1, scale: 1, y: 0, x: '-50%', transition: { type: 'spring', stiffness: 260, damping: 17 } }}
                   exit={{ opacity: 0, y: -34, x: '-50%', transition: { duration: 0.6 } }}

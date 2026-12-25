@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState, type WheelEvent } from 'react';
 import { type Text, useText } from '../i18n/index.ts';
 import { audio } from '../lib/audio.ts';
-import { isBeingDealt } from '../lib/story.ts';
+import { isBeingDealt, isDecided } from '../lib/story.ts';
 import { Button, Icon } from './bits.tsx';
 import { Clock } from './Tags.tsx';
 
@@ -21,9 +21,10 @@ interface Props {
 const highestBet = (view: TableView): number => Math.max(0, ...view.seats.map((seat) => seat?.hand?.bet ?? 0));
 
 /** One quiet line about what everyone is waiting for. */
-function waitingFor({ hand, seats }: TableView, t: Text): string {
+function waitingFor(view: TableView, t: Text): string {
+  const { hand, seats } = view;
   if (!hand) return '';
-  if (hand.result) return t.nextSoon;
+  if (hand.result) return isDecided(view) ? t.decided : t.nextSoon;
   const acting = hand.toAct === null ? null : seats[hand.toAct];
   if (acting) return t.thinking(acting.name);
   if (hand.runout) return t.allInNow;
@@ -190,7 +191,7 @@ function Turn({ view, legal, turn, plan, onAct }: { view: TableView; legal: Lega
     const press = (event: globalThis.KeyboardEvent) => {
       const target = event.target as HTMLElement;
       if (event.repeat && !event.key.startsWith('Arrow')) return;
-      if (event.ctrlKey || event.metaKey || event.altKey || target.closest('input, textarea, dialog')) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || target.closest('input, textarea') || document.querySelector('dialog[open]')) return;
       if (latest.current(event.key.toLowerCase())) event.preventDefault();
     };
     window.addEventListener('keydown', press);

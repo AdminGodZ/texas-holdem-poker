@@ -3,7 +3,7 @@ import { AnimatePresence, MotionConfig } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchAccount } from './lib/api.ts';
 import { audio } from './lib/audio.ts';
-import { closeSocket, useTableConnection } from './lib/connection.ts';
+import { closeSocket, useTableConnection, whenSignedOut } from './lib/connection.ts';
 import { useNotice } from './lib/notice.ts';
 import { navigate, useTableId } from './lib/route.ts';
 import { sceneSound } from './lib/score.ts';
@@ -38,15 +38,15 @@ export function App() {
   // The account carries the results, so it is read again on the way back from a table.
   useEffect(load, [tableId, load]);
 
-  const signedOut = useCallback(() => {
+  useEffect(() => whenSignedOut(() => {
     closeSocket();
     setAccount(null);
-  }, []);
+  }), []);
   const tableClosed = useCallback((message: string) => {
     navigate('/');
     showNotice(message);
   }, [showNotice]);
-  const connection = useTableConnection(account ? tableId : null, { onSignedOut: signedOut, onClosed: tableClosed });
+  const connection = useTableConnection(account ? tableId : null, tableClosed);
   const { view } = connection;
 
   const { hand } = view ?? {};

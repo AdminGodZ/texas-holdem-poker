@@ -336,6 +336,7 @@ input[type='range']::-moz-range-thumb {
 /* Gold marks what matters right now: whose turn it is, what is at stake and who won. The rest stays quiet. */
 .tags { inset: 0; pointer-events: none; font-size: calc(var(--unit) * 16px); }
 .tag-place, .open-seat { position: absolute; }
+.tag-place:has([data-won]) { z-index: 1; }
 .tag {
   position: absolute;
   left: 0;
@@ -430,10 +431,11 @@ input[type='range']::-moz-range-thumb {
   color: #f2e6d2;
   font-size: .88em;
   font-weight: 680;
-  translate: -50% 0;
+  --across: -50%;
+  translate: var(--across) 0;
   animation: pop .45s cubic-bezier(.2,1.25,.4,1);
 }
-@keyframes pop { from { translate: -50% .5em; opacity: 0; } }
+@keyframes pop { from { translate: var(--across) .5em; opacity: 0; } }
 .move[data-tone='fold'] { background: #1d1613; color: #a89a86; }
 .move[data-tone='call'] { background: #efe1c6; color: #271708; }
 .move:is([data-tone='turn'], [data-tone='bet'], [data-tone='raise'], [data-tone='won']) { background: var(--gold-face); color: var(--gold-ink); }
@@ -519,7 +521,8 @@ input[type='range']::-moz-range-thumb {
     height: 3.9em;
     padding: 0 1.4em;
   }
-  .tag-name { grid-area: 1 / 1; justify-self: end; padding-right: 1.1em; }
+  /* While you watch, someone else sits here. A long name must leave room for their last move. */
+  .tag-name { grid-area: 1 / 1; justify-self: end; max-width: 8.4em; padding-right: 1.1em; }
   .tag-stack { grid-area: 2 / 1; justify-self: end; padding-right: .68em; font-size: 1.5em; line-height: 1.05; }
   .tag-note {
     grid-area: 1 / 3 / 3 / 4;
@@ -540,6 +543,7 @@ input[type='range']::-moz-range-thumb {
     translate: 0 -50%;
     animation-name: name-hand;
   }
+  .tag:not([data-mine]) .move { right: calc(50% + 17em); }
   /* The buttons carry the clock for your own turn. */
   .tag[data-mine] > .clock { display: none; }
 }
@@ -580,6 +584,8 @@ input[type='range']::-moz-range-thumb {
   left: 0;
   font-size: 3.4em;
   line-height: 1;
+  /* Moves away from the edge of the window as far as it has to. */
+  translate: calc(max(0px, 4px - var(--from-left) + 50%) + min(0px, var(--from-right) - 4px - 50%)) 0;
   filter: drop-shadow(0 5px 10px rgb(0 0 0 / 0.5));
 }
 .reaction[data-words] {
@@ -762,8 +768,9 @@ input[type='range']::-moz-range-thumb {
   bottom: calc(100% + 12px);
   left: 0;
   display: grid;
-  grid-template-columns: repeat(7, 46px);
-  gap: 4px;
+  grid-template-columns: repeat(21, 1fr);
+  row-gap: 6px;
+  width: min(364px, 100vw - 24px);
   padding: 10px;
   border: 1px solid var(--brass);
   border-radius: 16px;
@@ -771,8 +778,8 @@ input[type='range']::-moz-range-thumb {
   box-shadow: 0 16px 50px rgb(0 0 0 / 0.6);
   animation: rise 0.3s cubic-bezier(0.16, 0.7, 0.2, 1);
 }
-.reaction-picker button { height: 46px; padding: 0; border: 0; border-radius: 10px; background: none; font-size: 27px; line-height: 1; cursor: pointer; transition: background .2s, scale .2s; }
-.reaction-picker button[data-words] { grid-column: span 2; background: rgb(244 232 211 / .08); font-size: 15px; font-weight: 620; }
+.reaction-picker button { grid-column: span 3; height: 46px; margin: 0 2px; padding: 0; border: 0; border-radius: 10px; background: none; font-size: 27px; line-height: 1; cursor: pointer; transition: background .2s, scale .2s; }
+.reaction-picker button[data-words] { grid-column: span 7; background: rgb(244 232 211 / .08); font-size: 15px; font-weight: 620; }
 .reaction-picker button:hover { background: rgb(244 232 211 / .12); }
 .reaction-picker button:not([data-words]):hover { scale: 1.12; }
 .reaction-picker button[data-words]:hover { color: var(--gold); }
@@ -794,7 +801,7 @@ input[type='range']::-moz-range-thumb {
 /* The end of a game. It waits until the last cards have been swept up. */
 .finale { width: min(560px, 46vw); animation: finale .9s 1.4s cubic-bezier(.16, .7, .2, 1) both; }
 @keyframes finale { from { visibility: hidden; opacity: 0; scale: .95; } }
-.finale h2 { color: #ffdf9f; font-size: clamp(38px, calc(var(--unit) * 46px), 62px); letter-spacing: -.015em; text-shadow: 0 2px 18px #02110d; }
+.finale h2 { overflow-wrap: anywhere; color: #ffdf9f; font-size: clamp(38px, calc(var(--unit) * 46px), 62px); letter-spacing: -.015em; text-shadow: 0 2px 18px #02110d; }
 .finale > p { margin: 10px 0 0; font-size: 19px; }
 .finale .panel-actions { justify-content: center; margin: 22px 0 12px; }
 .finale .panel-actions .button { flex: 0 1 190px; min-height: 52px; font-size: 18px; }
@@ -833,11 +840,18 @@ input[type='range']::-moz-range-thumb {
   color: #ffdf9f;
   font: 700 clamp(30px, calc(var(--unit) * 42px), 74px) / 1 var(--display);
   letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 .title-card[data-tone='allIn'] strong { color: #ff8a6a; font-size: clamp(36px, calc(var(--unit) * 46px), 100px); }
 .title-card span { color: #e9ddc6; font-size: clamp(16px, calc(var(--unit) * 19px), 26px); }
 .title-card .knocked-out { color: #ff9d80; }
+/* On phones the result is announced in the panel below the table. */
+.table-screen[data-result-below] {
+  > .controls { display: none; }
+  > .title-card { margin-top: 0; padding-block: 0; }
+  > .title-card::before { display: none; }
+}
 .notice {
   position: absolute;
   z-index: 10;
@@ -869,7 +883,10 @@ input[type='range']::-moz-range-thumb {
   .tag[data-mine] .tag-stack { grid-column: 3; }
   .tag[data-mine] .tag-note { grid-column: 1 / -1; max-width: none; font: 640 1.15em/1.2 var(--display); }
   .tag[data-mine] > .clock { display: none; }
-  .move { bottom: calc(100% - 0.02em); padding: 0.06em 0.6em 0.1em; font-size: 0.96em; }
+  /* Long moves stay inside the window, even right at its edge. */
+  .move { --across: max(4px - var(--from-left), min(-50%, var(--from-right) - 4px - 100%)); bottom: calc(100% - 0.02em); padding: 0.06em 0.6em 0.1em; font-size: 0.96em; }
+  /* Centred below the pot in two lines, so it stays clear of the bets on both sides. */
+  .pot small { left: 1.5em; width: 10em; line-height: 1.15; text-align: center; text-wrap: balance; white-space: normal; translate: -50% 0; }
   .console { border-right: 0; border-left: 0; border-radius: 22px 22px 0 0; }
   .open-seat { width: 5em; height: 3.4em; border-radius: .8em; translate: -50% 0; }
   .table-code, .hand-stage { display: none; }
@@ -878,11 +895,11 @@ input[type='range']::-moz-range-thumb {
   .corner { top: calc(var(--tag-top) + 4px); right: 12px; bottom: auto; left: 12px; justify-content: space-between; pointer-events: none !important; }
   .corner > * { pointer-events: auto; }
   .corner .icon-button { width: 44px; height: 44px; }
-  .reaction-picker { grid-template-columns: repeat(7, 42px); }
   .sizing { grid-area: 1 / 1 / 2 / 4; gap: 6px; padding-bottom: 4px; }
   .presets button { min-height: 32px; }
   .amount button { width: 36px; height: 36px; }
   .lobby { top: auto; bottom: 12px; width: calc(100% - 24px); padding: 18px; border: 1px solid var(--brass); border-radius: 18px; background: linear-gradient(170deg, #241a16, #16100e); transform: translateX(-50%); }
+  #root:has(.finale) .tag-place:has([data-mine]) { visibility: hidden; }
   .finale h2 { font-size: 31px; }
   .finale .panel-actions { margin: 16px 0 10px; }
   .finale .panel-actions .button { flex: 1 1 130px; padding-inline: 8px; }
@@ -901,14 +918,46 @@ input[type='range']::-moz-range-thumb {
   .lobby .add-bots { margin-top: 10px; }
   .lobby .button { min-height: 40px; }
   .lobby .start { margin-top: 12px; }
+  .lobby:not(.finale) h2 { font-size: 28px; }
+  .lobby:not(.finale) > p:not(.waiting) { margin-block: 4px 10px; }
   .choice { margin-top: 10px; }
   .choice legend { padding-bottom: 5px; }
   .choice span { height: 34px; }
 }
+/* Small phones: the clock must not run through the name of your hand. */
+@media (max-height: 700px) and (max-aspect-ratio: 85/100) {
+  .turn { bottom: 8px; }
+  .turn > .clock { margin-bottom: 7px; }
+  .moves .button { min-height: 56px; }
+  .presets button { min-height: 28px; }
+}
+@media (max-width: 480px) { .moves kbd { display: none; } }
 /* Too narrow for the panel and the corner side by side */
 @media (max-width: 1100px) and (min-aspect-ratio: 85/100) {
   .controls { width: calc(100% - 24px); }
   .corner { bottom: calc(118px + var(--unit) * 62px); left: 12px; }
+}
+/* A phone held sideways: the players leave no free place on the table, so the lobby gets a plate of its own. */
+@media (max-height: 520px) and (min-aspect-ratio: 85/100) {
+  .hand-stage { display: none; }
+  .corner { flex-direction: column-reverse; gap: 4px; }
+  .lobby { top: auto; bottom: 10px; width: min(460px, 60vw); padding: 14px 18px; transform: translateX(-50%); border: 1px solid var(--brass); border-radius: 18px; background: linear-gradient(170deg, #241a16, #16100e); }
+  .lobby .waiting { margin: 10px 0 0; }
+  #root:has(.lobby) .tag-place:has([data-mine]) { visibility: hidden; }
+  .finale h2 { font-size: 30px; }
+  .finale > p { margin-top: 4px; }
+  .finale .panel-actions { margin: 12px 0 8px; }
+  .finale .panel-actions .button { min-height: 44px; }
+}
+/* On phones the lobby stays low enough to leave everyone's name in sight. */
+@media (max-aspect-ratio: 85/100), (max-height: 520px) {
+  .lobby:not(.finale) { padding: 12px 18px 16px; }
+  .lobby:not(.finale) > p:not(.waiting) { display: none; }
+  .lobby:not(.finale) h2 { margin-bottom: 8px; font-size: 26px; }
+  .lobby .add-bots { flex-wrap: nowrap; gap: 5px; margin-top: 8px; font-size: 15px; }
+  .lobby .add-bots > span { flex: none; margin-right: 3px; }
+  .lobby .add-bots .button { min-height: 38px; padding-inline: 4px; font-size: 15px; }
+  .lobby .start { margin-top: 10px; }
 }
 @media (min-width: 1700px) and (min-height: 940px) {
   .dialog { zoom: 1.2; }
@@ -922,6 +971,7 @@ input[type='range']::-moz-range-thumb {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   font-weight: 620;
 }
 .language:not(.compact) {
@@ -948,6 +998,7 @@ input[type='range']::-moz-range-thumb {
   font-size: 15px;
   transition: color .2s;
 }
+@media (max-width: 360px) { .languages button { padding: 0 11px; } }
 .compact .languages button { min-height: 36px; width: 40px; padding: 0; font-size: 14px; font-weight: 700; }
 .languages button:hover { color: var(--gold); }
 .languages button[aria-pressed='true'] {
@@ -957,5 +1008,4 @@ input[type='range']::-moz-range-thumb {
 }
 :lang(de) .moves .button { font-size: 16px; }
 :lang(de) .presets button { font-size: 12.5px; }
-:lang(de) .reaction-picker { grid-template-columns: repeat(7, 50px); }
 :lang(de) .reaction-picker button[data-words] { font-size: 14px; }

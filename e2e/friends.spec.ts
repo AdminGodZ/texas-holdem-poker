@@ -1,5 +1,5 @@
 import { expect, test, type WebSocketRoute } from '@playwright/test';
-import { fillSignUp, myTurn, playUntil, signUp, watchErrors } from './helpers.ts';
+import { fillSignUp, myTurn, playUntil, signUp, startBotGame, watchErrors } from './helpers.ts';
 
 test('two friends and a bot play at one table', async ({ page, browser, context }) => {
   const errors = watchErrors(context);
@@ -145,6 +145,50 @@ test('the host can remove someone', async ({ page, browser }) => {
   await expect(guest.getByText('The host removed you from the table.')).toBeVisible();
   await expect(guest).toHaveURL('/');
   await guest.context().close();
+});
+
+test('leaving a table closes it in every window, and a link pasted with its message leads back', async ({ page, context }) => {
+  await signUp(page);
+  await page.getByRole('button', { name: /^Play with friends/ }).click();
+  await page.getByRole('radio', { name: '1', exact: true }).check({ force: true });
+  await page.getByRole('button', { name: 'Open the table' }).click();
+  const link = await page.getByLabel('Invite link').inputValue();
+  const other = await context.newPage();
+  await other.goto(link);
+  await expect(other.getByRole('button', { name: 'Deal the cards' })).toBeVisible();
+
+  // Somebody else has to stay, or the table would be gone.
+  const friend = await (await context.browser()!.newContext()).newPage();
+  await friend.goto(link);
+  await fillSignUp(friend);
+  await expect(page.locator('.tag')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Leave the table' }).click();
+  await page.getByRole('button', { name: 'Leave', exact: true }).click();
+  await expect(other.getByText('You left this table in another window.')).toBeVisible();
+  await expect(other).toHaveURL('/');
+
+  await other.getByRole('button', { name: 'Join a table' }).click();
+  await other.getByLabel('Table code or link').fill(`Come and play! ${link}?from=chat See you`);
+  await other.getByRole('button', { name: 'Take a seat' }).click();
+  await expect(other).toHaveURL(link);
+  await expect(other.getByText('to deal the cards.')).toBeVisible();
+  await friend.context().close();
+});
+
+test('tries again when the server is there but cannot let anyone in yet', async ({ page, context }) => {
+  let refusals = 0;
+  await context.routeWebSocket(/socket\.io/, (line) => {
+    const server = line.connectToServer();
+    if (refusals++ > 1) return;
+    line.onMessage((message) => {
+      if (message === '40') line.send('44{"message":"The database did not answer"}');
+      else server.send(message);
+    });
+  });
+  await signUp(page);
+  await startBotGame(page, 1);
+  await expect(page.locator('.tag')).toHaveCount(2);
+  expect(refusals).toBeGreaterThan(2);
 });
 
 test('gets back to the table after losing the connection', async ({ page, context }) => {

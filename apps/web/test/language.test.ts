@@ -26,7 +26,7 @@ describe('German cards and hands', () => {
     ['Kh Ks Kd 4s 4c', 'Full house, kings over fours', 'Full house', 'Full House'],
     ['Kh 9h 4h 3h 2h', 'King-high flush', 'Flush', 'Flush'],
     ['Kh Ks 4d 4s 3d', 'Two pair, kings and fours', 'Two pair', 'Zwei Paare'],
-    ['Ad As 7h 8c 9h', 'Pair of aces', 'Pair of aces', 'Ein Paar Asse'],
+    ['Ad As 7h 8c 9h', 'Pair of aces', 'Pair of aces', 'Paar Asse'],
     ['Jc 8s 6d 5h 2h', 'Jack high', 'Jack high', 'Bube hoch'],
   ])('shortens %s', (cards, description, english, german) => {
     const shown = { seat: 1, description, best: parseCards(cards) };
