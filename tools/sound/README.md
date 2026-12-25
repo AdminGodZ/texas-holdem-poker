@@ -1,12 +1,22 @@
 # Table sounds
 
-All 37 tracks are original procedural audio. No samples, instruments or impulse responses are loaded from disk. Each filename seeds its own random generator.
+All 35 tracks are original procedural audio. Each name seeds its own random generator. The scripts use no recorded samples, instruments or room responses.
 
-The score is in D major. A3 to D4 to E4 is the call. The turn cue leaves that ninth open, while both wins bring in the major third. The background track leaves an open fifth around its repeat.
+## The score
+
+A loose waltz in D minor runs from the first interaction through the game. Felt piano and upright bass leave space for a faint brush across the beat. A pedal steel part swells in open intervals over the chords. Its phrases drift past the piano as the two parts repeat every 79 and 223 seconds respectively. The same pairing returns after about 4 hours and 54 minutes.
+
+The turn reminder rises a fifth. Wins add a little harmony to the same piano. A chord swells under the piano on the all-in and river. Distant thunder follows the lightning. There is no separate title cue or constant outdoor noise.
+
+## Playback
+
+The Music slider starts at 15% and includes the swells and thunder. The Effects slider starts at 80% and covers actions, reminders, results and controls. The mixer multiplies each track gain by the slider fraction raised to the power of 1.5. The quieter levels are set in the recordings and their gains, so returning players keep their saved choices.
+
+After decoding, blend the first four seconds of each looping recording into the last four with equal power. Play the introduction once, then loop from the four-second mark on the audio clock. Start each part as it becomes available. They can enter in either order.
 
 ## Rebuild
 
-Run from the repository root with Python 3.14 and FFmpeg with libmp3lame on the path. The virtual environment and optional plots live in a temporary directory.
+Run from the repository root with Python 3.14 and FFmpeg with libmp3lame on the path. Keep the environment and plots outside the checkout.
 
 ```sh
 sound_tmp="$(mktemp -d)"
@@ -17,8 +27,6 @@ python -B tools/sound/render.py
 python -B tools/sound/verify.py --plots "$sound_tmp/plots"
 ```
 
-The renderer replaces the MP3s and manifest in `apps/web/public/sounds`. The verifier decodes them and checks levels, attacks, variation, overlap and the size limit. It pads clips shorter than 400 ms only for the loudness measurement. Onset uses 10% of peak for effects and interface sounds and 1% for the other tracks. Omit `--plots` to run without Matplotlib.
+The renderer writes the recordings and manifest to `apps/web/public/sounds`. When shipping changes, bump the shared revision in `soundUrl` in `apps/web/src/lib/audio.ts` to avoid mixing revisions from the browser cache.
 
-## Playback
-
-The manifest is an array. Apply each gain as a linear multiplier. Use a four-second equal-power overlap for the three looping tracks. Alternate the numbered takes and avoid consecutive repeats. The river swell cuts out about 130 ms before its file ends.
+The verifier checks the decoded tracks, treble, onset, variation between takes, loop joins and total size. It checks headroom with a full table deal at maximum volume. At the default settings it compares the score with the table effects and checks the loudest 400 ms and three seconds. Two 300 Hz high-pass filters test how much of the music, swells and thunder carries through small speakers. A separate check compares the turn reminder with the loudest matching window of music. Clips shorter than 400 ms are padded only for loudness measurement. Omit `--plots` to run without Matplotlib.

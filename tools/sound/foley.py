@@ -2,25 +2,25 @@
 
 import numpy as np
 
-from dsp import add, clock, drift, envelope, grain, mode, samples, taper
+from dsp import add, clock, drift, envelope, filter_audio, grain, mode, samples, taper
 
 # Duration, playback gain and target decoded true peak.
 EFFECTS = {
-    "card-deal-1": (.274, .58, -7.7), "card-deal-2": (.317, .58, -7.7),
-    "card-deal-3": (.248, .58, -7.7), "card-deal-4": (.299, .58, -7.7),
-    "card-flip-1": (.362, .73, -6), "card-flip-2": (.406, .73, -6),
-    "card-flip-3": (.329, .73, -6),
-    "card-fold-1": (.51, .57, -8.6), "card-fold-2": (.46, .57, -8.6),
-    "shuffle": (2.054, .35, -7.4),
-    "chips-bet-1": (.39, .75, -5.8), "chips-bet-2": (.436, .75, -5.8),
-    "chips-bet-3": (.372, .75, -5.8),
-    "chips-raise-1": (.708, .77, -5), "chips-raise-2": (.819, .77, -5),
-    "chips-all-in": (1.723, .85, -4.5), "chips-collect": (.896, .62, -6.3),
-    "chips-win": (1.656, .69, -5),
-    "check-1": (.338, .77, -6.5), "check-2": (.37, .77, -6.5),
+    "card-deal-1": (.274, .32, -8.4), "card-deal-2": (.317, .32, -8.4),
+    "card-deal-3": (.248, .32, -8.4), "card-deal-4": (.299, .32, -8.4),
+    "card-flip-1": (.362, .31, -8), "card-flip-2": (.406, .31, -8),
+    "card-flip-3": (.329, .31, -8),
+    "card-fold-1": (.51, .23, -9), "card-fold-2": (.46, .23, -9),
+    "shuffle": (2.054, .21, -8.5),
+    "chips-bet-1": (.39, .36, -7), "chips-bet-2": (.436, .36, -7),
+    "chips-bet-3": (.372, .36, -7),
+    "chips-raise-1": (.708, .28, -7), "chips-raise-2": (.819, .28, -7),
+    "chips-all-in": (1.723, .21, -7.5), "chips-collect": (.896, .23, -8),
+    "chips-win": (1.656, .25, -7),
+    "check-1": (.338, .32, -7.5), "check-2": (.37, .32, -7.5),
 }
-INTERFACE = {"ui-tap": (.103, .31, -10), "ui-open": (.477, .34, -9.5),
-             "ui-error": (.39, .41, -9)}
+INTERFACE = {"ui-tap": (.103, .26, -10), "ui-open": (.477, .25, -9.5),
+             "ui-error": (.39, .26, -9)}
 
 
 def wood(rng, size=1, hard=.5):
@@ -48,7 +48,7 @@ def rub(rng, duration, speed=1, base=1):
     dull = grain(rng, t, 115, 670 * speed)
     mids = grain(rng, t, 720 * speed, 2180 * speed)
     hiss = grain(rng, t, 3250 * speed, 8550 * speed)
-    y = base * .75 * dull + speed_t * (.74 * mids + (.44 + .23 * flecks) * hiss)
+    y = base * .75 * dull + speed_t * (.74 * mids + (.24 + .12 * flecks) * hiss)
     return taper(y * depth * pressure, .002, .012)
 
 
@@ -61,10 +61,10 @@ def paper(rng, pitch, curl=1, body=.5):
             for f, amp, d in [(286, .82, .010), (519, .67, .0068),
                               (893, .43, .005), (1297, .35, .0031)])
     y += .75 * grain(rng, t, 520, 1980 * k) * np.exp(-t / .0065)
-    y += .58 * grain(rng, t, 2200, 6700 * k) * np.exp(-t / .004)
-    y += .32 * grain(rng, t, 4900, 10900) * np.exp(-t / .0025)
+    y += .38 * grain(rng, t, 2200, 6700 * k) * np.exp(-t / .004)
+    y += .12 * grain(rng, t, 4900, 10900) * np.exp(-t / .0025)
     y += .16 * grain(rng, t, 1750, 7000) * np.exp(-t / .014)
-    y = taper(y, .00043, .015)
+    y = taper(y, .0011, .015)
     if body:
         add(y, .0008, wood(rng, hard=.14), body)
     return y
@@ -133,16 +133,16 @@ def chip(rng, pitch, edge):
     k = pitch * rng.uniform(.948, 1.054)
     y = 0
     for f, amp, life in ((864, .47, .0039), (1532, .94, .0056),
-                         (2468, .84, .0038), (3810, .69, .0032),
-                         (5470, .45, .0021), (7880, .29, .0016)):
+                         (2468, .84, .0038), (3810, .39, .0032),
+                         (5470, .22, .0021), (7880, .13, .0016)):
         radial = (.42 + edge) if f > 2000 else (1.5 - edge)
         y += amp * radial * rng.uniform(.67, 1.18) * mode(
             t, f * k * rng.uniform(.978, 1.023), life * rng.uniform(.7, 1.18),
             .012, rng.uniform(-.85, .85))
-    y += .62 * grain(rng, t, 840, 5810) * np.exp(-t / .0021)
+    y += .37 * grain(rng, t, 840, 3990) * np.exp(-t / .0021)
     y += .36 * grain(rng, t, 390, 1300) * np.exp(-t / .0053)
-    y += .29 * edge * grain(rng, t, 4000, 11200) * np.exp(-t / .0024)
-    return taper(y, .00027, .014)
+    y += .11 * edge * grain(rng, t, 4000, 8500) * np.exp(-t / .0024)
+    return taper(y, .00093, .014)
 
 
 def chips(rng, name, y, take):
@@ -235,11 +235,12 @@ def foley(rng, name, duration):
         else:
             opening = name == "ui-open"
             add(y, .006, rub(rng, .161, .91), .072)
-            for at, freq in ([(0, 440), (.056, 659.26)] if opening else
+            for at, freq in ([(0, 440), (.056, 587.33)] if opening else
                              [(0, 293.66), (.098, 220)]):
                 add(y, at, wood(rng, hard=.25), .42)
                 note = mode(t, freq, .081, .006) + .3 * mode(t, 2.002 * freq, .041)
-                add(y, at, taper(note, .0024, .013), .4)
+                add(y, at, taper(note, .008, .023), .4)
     # Soft saturation rounds the very shortest spikes from coincident hits.
-    return np.tanh(y / (2.55 if name.startswith("chip") else 1.78))
+    rounded = np.tanh(y / (2.55 if name.startswith("chip") else 1.78))
+    return filter_audio(rounded, hi=3600, order=3)
 

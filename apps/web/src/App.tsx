@@ -51,8 +51,7 @@ export function App() {
 
   const { hand } = view ?? {};
   const storm = Boolean(hand && !hand.result && view?.seats.some((seat) => seat?.hand?.allIn && !seat.hand.folded));
-  const quiet = !view || view.phase === 'lobby';
-  useBackground(quiet, storm, settings.muted);
+  useBackground(settings.muted);
 
   useEffect(() => {
     document.documentElement.dataset.deck = settings.deck;
@@ -88,9 +87,8 @@ export function App() {
   );
 }
 
-/** Music on the way in, the night around you while playing, and wind when it gets serious. */
-function useBackground(quiet: boolean, storm: boolean, muted: boolean): void {
-  const started = useRef(false);
+/** The same score continues from the home screen through every hand. */
+function useBackground(muted: boolean): void {
   const wasMuted = useRef(false);
   useEffect(() => {
     // Nothing is downloaded or decoded for people who keep the sound off.
@@ -98,14 +96,8 @@ function useBackground(quiet: boolean, storm: boolean, muted: boolean): void {
       wasMuted.current = true;
       return;
     }
-    const start = () => {
-      const first = !started.current;
-      started.current = true;
-      void audio.unlock().then(() => {
-        if (first && window.location.pathname === '/') audio.play('title', 0, 1, 2);
-      });
-    };
-    // Browsers wait for a first click before they allow sound. Turning the sound on already was one.
+    const start = () => void audio.unlock();
+    // Turning the sound on already counts as the first gesture.
     if (wasMuted.current) start();
     window.addEventListener('pointerdown', start);
     window.addEventListener('keydown', start);
@@ -114,7 +106,4 @@ function useBackground(quiet: boolean, storm: boolean, muted: boolean): void {
       window.removeEventListener('keydown', start);
     };
   }, [muted]);
-  useEffect(() => audio.bed('music-dusk', quiet, quiet ? 6 : 4), [quiet]);
-  useEffect(() => audio.bed('night-ambience', !storm, 3), [storm]);
-  useEffect(() => audio.bed('wind-storm', storm, storm ? 2.5 : 5), [storm]);
 }
