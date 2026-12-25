@@ -3,18 +3,17 @@
 import argparse
 import itertools
 import json
-import re
-import subprocess
 from pathlib import Path
 
 import numpy as np
 from scipy import signal
 
+from cues import CUES
 from dsp import SR, add, filter_audio, rms, samples
 from foley import EFFECTS, INTERFACE
 from landscape import THUNDER
-from render import DEST, decode
-from score import CUES, MUSIC, TENSION
+from render import DEST, decode, meter
+from score import MUSIC
 
 # Match the slider defaults and playback curve in the browser.
 EFFECT_GAIN = .8 ** 1.5
@@ -26,36 +25,16 @@ def db(level):
     return 20 * np.log10(max(1e-9, level))
 
 
-def meter(audio, *, laptop=False):
-    # One full K-weighted block with zero padding for clips below 400 ms.
-    if len(audio) < samples(.4):
-        audio = np.pad(audio, ((0, samples(.4) - len(audio)), (0, 0)))
-    # Two cascaded 300 Hz high passes approximate a small laptop speaker.
-    filters = "highpass=f=300,highpass=f=300," if laptop else ""
-    result = subprocess.run(
-        ["ffmpeg", "-nostats", "-hide_banner", "-f", "f32le", "-ar", str(SR),
-         "-ac", str(audio.shape[1]), "-i", "-", "-af", filters + "ebur128=peak=true",
-         "-f", "null", "-"],
-        input=audio.astype("<f4").tobytes(), capture_output=True, check=True)
-    log = result.stderr.decode()
-
-    def values(key):
-        return [float(x) for x in re.findall(key + r":\s*(-?[\d.]+)", log)]
-
-    return values("I")[-1], max(values("M")), max(values("S")), values("Peak")[-1]
-
-
 def bands(y):
     f, power = signal.welch(np.pad(y, 2048), SR, nperseg=4096)
-    above = 100 * sum(power[f >= 200]) / sum(power)
-    centroid = sum(f * power) / sum(power)
+    knock = 100 * sum(power[(f >= 150) & (f <= 500)]) / sum(power)
     treble = 100 * sum(power[f >= 3000]) / sum(power)
-    return centroid, above, treble
+    return knock, treble
 
 
 def compare(sounds):
-    for family in ("card-deal", "card-flip", "card-fold", "chips-bet",
-                   "chips-raise", "check", "thunder"):
+    for family in ("card-deal", "card-flip", "card-place", "card-slam", "card-fold",
+                   "card-gather", "chips-bet", "chips-raise", "check", "thunder"):
         xs = [x for n, x in sounds.items() if n.startswith(family + "-")]
         values = []
         for a, b in itertools.combinations(xs, 2):
@@ -85,38 +64,65 @@ def overlap(x, name):
     return loop
 
 
-def rapid(sounds, gains):
-    y = np.zeros(samples(1.5))
-    for i, take in enumerate((1, 3, 2, 4, 3, 1, 4, 2, 1, 2, 4, 3, 2, 1, 4, 2)):
-        name = f"card-deal-{take}"
-        add(y, i * .075, sounds[name], gains[name])
-    peak = db(np.max(np.abs(signal.resample_poly(y, 4, 1))))
-    print(f"Sixteen deals at 75 ms spacing at full volume {peak:.1f} dBTP")
-    assert peak <= -1
+def rapid(sounds, loops):
+    # Stress the speed range, take order and extremes of the compensated mono panner.
+    rng = np.random.default_rng(130)
+    clips = {name: [signal.resample_poly(x, 100, rate) for rate in (96, 98, 100, 102, 104)]
+             for name, x in sounds.items() if name.startswith(("card-deal-", "card-flip-"))}
+    worst = with_music = 0
+    for trial in range(64):
+        mix = np.zeros((samples(3.6), 2))
+        seat = trial % 8
+        for i, take in enumerate(rng.permutation(8).tolist() + rng.permutation(8).tolist()):
+            at = i * .13
+            pan = .35 * np.sin((i-seat) * np.pi/4)
+            angle = (1 + pan) * np.pi/4
+            card = clips[f"card-deal-{take+1}"][rng.integers(5)]
+            add(mix, at, card[:, None] * np.sqrt(2) * np.array([np.cos(angle), np.sin(angle)]))
+            if i % 8 == seat:
+                flip = clips[f"card-flip-{rng.integers(1, 5)}"][rng.integers(5)]
+                add(mix, at+.68, flip[:, None])
+        worst = max(worst, abs(signal.resample_poly(mix, 4, 1, axis=0)).max())
+        for loop in loops:
+            start = rng.integers(len(loop) - len(mix))
+            mix += loop[start:start + len(mix)]
+        with_music = max(with_music, abs(signal.resample_poly(mix, 4, 1, axis=0)).max())
+    print(f"Sixteen deals at 130 ms plus both flips, worst of 64 at full volume {db(worst):.2f} dBTP")
+    print(f"With both music parts at full volume {db(with_music):.2f} dBTP")
+    assert db(max(worst, with_music)) < -1
 
 
-def playback(loops, levels, turn, swells):
+def impact(tracks, loops):
+    # Bound every possible alignment of the two loops, even with no music duck.
+    music_peak = sum(10**((meter(loop)[3] + .05)/20) for loop in loops)
+    for name, x in tracks.items():
+        if not name.startswith("card-slam-"):
+            continue
+        y = tracks["river-boom"].copy()
+        y[:len(x)] += x
+        peak = 10**(meter(y)[3]/20)
+        bound = db(peak * 10**(.05/20) + music_peak)
+        print(f"{name} with boom {db(peak):.1f} dBTP, with both music peaks at most {bound:.2f} dBTP")
+        assert bound < -1
+
+
+def playback(loops, levels, turn):
     # Include a full wrap of each part and a few seconds after both joins.
     length = max(map(len, loops)) + OVERLAP
     music = np.zeros((length, 2), dtype=np.float32)
     for loop in loops:
         music[:len(loop)] += loop
         music[len(loop):] += np.resize(loop[OVERLAP:], music[len(loop):].shape)
+    music *= MUSIC_GAIN
     loud, moment, short, peak = meter(music)
     laptop = meter(music, laptop=True)[0]
     table = np.median([levels[name] for name in EFFECTS])
-    print(f"Default mix: music {loud:.1f} LUFS, loudest 400 ms {moment:.1f}, "
+    print(f"Default music {loud:.1f} LUFS, loudest 400 ms {moment:.1f}, "
           f"3 s {short:.1f}, peak {peak:.1f} dBTP, median table effect {table:.1f} LUFS")
     print(f"Music after two 300 Hz high passes {laptop:.1f} LUFS, loss {loud - laptop:.1f} dB")
-    assert -49 <= loud <= -47 and 9 <= table - loud <= 14
+    assert -49 <= loud <= -47 and 18 <= table - loud <= 23
     assert moment - loud < 5 and short - loud <= 4 and peak < -33
     assert loud - laptop <= 5
-
-    for name, audio in swells.items():
-        full = meter(audio)[2] - loud
-        small = meter(audio, laptop=True)[2] - laptop
-        print(f"{name} loudest 3 s above music {full:.1f} dB, filtered {small:.1f} dB")
-        assert 5 <= full <= 8 and 4 <= small <= 9
 
     # A speaker with little bass should still carry the turn reminder.
     cue = filter_audio(turn, 300, 6100, order=4)
@@ -125,7 +131,7 @@ def playback(loops, levels, turn, swells):
                 for i in range(0, len(bed) - len(cue), samples(.2)))
     margin = db(rms(cue) / floor)
     print(f"Turn cue over loudest music window at 300 to 6100 Hz {margin:.1f} dB")
-    assert -36 <= levels["your-turn"] <= -32 and margin > 12
+    assert -30 <= levels["your-turn"] <= -26 and margin > 12
 
 
 def plot_spectra(sounds, directory):
@@ -155,65 +161,111 @@ def plot_spectra(sounds, directory):
         plt.close(fig)
 
 
+def timing(name, mono, onset):
+    if name.startswith("card-slam-"):
+        assert onset <= 5, (name, onset)
+        assert rms(mono[samples(.15):samples(.46)]) > .008
+        # The dry paper should speak before the low table resonance.
+        paper = filter_audio(mono, lo=2300)
+        body = filter_audio(mono, hi=250)
+        assert rms(paper[:samples(.014)]) > .025
+        assert rms(body[:samples(.014)]) < rms(body[samples(.022):samples(.075)])
+    elif name in ("river-lift", "river-lift-long"):
+        impact = 1.1 if name == "river-lift" else 2.0
+        assert len(mono) == samples(impact)
+        # A rush right up to the cut, followed by a small pocket of silence.
+        assert rms(mono[-samples(.1):-samples(.04)]) > .03
+        assert abs(mono[-samples(.012):]).max() < .002
+    elif name.startswith(("card-deal-", "card-flip-", "card-place-", "chips-bet-", "chips-raise-")):
+        # The initial brush must be audible but the strongest contact comes later.
+        contact = np.argmax(abs(mono)) / SR
+        assert onset < 35 and rms(mono[:samples(.12)]) > .005, (name, onset)
+        if name.startswith("chips-"):
+            assert .45 <= contact <= .60, (name, contact)
+        elif name.startswith("card-deal-"):
+            assert abs(contact - .42) <= .02, (name, contact)
+        else:
+            target = .3 if name.startswith("card-flip-") else .42
+            for rate in (.96, 1.04):
+                assert abs(contact/rate - target) <= .02, (name, rate, contact)
+        print(f"  {name} contact {contact*1000:.1f} ms")
+    elif name.startswith("card-gather-"):
+        assert onset < 40 and len(mono) <= samples(1.3)
+        assert rms(mono[samples(.78):samples(1.07)]) > .01
+    elif name not in ("river-tension", "river-boom"):
+        assert onset < 60, (name, onset)
+
+
 def main(directory):
     rows = json.loads((DEST / "manifest.json").read_text())
-    specs = EFFECTS | INTERFACE | CUES | TENSION | THUNDER | MUSIC
-    assert len(rows) == len(specs) == 35
+    groups = {"effect": EFFECTS, "interface": INTERFACE, "cue": CUES,
+              "music": MUSIC, "ambience": THUNDER}
+    specs = EFFECTS | INTERFACE | CUES | THUNDER | MUSIC
+    assert len(rows) == len(specs) == 58
     assert {item["name"] for item in rows} == set(specs)
     assert {f.name for f in DEST.glob("*.mp3")} == {r["file"] for r in rows}
-    sounds = {}
-    gains = {}
-    levels = {}
+    sounds, levels, tracks = {}, {}, {}
     loops = []
-    swells = {}
-    print("Name                 Seconds   Bytes   dBTP  LUFS  Onset ms   DC dB   Edge dB  Hz   >=200 Hz  >=3 kHz  Default LUFS")
+    print("Name                 Seconds   Bytes   dBTP  Onset ms   Bias dB  Edge dB  Treble %  Default LUFS")
     for item in rows:
         name = item["name"]
+        assert set(item) == {"name", "group", "file", "loop", "duration", "gain"}
+        assert name in groups[item["group"]] and item["file"] == name + ".mp3"
+        assert item["loop"] == (name in MUSIC)
+        gain = item["gain"]
+        assert 0 < gain <= 1
         path = DEST / item["file"]
         x, peak, loud = decode(path)
-        duration, gain, target = specs[name]
-        close = name in EFFECTS or name in INTERFACE
-        groups = {"effect": EFFECTS, "interface": INTERFACE,
-                  "cue": CUES, "music": MUSIC, "ambience": TENSION | THUNDER}
-        assert name in groups[item["group"]]
-        assert x.shape == (samples(duration), 1 if close else 2)
-        assert item["file"] == name + ".mp3" and item["duration"] == duration
-        assert gain == item["gain"] and 0 <= gain <= 1
-        assert item["loop"] == (name in MUSIC)
-        if len(x) < samples(.4):
-            loud = meter(x)[0]
-        mono = np.mean(x, axis=1)
-        sounds[name] = mono
-        gains[name] = gain
-        # Web Audio copies mono sources into both output channels.
-        slider = MUSIC_GAIN if item["group"] in ("ambience", "music") else EFFECT_GAIN
-        levels[name] = loud + db(gain * slider) + (10 * np.log10(2) if close else 0)
-        centroid, above, treble = bands(mono)
+        duration = specs[name][0]
+        fixed = name in MUSIC or name in THUNDER
+        stereo = fixed or name in CUES or name.startswith(("card-slam-", "card-gather-", "river-")) or name in (
+            "chips-collect", "chips-all-in", "chips-win")
+        assert x.shape == (samples(duration), 2 if stereo else 1)
+        assert item["duration"] == duration and np.isfinite(x).all()
+        mono = x.mean(axis=1)
+        if stereo:
+            assert rms(mono) >= .62 * rms(x), name
+        sounds[name] = mono * gain
         dc = db(abs(x.mean(axis=0, dtype=np.float64)).max())
         edge = db(abs(x[[0, -1]]).max())
-        threshold = (.1 if close else .01) * np.max(abs(x))
-        onset = np.where(np.max(abs(x), axis=1) > threshold)[0][0] * 1000 / SR
-        print(f"{name:20} {duration:6.3f} {path.stat().st_size:7} {peak:6.1f} {loud:5.1f} "
-              f"{onset:8.2f} {dc:8.1f} {edge:8.1f} {centroid:5.0f} {above:7.1f}% "
-              f"{treble:7.2f}% {levels[name]:9.1f}")
-        assert peak <= -1 and dc < -65 and edge < -52
-        if close:
-            assert abs(peak - target) < .8 and onset < 6 and treble < 5
+        onset = np.flatnonzero(abs(mono) > .1 * np.max(abs(mono)))[0] * 1000 / SR
+        knock, treble = bands(mono)
+        if fixed:
+            _, fixed_gain, target = specs[name]
+            assert fixed_gain == gain and abs(loud - target) <= .8
+            levels[name] = loud + db(gain * MUSIC_GAIN)
+            if name in MUSIC:
+                loops.append(overlap(x, name) * gain)
+            else:
+                assert peak < -5 and knock > 10
         else:
-            assert abs(loud - target) <= .8
-        if name.startswith("thunder") or name == "time-low":
-            assert above > 10
-        if item["loop"]:
-            loops.append(overlap(x, name) * gain * slider)
-        elif item["group"] == "ambience":
-            assert peak + db(gain) < -5  # Leave headroom when thunder lands on a swell.
-            swells[name] = x * gain * slider
+            # With no pan the browser copies mono sources into both channels.
+            moment = meter(x)[1] + (0 if stereo else 3.01)
+            levels[name] = moment + db(gain * EFFECT_GAIN)
+            timing(name, mono, onset)
+            if name.startswith("card-slam-") or name == "river-boom":
+                tracks[name] = x * gain
+                assert knock > 12
+                assert meter(x, laptop=True)[1] > moment - 16
+            if name.startswith(("card-deal", "card-flip", "card-fold", "card-gather", "chips-")) or name == "shuffle":
+                assert 10 < treble < 88, (name, treble)
+            if name.startswith(("card-slam-", "card-place-")):
+                assert 1 < treble < 25
+            if name.startswith("card-slam-"):
+                assert -17 <= levels[name] <= -13
+            else:
+                assert abs(levels[name] - specs[name][1]) < 1, name
+        print(f"{name:20} {duration:6.3f} {path.stat().st_size:7} {peak:6.1f} {onset:8.2f} "
+              f"{dc:9.1f} {edge:8.1f} {treble:9.2f} {levels[name]:9.1f}")
+        assert peak <= -1 and dc < -65 and edge < -47, name
+
     compare(sounds)
-    rapid(sounds, gains)
-    playback(loops, levels, sounds["your-turn"] * gains["your-turn"] * EFFECT_GAIN, swells)
+    rapid(sounds, loops)
+    impact(tracks, loops)
+    playback(loops, levels, sounds["your-turn"] * EFFECT_GAIN)
     size = sum(f.stat().st_size for f in DEST.iterdir() if f.is_file())
-    print(f"Total including manifest {size:,} bytes")
-    assert size < 5_000_000
+    print(f"{len(rows)} tracks, {size:,} bytes including manifest")
+    assert size < 6_000_000
     if directory:
         plot_spectra(sounds, directory)
 

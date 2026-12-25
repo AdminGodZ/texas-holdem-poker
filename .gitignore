@@ -10,3 +10,4 @@ playwright-report/
 .DS_Store
 .data/
 .e2e/
+__pycache__/

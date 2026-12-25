@@ -1,246 +1,310 @@
-"""Near-field sounds of paper, clay composite and felt over wood."""
+"""Hands, cards and stacks of chips on felt over wood."""
 
 import numpy as np
 
-from dsp import add, clock, drift, envelope, filter_audio, grain, mode, samples, taper
+from dsp import TAU, add, clock, drift, grain, mode, ramp, samples, taper
+from studio import clip, play, room
 
-# Duration, playback gain and target decoded true peak.
+
+def takes(name, count, seconds, level):
+    return {f"{name}-{i+1}": (seconds, level) for i in range(count)}
+
+
+# Seconds and loudest 400 ms at the default slider setting.
 EFFECTS = {
-    "card-deal-1": (.274, .32, -8.4), "card-deal-2": (.317, .32, -8.4),
-    "card-deal-3": (.248, .32, -8.4), "card-deal-4": (.299, .32, -8.4),
-    "card-flip-1": (.362, .31, -8), "card-flip-2": (.406, .31, -8),
-    "card-flip-3": (.329, .31, -8),
-    "card-fold-1": (.51, .23, -9), "card-fold-2": (.46, .23, -9),
-    "shuffle": (2.054, .21, -8.5),
-    "chips-bet-1": (.39, .36, -7), "chips-bet-2": (.436, .36, -7),
-    "chips-bet-3": (.372, .36, -7),
-    "chips-raise-1": (.708, .28, -7), "chips-raise-2": (.819, .28, -7),
-    "chips-all-in": (1.723, .21, -7.5), "chips-collect": (.896, .23, -8),
-    "chips-win": (1.656, .25, -7),
-    "check-1": (.338, .32, -7.5), "check-2": (.37, .32, -7.5),
+    **takes("card-deal", 8, .675, -31.5),
+    **takes("card-flip", 4, .626, -26.5),
+    **takes("card-place", 3, .86, -23),
+    **takes("card-fold", 3, .82, -28),
+    **takes("card-gather", 3, 1.22, -28),
+    "shuffle": (2.47, -28),
+    "river-lift": (1.1, -24),
+    "river-lift-long": (2.0, -24),
+    "card-slam-1": (1.3, -15), "card-slam-2": (1.3, -16.1), "card-slam-3": (1.3, -16.5),
+    "river-boom": (2.72, -22),
+    **takes("chips-bet", 4, .9, -27),
+    **takes("chips-raise", 3, .96, -25.5),
+    "chips-all-in": (2.14, -23.5),
+    "chips-collect": (1.2, -27),
+    "chips-win": (2.14, -29),
+    **takes("check", 4, .43, -27),
+    "check-5": (.31, -30.5),
 }
-INTERFACE = {"ui-tap": (.103, .26, -10), "ui-open": (.477, .25, -9.5),
-             "ui-error": (.39, .26, -9)}
+INTERFACE = {"ui-tap": (.16, -33), "ui-open": (.36, -32), "ui-error": (.42, -31)}
 
 
-def wood(rng, size=1, hard=.5):
-    # One consistent panel under the felt. Contact location alters which
-    # modes speak. The broad attack comes from skin before the wood flexes.
-    t = clock(.145)
-    f = rng.uniform(.974, 1.025)
-    y = sum(a * rng.uniform(.75, 1.2) * mode(t, hz * f, life, .033, -.18)
-            for hz, a, life in [(111, .58, .029), (172, .73, .021),
-                                (292, .62, .014), (481, .41, .009),
-                                (737, .23, .006), (1203, .14, .004)])
-    y += .45 * grain(rng, t, 150, 720) * np.exp(-t / .009)
-    y += hard * grain(rng, t, 450, 3200) * np.exp(-t / .003)
-    return taper(y * size, .0012 - .0008 * hard, .027)
+def tabletop(rng, pitch=1):
+    t = clock(.33)
+    wood = sum(level * mode(t, hz * pitch, life, .07, rng.uniform(-.8, .8))
+               for hz, level, life in [(105, .75, .056), (171, .65, .038),
+                                       (282, .58, .026), (417, .42, .018), (691, .18, .01)])
+    wood += grain(rng, t, 115, 570) * np.exp(-t / .019)
+    return taper(wood / abs(wood).max(), .001, .04)
 
 
-def rub(rng, duration, speed=1, base=1):
-    """Slip against a rough nap, with correlated pressure and fibre noise."""
-    t = clock(duration)
-    u = t / duration
-    pressure = envelope(u, (0, .32), (.09, .71), (.38, 1), (.73, .51), (1, 0))
-    speed_t = envelope(u, (0, .23), (.22, 1), (.49, .88), (1, 0))
-    depth = np.clip(1 + .21 * drift(rng, t, 24) + .14 * drift(rng, t, 107), .25, 2)
-    flecks = np.clip(drift(rng, t, 390 * speed), -.75, 2)
-    dull = grain(rng, t, 115, 670 * speed)
-    mids = grain(rng, t, 720 * speed, 2180 * speed)
-    hiss = grain(rng, t, 3250 * speed, 8550 * speed)
-    y = base * .75 * dull + speed_t * (.74 * mids + (.24 + .12 * flecks) * hiss)
-    return taper(y * depth * pressure, .002, .012)
+def brush(rng, length, colour=1):
+    t = clock(length)
+    pressure = np.sin(np.pi*t/length)**1.4 * (1 + .15*drift(rng, t, 36))
+    fibres = grain(rng, t, 370*colour, 2920*colour) + .35*grain(rng, t, 2800, 8600)
+    return pressure * fibres
 
 
-def paper(rng, pitch, curl=1, body=.5):
-    # Thin stock springs back very quickly. Its modes lose energy as the
-    # contact patch grows, leaving only the little rasp along the edge.
-    t = clock(.086)
-    k = pitch * rng.uniform(.94, 1.06)
-    y = sum(amp * mode(t, k * f, d / k, .32 * curl, rng.uniform(-1, 1))
-            for f, amp, d in [(286, .82, .010), (519, .67, .0068),
-                              (893, .43, .005), (1297, .35, .0031)])
-    y += .75 * grain(rng, t, 520, 1980 * k) * np.exp(-t / .0065)
-    y += .38 * grain(rng, t, 2200, 6700 * k) * np.exp(-t / .004)
-    y += .12 * grain(rng, t, 4900, 10900) * np.exp(-t / .0025)
-    y += .16 * grain(rng, t, 1750, 7000) * np.exp(-t / .014)
-    y = taper(y, .0011, .015)
-    if body:
-        add(y, .0008, wood(rng, hard=.14), body)
-    return y
+def square(x, rng, at, take, weight, pan=0):
+    play(x, at, f"bookPlace{take}", .58*weight, 1.19, pan, hi=6100, strike=True)
+    play(x, at, f"card-slide-{take}", .66*weight, .89, pan, strike=True)
+    add(x, at, tabletop(rng, 1.12), .34*weight, pan)
 
 
-def cards(rng, name, y, take):
-    if "deal" in name:
-        land, pitch, edge = [(.074, 1.13, .007), (.109, .94, .012),
-                             (.057, 1.22, .005), (.089, 1, .009)][take]
-        add(y, 0, paper(rng, pitch * 1.1, 1.3, .11), .81)
-        add(y, edge, paper(rng, pitch, -.57, 0), .29)
-        add(y, .002, rub(rng, land + .085, pitch, .42), .29)
-        add(y, land, paper(rng, pitch * .83, .55, .63), .63)
-        add(y, land + edge * 1.7, paper(rng, pitch, .7, .26), .17)
-        add(y, land + .016, rub(rng, .135, .83), .077)
-    elif "flip" in name:
-        land, pitch, edge = [(.139, 1, .013), (.184, .86, .009),
-                             (.115, 1.13, .019)][take]
-        add(y, 0, paper(rng, pitch, -.58, .38), .53)
-        add(y, .002, rub(rng, .088, .9), .19)
-        add(y, land * .45, paper(rng, pitch * 1.34, 1.5, .04), .29)
-        add(y, .029, rub(rng, land, 1.17, .29), .155)
-        add(y, land - edge, paper(rng, pitch * 1.17, 1, 0), .45)
-        add(y, land, paper(rng, pitch * .87, .81, .82))
-        add(y, land + .019, paper(rng, pitch, .6, .16), .21)
-        add(y, land + .026, rub(rng, .125, .81), .09)
+def riffle(rng, x):
+    play(x, 0, "bookFlip2", .34, 1.07)
+    # The two halves interleave, then the bent cards spring back more rapidly.
+    for at, span, take in [(.32, .66, 1), (1.18, .52, 2)]:
+        play(x, at, f"card-fan-{take}", .51, 1.01 if take == 1 else 1.62,
+             length=span, lo=390)
+        for i in range(37):
+            u = (i + rng.uniform(0, .9))/37
+            when = at + span * (1 - (1-u)**1.38)
+            pitch = (.71 + .51*u) * rng.uniform(.85, 1.11)
+            play(x, when, f"card-slide-{rng.integers(1,4)}", rng.uniform(.1, .32),
+                 pitch, length=.035, lo=470)
+    play(x, 1.76, "card-shove-4", .39, .96)
+    square(x, rng, 2.07, 1, .98)
+    square(x, rng, 2.24, 2, .67)
+
+
+def glide(rng, x, at, n, strength, pan=0):
+    # Only the rub after the initial flick. Fade into the continuing contact.
+    y = clip(f"card-shove-{1+n%4}", rng.uniform(.55, .74), lo=270, hi=8300)
+    rub = taper(y[samples(.094):], .048, .095)
+    add(x, at, rub, strength, pan)
+
+
+def gather(rng, x, n):
+    # The far cards come in from the sides, then the dealer lifts the packet.
+    side = .53 if n == 2 else -.53
+    play(x, 0, f"card-shove-{n}", .37, .71, side)
+    add(x, 0, brush(rng, .59, .48), .046)
+    for i in range(5):
+        at = .036 + i * .09 + rng.uniform(-.022, .022)
+        pan = (-1)**i * side * (1 - at)
+        glide(rng, x, at, n+i, .41, pan)
+        play(x, at, f"card-slide-{1+(n+i)%8}", rng.uniform(.11, .23),
+             rng.uniform(.75, .99), pan, hi=9000)
+    play(x, .51, "bookFlip2", .42, .98 + n*.06)
+    play(x, .56, "handleSmallLeather2", .3, .95)
+    square(x, rng, [.83, .927, .786][n-1], n, .75)
+    if n != 2:
+        square(x, rng, 1.004, 2, .49)
+
+
+def cards(rng, x, family, n):
+    if family == "card-deal":
+        # Leave the deck quietly. The landing is the only accented beat.
+        speed = rng.uniform(.84, 1.04)
+        play(x, 0, f"card-slide-{n}", rng.uniform(.115, .22), speed,
+             length=.092, lo=690, hi=8000, strike=True)
+        add(x, 0, brush(rng, rng.uniform(.24, .37), .46), .013)
+        glide(rng, x, .068, n, .135)
+        at = .412 + rng.uniform(-.008, .008)
+        play(x, at, f"card-shove-{1+n%4}", .43, speed*1.23, length=.139,
+             lo=250, hi=7200, strike=True)
+        add(x, at, tabletop(rng, 1.32), .058)
+        add(x, at-.074, brush(rng, .19, .56), .023)
+    elif family == "card-fold":
+        play(x, 0, f"card-shove-{n}", .63, [.82, .74, .76][n-1])
+        play(x, [.076, .132, .182][n-1], f"card-shove-{n+1}", .51, [.67, .59, .64][n-1])
+        add(x, .072, brush(rng, .558, .56), .038)
+        glide(rng, x, .253, n, .41)
+        glide(rng, x, .369, n+2, .28)
+        play(x, .417, "handleSmallLeather2", .22, .78)
+    elif family == "card-gather":
+        gather(rng, x, n)
+    elif family == "shuffle":
+        riffle(rng, x)
     else:
-        d, offset, speed = [(.36, .045, .82), (.322, .026, .97)][take]
-        for at, level in ((0, .85), (offset, .69)):
-            add(y, at, paper(rng, .93, .37, .55), .26 * level)
-            add(y, at, rub(rng, d, speed, 1.26), .28 * level)
-            add(y, at + d * .72, paper(rng, .69, .39, .24), .16 * level)
-            add(y, at + d * .74, rub(rng, .142, .66), .085)
+        # Align the peak to the touch, allowing for the short codec lead-in.
+        heavy = family == "card-place"
+        at = .409 if heavy else .29
+        play(x, 0, f"card-place-{n}", .25, .84, hi=9800, strike=True)
+        glide(rng, x, .016, n, .19)
+        add(x, 0, brush(rng, at, .68), .018)
+        play(x, at, f"card-slide-{n}", .82, .76 if heavy else 1, lo=370, strike=True)
+        play(x, at+.004, f"card-place-{n}", .64, .72 if heavy else 1.02, lo=280, strike=True)
+        add(x, at, tabletop(rng, .94 if heavy else 1.2), .66 if heavy else .17)
+        if heavy:
+            play(x, at+.003, f"bookPlace{n}", .72, .74, hi=6000, strike=True)
+            play(x, at, f"card-shove-{n}", .42, .86, hi=9600, length=.09, strike=True)
+    return room(x, .23 if family == "card-place" else .14)
 
 
-def shuffle(rng, y):
-    add(y, 0, rub(rng, .19), .21)
-    add(y, 0, paper(rng, .84), .36)
-    add(y, .065, paper(rng, 1.22, -.94, .06), .22)
-    for at, span, bridge in ((.125, .584, False), (.943, .648, True)):
-        # Two thumbs release unequal packets. The bent deck then collapses
-        # from the middle, speeding up as the arch flattens.
-        steps = rng.uniform(.26, 1.64, 51)
-        steps[[11, 27, 39]] *= [2.3, 2, 1.6] if not bridge else [1.1, 1.4, .83]
-        u = np.cumsum(steps) / steps.sum()
-        for i, x in enumerate(u):
-            pos = (x * (1.5 - .5 * x)) if bridge else x + .046 * np.sin(6.28 * x)
-            p = (.73 + .58 * x) if bridge else (1.37 - .34 * x)
-            p *= [1.07, .95][i % 2]
-            level = rng.uniform(.23, .49) * (.61 + .39 * np.sin(np.pi * x))
-            add(y, at + pos * span, paper(rng, p, -.52 if bridge else .66, .07), level)
-        add(y, at, rub(rng, span + .036, .88), .081)
-        add(y, at + span, wood(rng), .37)
-    add(y, .739, rub(rng, .196, .9, 1.65), .185)
-    add(y, 1.596, rub(rng, .176, .8), .206)
-    for at, strength in ((1.757, .51), (1.867, .89)):
-        add(y, at, wood(rng), strength)
-        for offset in (0, .003, .008, .017):
-            add(y, at + offset, paper(rng, rng.uniform(.72, 1.08)), .51 * strength)
-
-
-def chip(rng, pitch, edge):
-    # Damped bending modes of a pressed disc. An edge hit excites the
-    # higher modes. A face hit opens with a wider contact and trapped air.
-    t = clock(.06)
-    k = pitch * rng.uniform(.948, 1.054)
-    y = 0
-    for f, amp, life in ((864, .47, .0039), (1532, .94, .0056),
-                         (2468, .84, .0038), (3810, .39, .0032),
-                         (5470, .22, .0021), (7880, .13, .0016)):
-        radial = (.42 + edge) if f > 2000 else (1.5 - edge)
-        y += amp * radial * rng.uniform(.67, 1.18) * mode(
-            t, f * k * rng.uniform(.978, 1.023), life * rng.uniform(.7, 1.18),
-            .012, rng.uniform(-.85, .85))
-    y += .37 * grain(rng, t, 840, 3990) * np.exp(-t / .0021)
-    y += .36 * grain(rng, t, 390, 1300) * np.exp(-t / .0053)
-    y += .11 * edge * grain(rng, t, 4000, 8500) * np.exp(-t / .0024)
-    return taper(y, .00093, .014)
-
-
-def chips(rng, name, y, take):
-    def rattle(at, level, count, spread, pitch=1):
-        offsets = np.r_[0, np.sort(rng.random(count - 1) ** 1.55)]
-        for i, u in enumerate(offsets):
-            mag = level * (1 if i == 0 else rng.uniform(.31, .82) * (1 - .56 * u))
-            add(y, at + spread * u, chip(rng, pitch, rng.uniform(.12, .89)), mag)
-
-    def pile(at, level, count, pitch=1):
-        add(y, at, wood(rng, hard=.32), 1.04 * level)
-        rattle(at + .0016, level, count, .057, pitch)
-        rattle(at + rng.uniform(.039, .068), level * .45, 3, .047, pitch * 1.07)
-
-    def bounce(at, level, pitch):
-        dt = rng.uniform(.047, .079)
-        for i in range(4):
-            add(y, at, wood(rng, hard=.29), .55 * level)
-            rattle(at, level, 2, .006, pitch)
-            at += dt
-            dt *= rng.uniform(.53, .78)
-            level *= rng.uniform(.48, .67)
-
-    if "bet" in name:
-        pitch = [1, .92, 1.08][take]
-        pile(0, 1, [5, 7, 4][take], pitch)
-        add(y, .034, rub(rng, .17, .75), .106)
-        bounce([.105, .143, .08][take], [.34, .41, .49][take], pitch)
-    elif "raise" in name:
-        pile(0, 1.2, 8, [1.02, .89][take])
-        add(y, .027, rub(rng, .341, .74, 1.5), .178)
-        for at in ([.087, .142, .185, .213, .249, .311] if take == 0 else
-                   [.119, .192, .249, .281, .303, .327, .352, .424]):
-            pile(at, rng.uniform(.32, .77), 4, rng.uniform(.83, 1.11))
-        bounce([.407, .528][take], .57, 1.04)
+def sweep(rng, x, family):
+    # A broad push across the felt, then a scattering of individual stacks.
+    fronts = {
+        "chips-collect": [(.058, .59), (.33, .87), (.56, 1), (.874, .57)],
+        "chips-win": [(.027, .43), (.346, .73), (.63, .89), (.837, .66),
+                      (1.148, 1), (1.46, .62), (1.798, .41)],
+        "chips-all-in": [(.043, .76), (.296, .53), (.558, .97), (.772, .8),
+                         (.936, 1), (1.114, .86), (1.426, .58), (1.77, .28)]
+    }[family]
+    end = fronts[-1][0]
+    direction = -1 if family == "chips-win" else 1
+    add(x, 0, brush(rng, end*.84, .46), .049)
+    if family == "chips-win":
+        play(x, 0, "chips-handle-2", .26, .93, .24, hi=8200)
+    elif family == "chips-collect":
+        play(x, 0, "chips-handle-4", .45, .81, -.36, hi=10900)
     else:
-        # Pressure, density and apparent proximity change independently
-        # along the sweep. Leave distinct gaps between the falling stacks.
-        if name == "chips-all-in":
-            gesture = [(0, .4), (.31, .53), (.69, .86), (.82, 1), (1.25, .41)]
-            drops = [0, .164, .409, .601, .733, .767, .827, .851, .92, 1.071]
-            end = 1.48
-        elif name == "chips-collect":
-            gesture = [(0, .46), (.23, .74), (.46, .98), (.62, .37)]
-            drops = [0, .118, .298, .447, .482, .564]
-            end = .664
+        play(x, 0, "chips-handle-5", .39, .73, -.31, hi=11100)
+    play(x, end*.19, "dropLeather", .29 if family == "chips-all-in" else .18,
+         .62, -.16*direction, hi=1600)
+    # The weight comes from the stack hitting the felt. Only its rim rings.
+    top = 7900 if family == "chips-win" else 10600
+    for at, weight in fronts:
+        pan = (at/end-.5)*direction
+        play(x, at, f"chips-handle-{rng.choice([2, 4, 4, 6])}",
+             .24*weight, rng.uniform(.68, .91), pan, hi=top, length=.18)
+        play(x, at+.016, "chip-lay-3", .38*weight, .93 + weight*.25, pan, length=.07)
+        add(x, at, tabletop(rng), .24*weight, pan)
+        for j in range(rng.integers(3, 6)):
+            play(x, at+rng.uniform(0, .108), f"chips-stack-{rng.integers(1,7)}",
+                 weight*rng.uniform(.23, .59), rng.uniform(.56, .85),
+                 pan + rng.uniform(-.3, .3), hi=top)
+    play(x, end+.061, "chip-lay-3", .43, .9)
+    if family == "chips-win":
+        play(x, end+.103, "chips-stack-4", .26, .87, .32, hi=top)
+
+
+def chips(rng, x, family, n):
+    if family in ("chips-bet", "chips-raise"):
+        play(x, 0, f"chips-handle-{[1, 2, 4, 6][n-1]}", .21, .95, length=.156, hi=9200)
+        add(x, 0, brush(rng, .49, .4), .019)
+        play(x, [.158, .133, .193, .121][n-1], "handleSmallLeather2",
+             [.105, .15, .082, .117][n-1], [.63, .57, .75, .54][n-1], hi=3200)
+        if family == "chips-bet":
+            times = [[.465, .541], [.501, .544, .627], [.481, .57], [.525, .593, .629]][n-1]
         else:
-            gesture = [(0, .29), (.29, .46), (.52, .16), (.85, .63),
-                       (1.094, 1), (1.36, .44)]
-            drops = [0, .186, .231, .402, .694, .765, .883, 1.037, 1.107, 1.142, 1.275]
-            end = 1.42
-        for at in drops:
-            level = envelope(at, *gesture)
-            pile(at, level, int(rng.integers(4, 9)), .91)
-            add(y, at, rub(rng, rng.uniform(.12, .293), .71, 2), .19 * level)
-        scrape = rub(rng, end * .79, .81, 2.3)
-        # The pot approaches in two pulls. The all-in starts with weight
-        # against the felt and breaks apart towards the far end.
-        if name == "chips-win":
-            scrape *= envelope(np.arange(len(scrape)) / len(scrape),
-                               (0, .44), (.3, .93), (.48, .14), (.88, 1.13))
-        add(y, 0, scrape, .25 if name == "chips-all-in" else .181)
-        at = .026
-        while at < end - .11:
-            level = envelope(at, *gesture)
-            rattle(at, level * rng.uniform(.37, .89), 4, .031)
-            at += rng.uniform(.009, .041) / (.54 + level)
-        bounce(end - .264, .45, 1.12)
-        bounce(end - .067, .32, .93)
+            times = [[.456, .509, .584, .642, .683], [.472, .497, .547, .606, .677],
+                     [.492, .561, .591, .683]][n-1]
+        for j, at in enumerate(times):
+            weight = rng.uniform(.42, .73) if j else 1
+            play(x, at, f"chips-stack-{1+(n+j)%6}", weight, rng.uniform(.68, .91), strike=True)
+            play(x, at+rng.uniform(.009, .028), f"chips-collide-{1+(n+j)%4}",
+                 .47*weight, rng.uniform(.75, .94))
+            add(x, at, tabletop(rng, 1.35), .31*weight)
+    else:
+        sweep(rng, x, family)
+    return room(x, .19)
+
+
+def knock(rng, x, family, n):
+    if family == "check":
+        # Time, die recording, weight and playback speed of each knuckle contact.
+        gestures = [
+            [(0, 1, 1, .84), (.124, 2, .74, .91)],
+            [(0, 2, .47, .79), (.198, 3, 1, .72)],
+            [(0, 3, 1, .97), (.094, 1, .53, 1.02)],
+            [(0, 1, .8, .68), (.157, 3, .94, .73)],
+            [(0, 2, 1, .85)],
+        ]
+        for at, die, force, speed in gestures[n-1]:
+            play(x, at, f"die-throw-{die}", .8*force, speed, hi=5500, length=.067)
+            add(x, at, tabletop(rng, speed*1.32), .62*force)
+    elif family == "ui-tap":
+        play(x, 0, "chip-lay-2", .72, .7, hi=6400)
+        add(x, 0, tabletop(rng, 1.85), .46)
+    elif family == "ui-open":
+        play(x, 0, "handleSmallLeather2", .72, 1.3)
+        play(x, .076, "metalClick", .51, 1.06, hi=6900)
+    else:
+        play(x, 0, "bookClose", .69, .97, hi=3700)
+        play(x, .116, "bookClose", .52, .71, hi=2900)
+    return room(x, .11)
+
+
+def lift(rng, x, duration):
+    # Snatch, suspension, downswing. Keep the hand movements the same length
+    # while the longer hold lets the low air grow and recede between them.
+    play(x, 0, "card-slide-7", .56, .86, -.08)
+    play(x, .016, "cloth2", .23, 1.27, -.24)
+    add(x, 0, brush(rng, .29, .71), .063, .29)
+    t = clock(duration)
+    reach = ramp(t, .37) * (1 - ramp(t-.32, .34))
+    fall = ramp(t-duration+.53, .5)
+    hold = np.sin(np.pi*t/duration)**2
+    for side in (-.78, .78):
+        air = grain(rng, t, 86, 385)
+        add(x, 0, air * (.026*reach + .019*hold + .093*fall), 1, side)
+        rush = grain(rng, t, 300, 1440) + .45*grain(rng, t, 1440, 7540)*fall
+        add(x, 0, rush * fall**2, .087, side)
+    play(x, duration-.39, "cloth3", .4, .89, .24, reverse=True, length=.36)
+    play(x, duration-.23, "card-shove-3", .26, .93, reverse=True, length=.19)
+    return room(x, .24)
+
+
+def glass(rng):
+    # The glass bounces twice on its base. Its rim keeps ringing between taps.
+    t = clock(.42)
+    ring = sum(a*mode(t, hz, life, phase=rng.uniform(-1, 1))
+               for hz, a, life in [(1492, .44, .076), (1501, .37, .083),
+                                   (2890, .22, .035), (4521, .17, .024)])
+    return taper(ring * np.exp(-t/.19), .001, .047)
+
+
+def slam(rng, x, n):
+    # The palm and the wood follow the dry paper by 15 to 18 ms.
+    at = [.018, .015, .017][n-1]
+    play(x, at, f"bookPlace{n}", .94, [.8, .95, .83][n-1], hi=7200, strike=True)
+    play(x, at+.002, "doorClose_4", .59, .6, hi=875, length=.117)
+    add(x, at+.001, tabletop(rng, [.89, .99, 1.05][n-1]), 1.02)
+    t = clock(.56)
+    add(x, at+.002, mode(t, [84, 78, 88][n-1], .129, 1.27) + .54*mode(t, 161, .091, .47), .53)
+    add(x, at+.004, grain(rng, t, 144, 435) * np.exp(-t/.098), .22)
+    # Separate groups of chips drop from different heights, then settle.
+    side = -.68 if n == 2 else .69
+    for j, when in enumerate((.095, .113, .162, .234, .258, .374, .493)):
+        play(x, when + rng.uniform(-.01, .01), f"chips-stack-{1+(j+n)%6}",
+             .18*(1-when*1.43), rng.uniform(.58, .84), rng.uniform(-.84, .84), hi=9700)
+    play(x, .14+n*.026, "chip-lay-3", .17, .89, -side)
+    if n == 3:
+        play(x, .32, "chips-handle-1", .051, .63, -.48)
+    add(x, .138+n*.013, glass(rng), .043, side)
+    add(x, .286+n*.017, glass(rng), .013, side)
+    x = room(x, .58, 1.32)
+
+    # Keep the fast edge and the flex of the card out of the room return.
+    play(x, 0, f"card-shove-{n}", 1.32, .77, lo=330, hi=11500, strike=True, length=.052)
+    play(x, .002, f"card-slide-{n}", 1.15, [.96, .89, .93][n-1], lo=390, strike=True, length=.031)
+    play(x, .008, f"card-place-{n}", 1.33, .83, lo=370, strike=True, length=.033)
+    play(x, 0, "card-slide-4", .77, 1.06, lo=420, hi=10300, length=.048, strike=True)
+    play(x, .01, "card-shove-4", .81, .91, lo=520, hi=10800, length=.091)
+    return x
+
+
+def boom(rng, x, duration):
+    t = clock(duration)
+    phase = TAU * (36.7*t + 10*(1-np.exp(-t/.23)))
+    body = np.sin(phase) + .32*np.sin(2*phase) + .23*np.sin(4*phase)
+    add(x, 0, body * np.exp(-t/.61)*ramp(t-.115, .194))
+    for side in (-.8, .8):
+        cloud = grain(rng, t, 69, 285) * np.exp(-t/.55)
+        add(x, 0, cloud*ramp(t-.09, .179), .37, side)
+    return room(x, .3, 1.75)
 
 
 def foley(rng, name, duration):
-    y = np.zeros(samples(duration))
-    take = int(name[-1]) - 1 if name[-1].isdigit() else 0
-    if name.startswith("card"):
-        cards(rng, name, y, take)
-    elif name == "shuffle":
-        shuffle(rng, y)
-    elif name.startswith("chips"):
-        chips(rng, name, y, take)
-    elif name.startswith("check"):
-        add(y, 0, wood(rng, hard=[.49, .31][take]), [.76, 1][take])
-        add(y, .028, rub(rng, .098, .76, 1.42), .043)
-        add(y, [.132, .176][take], wood(rng, hard=[.36, .58][take]), [1, .83][take])
-    else:
-        add(y, 0, wood(rng, hard=.54))
-        t = clock(duration)
-        if name == "ui-tap":
-            add(y, 0, paper(rng, 1.21, .27, .03), .19)
-        else:
-            opening = name == "ui-open"
-            add(y, .006, rub(rng, .161, .91), .072)
-            for at, freq in ([(0, 440), (.056, 587.33)] if opening else
-                             [(0, 293.66), (.098, 220)]):
-                add(y, at, wood(rng, hard=.25), .42)
-                note = mode(t, freq, .081, .006) + .3 * mode(t, 2.002 * freq, .041)
-                add(y, at, taper(note, .008, .023), .4)
-    # Soft saturation rounds the very shortest spikes from coincident hits.
-    rounded = np.tanh(y / (2.55 if name.startswith("chip") else 1.78))
-    return filter_audio(rounded, hi=3600, order=3)
-
+    family = name.rsplit("-", 1)[0] if name[-1].isdigit() else name
+    n = int(name[-1]) if name[-1].isdigit() else 1
+    stereo = family in ("card-gather", "card-slam", "river-boom", "river-lift", "river-lift-long",
+                        "chips-all-in", "chips-collect", "chips-win")
+    x = np.zeros((samples(duration), 2) if stereo else samples(duration))
+    if family == "card-slam":
+        return slam(rng, x, n)
+    if family.startswith("river-lift"):
+        return lift(rng, x, duration)
+    if family == "river-boom":
+        return boom(rng, x, duration)
+    if family.startswith("chips-"):
+        return chips(rng, x, family, n)
+    if family.startswith("card-") or family == "shuffle":
+        return cards(rng, x, family, n)
+    return knock(rng, x, family, n)

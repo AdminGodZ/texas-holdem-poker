@@ -8,8 +8,11 @@ from pathlib import Path
 
 import numpy as np
 
-from dsp import SR, filter_audio, generator, rms, taper
+from cues import CUES, cue
+from dsp import SR, filter_audio, generator, samples, taper
 from foley import EFFECTS, INTERFACE, foley
+from landscape import THUNDER
+from score import MUSIC
 
 DEST = Path(__file__).resolve().parents[2] / "apps/web/public/sounds"
 
@@ -37,92 +40,88 @@ def encode(path, x, rate):
         input=x.astype("<f4").tobytes(), check=True)
 
 
-def encode_close(path, x, rate, target):
-    # The codec smears a little energy ahead of sharp transients. Choose a
-    # quiet frame boundary within the first 4.4 ms, after decoding.
-    best = None
-    scale = 10 ** (target / 20)
-    for i in range(40):
-        offset = 194 - (i * 11 % 49)
-        shifted = np.pad(x[:-offset], (offset, 0))
-        encode(path, shifted * scale, rate)
-        audio, peak, loudness = decode(path)
-        if abs(peak - target) > .42:
-            scale *= 10 ** ((target - peak) / 20)
-            continue
-        edge = abs(float(audio[0, 0]))
-        cost = edge + .13 * rms(audio[:44])
-        if best is None or cost < best[0]:
-            best = (cost, path.read_bytes(), audio, peak, loudness)
-        if edge < .00065:
-            break
-    if best is None:
-        raise ValueError(path.name)
-    path.write_bytes(best[1])
-    return best[2:]
+def meter(audio, *, laptop=False):
+    # One full K-weighted block with zero padding for clips below 400 ms.
+    if len(audio) < samples(.4):
+        audio = np.pad(audio, ((0, samples(.4) - len(audio)), (0, 0)))
+    filters = "highpass=f=300,highpass=f=300," if laptop else ""
+    result = subprocess.run(
+        ["ffmpeg", "-nostats", "-hide_banner", "-f", "f32le", "-ar", str(SR),
+         "-ac", str(audio.shape[1]), "-i", "-", "-af", filters + "ebur128=peak=true",
+         "-f", "null", "-"],
+        input=audio.astype("<f4").tobytes(), capture_output=True, check=True)
+    log = result.stderr.decode()
+
+    def values(key):
+        return [float(x) for x in re.findall(key + r":\s*(-?[\d.]+)", log)]
+
+    return values("I")[-1], max(values("M")), max(values("S")), values("Peak")[-1]
 
 
-def master(name, group, duration, gain, target, synth, rate):
-    print(f"Rendering {name}", flush=True)
+def master(name, group, duration, target, synth):
     x = synth(generator(name), name, duration)
-    assert np.isfinite(x).all() and len(x) == round(duration * SR)
-    close = group in ("effect", "interface")
-    x = filter_audio(x, lo=52 if close else 30)
-    if group == "music":
-        fades = (.038, .055)
-    elif close:
-        fades = (.00045, .018)
-    else:
-        fades = (.002, .094)
-    x = taper(x, *fades)
-    x /= max(abs(x.min()), abs(x.max()))
-    # Apply additional compression only to exceptionally peaky musical
-    # attacks, preserving headroom for the lossy codec.
+    assert np.isfinite(x).all() and len(x) == samples(duration)
+    x = filter_audio(x, lo=29 if x.ndim == 2 else 65)
+    # Cut the lift and its room return just before impact.
+    end = len(x) - (samples(.023) if name.startswith("river-lift") else 0)
+    x[end:] = 0
+    x[:end] = taper(x[:end], .001, .015 if end < len(x) else .043)
+    slam = name.startswith("card-slam")
+    drive = 4.2 if slam else (2.23 if name.startswith("card-place") else 1.55)
+    x = .68 * np.tanh(drive * x / np.max(abs(x)))
+    # Saturation can introduce a little dc on asymmetrical attacks.
+    x -= x.mean(axis=0)
+    x = taper(x, .00055, .018)
     path = DEST / (name + ".mp3")
     with tempfile.TemporaryDirectory() as directory:
         tmp = Path(directory) / path.name
-        if close:
-            audio, peak, loudness = encode_close(tmp, x, rate, target)
-            error = peak - target
+        # Find a quiet codec boundary to avoid a click from pre-echo.
+        rate = 224 if slam else (160 if x.ndim == 2 else 128)
+        offsets = (range(samples(.004), samples(.0024), -3) if slam else
+                   (samples(t) for t in (.005, .0062, .0041, .0072, .0085, .0093)))
+        for offset in offsets:
+            shifted = np.roll(x, offset, axis=0)
+            shifted[:offset] = 0
+            encode(tmp, shifted, rate)
+            audio, peak, _ = decode(tmp)
+            if slam and abs(audio[:samples(.005)]).max() < .1 * abs(audio).max():
+                continue
+            if abs(audio[0]).max() < .003 and peak <= -1.1:
+                break
         else:
-            scale = 10 ** (-3 / 20)
-            for _ in range(7):
-                encode(tmp, x * scale, rate)
-                audio, peak, loudness = decode(tmp)
-                error = target - loudness
-                if abs(error) <= .25 and peak <= -1.25:
-                    break
-                if error + peak > -1.5:
-                    drive = 10 ** ((peak + error + 2.2) / 20)
-                    x = np.tanh(drive * x)
-                    scale = .75
-                else:
-                    scale *= 10 ** (error / 20)
-        if peak > -1.15 or abs(error) > .75 or len(audio) != len(x):
-            raise ValueError((name, peak, loudness, len(audio)))
-        meter = f", {loudness} LUFS" if duration >= .4 else ""
-        print(f"  {peak} dBTP{meter}, {tmp.stat().st_size} bytes", flush=True)
+            raise ValueError(f"Could not find a quiet start for {name}")
+        assert len(audio) == len(x)
+        moment = meter(audio)[1] + (3.01 if x.ndim == 1 else 0)
+        gain = min(1, 10**((target - moment)/20)/.8**1.5)
+        # Leave room for the delayed drop and both music loops at full volume.
+        if slam:
+            gain = min(gain, .505 / 10**(peak/20))
+        print(f"{name:20} {peak:.1f} dBTP, {moment:.1f} LUFS, gain {gain:.4f}", flush=True)
         path.write_bytes(tmp.read_bytes())
     return dict(name=name, file=path.name, group=group, duration=duration,
-                gain=gain, loop=group == "music")
+                gain=round(gain, 4), loop=False)
 
 
 def render():
-    from landscape import THUNDER, thunder
-    from score import CUES, MUSIC, TENSION, score
-    DEST.mkdir(parents=True, exist_ok=True)
+    manifest = DEST / "manifest.json"
+    # Rebuild the index from the original specs without re-encoding the five beds.
+    fixed = []
+    for group, settings in [("ambience", THUNDER), ("music", MUSIC)]:
+        for name, (duration, gain, _) in settings.items():
+            path = DEST / (name + ".mp3")
+            if not path.is_file():
+                raise FileNotFoundError(path)
+            fixed.append(dict(name=name, file=path.name, group=group, duration=duration,
+                              gain=gain, loop=group == "music"))
     rows = []
-    for group, settings, synth, rate in [
-            ("effect", EFFECTS, foley, 128), ("interface", INTERFACE, foley, 128),
-            ("cue", CUES, score, 128), ("ambience", TENSION, score, 128),
-            ("ambience", THUNDER, thunder, 112),
-            ("music", MUSIC, score, 96)]:
+    for group, settings, synth in [
+            ("effect", EFFECTS, foley), ("interface", INTERFACE, foley), ("cue", CUES, cue)]:
         for name, spec in settings.items():
-            rows.append(master(name, group, *spec, synth, rate))
-    (DEST / "manifest.json").write_text(json.dumps(rows, indent=2) + "\n")
+            rows.append(master(name, group, *spec, synth))
+    manifest.write_text(json.dumps(rows + fixed, indent=2) + "\n")
     size = sum(p.stat().st_size for p in DEST.iterdir() if p.is_file())
-    print(f"{len(rows)} tracks, {size:,} bytes including manifest")
-    assert size < 5_000_000
+    print(f"{len(rows + fixed)} tracks, {size:,} bytes including manifest")
+    assert size < 6_000_000
 
 
 if __name__ == "__main__":

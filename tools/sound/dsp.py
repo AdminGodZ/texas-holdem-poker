@@ -46,10 +46,6 @@ def taper(x, attack, release):
     return x
 
 
-def envelope(t, *points):
-    return np.interp(t, *zip(*points))
-
-
 def drift(rng, t, rate):
     """Smooth, non-periodic control signal with approximately unit deviation."""
     size = max(5, int(t[-1] * rate) + 4)
