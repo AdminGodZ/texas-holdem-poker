@@ -14,49 +14,54 @@ CUES = {
     "lose": (2.26, .18, -23),
 }
 TENSION = {
-    "all-in": (4.32, .39, -22),
-    "river-tension": (5.79, .36, -22),
+    "all-in": (4.32, 1, -17.3),
+    "river-tension": (5.79, 1, -18),
 }
 MUSIC = {
-    "music-felt": (227, .39, -23),
-    "music-steel": (83, .25, -23),
+    "music-felt": (227, .8, -23),
+    "music-steel": (83, .57, -23),
 }
 
 # Two loose bars per chord. The last four seconds overlap the opening.
-# A bass note, the right hand, then a single answer after the bar line.
 BARS = [
-    (0,   38, (53, 57), 62), (9,   41, (57, 60), 55),
-    (18,  43, (50, 60), None), (28,  38, (53, 60), 57),
-    (37,  36, (55, 60), 62), (46,  41, (53, 57), None),
-    (56,  45, (52, 60), 55), (65,  38, (50, 57), 53),
-    (74,  43, (53, 57), 62), (84,  41, (57, 62), None),
-    (93,  36, (52, 55), 60), (102, 38, (53, 57), 50),
-    (112, 41, (57, 60), 65), (121, 36, (55, 62), None),
-    (130, 43, (53, 57), 50), (140, 45, (52, 55), 60),
-    (149, 38, (57, 62), None), (158, 43, (50, 60), 53),
-    (168, 41, (53, 60), 57), (177, 36, (52, 55), None),
-    (186, 45, (55, 60), 64), (196, 38, (50, 53), 57),
-    (205, 41, (53, 57), None), (214, 45, (50, 55), 57),
+    (0,   38, 65, 69), (9,   41, 69, 72), (18,  43, 62, 72), (28,  38, 65, 72),
+    (37,  36, 67, 72), (46,  41, 65, 69), (56,  45, 64, 72), (65,  38, 62, 69),
+    (74,  43, 65, 69), (84,  41, 69, 74), (93,  36, 64, 67), (102, 38, 65, 69),
+    (112, 41, 69, 72), (121, 36, 67, 74), (130, 43, 65, 69), (140, 45, 64, 67),
+    (149, 38, 69, 74), (158, 43, 62, 72), (168, 41, 65, 72), (177, 36, 64, 67),
+    (186, 45, 67, 72), (196, 38, 62, 65), (205, 41, 65, 69), (214, 45, 62, 67),
 ]
+
+
+def answers(s):
+    # Two pickup notes, a held downbeat and a falling reply. Leave whole
+    # stretches of the waltz to the accompaniment between returns.
+    for start, pace, line in [
+            (3.63, 1, (69, 72, 74, 77, 74, 69)),
+            (49.57, 1.08, (69, 72, 74, 77, 76, 72)),
+            (105.6, .97, (69, 72, 74, 81, 77, 74)),
+            (152.48, 1.02, (65, 69, 72, 74, 72, 67)),
+            (199.62, 1.12, (69, 72, 74, 77, 74, 65))]:
+        for offset, note, level in zip((0, .59, 1.11, 3.39, 4.18, 5.67), line,
+                                       (.22, .2, .27, .24, .21, .19)):
+            s.piano(start + offset * pace, note, level, 3.54, .23, attack=.115)
 
 
 def felt(s):
     rng = s.rng
-    for i, (at, low, chord, answer) in enumerate(BARS):
-        s.bass(at + .13, low, rng.uniform(.62, .74), 6.8)
+    for i, (at, low, left, right) in enumerate(BARS):
+        s.bass(at + .13, low, rng.uniform(.36, .45), 6.8)
         # Let one hand linger behind the other, sometimes a whole beat.
-        right = at + rng.choice([.83, 1.55, 1.55, 2.33]) + rng.uniform(-.11, .12)
+        chord = at + rng.choice([.83, 1.55, 1.55, 2.33]) + rng.uniform(-.11, .12)
         lag = rng.choice([.15, .29, .78, 1.54]) + rng.uniform(-.05, .05)
-        s.piano(right, chord[0], .48, 7.8, -.17)
-        s.piano(right + lag, chord[1], .41, 7.1, .18)
-        if answer:
-            late = rng.choice([4.62, 5.37, 6.17]) + rng.uniform(-.13, .17)
-            s.piano(at + late, answer, .37, 6.38, .24)
+        s.piano(chord, left, .44, 7.8, -.17, attack=.084)
+        s.piano(chord + lag, right, .37, 7.1, .18, attack=.094)
         if i % 4 != 2:
             t = clock(1.14)
             sweep = grain(rng, t, 210, 1240) + .21 * grain(rng, t, 1350, 2970)
             add(s.x, at + 2.71, taper(sweep, .38, .76), .019, -.32)
-    s.piano(222.35, 50, .28, 4.6)
+    answers(s)
+    s.piano(222.35, 62, .28, 4.6, attack=.1)
     return soften(s.room(.28, 3.15))
 
 
@@ -94,9 +99,10 @@ def score(rng, name, duration):
         s.piano(.002, 57, .71, .52)
         s.bass(.024, 50, .34, .62)
     elif name in TENSION:
-        s.pedal(0, 38, .64, duration, -.14)
-        s.pedal(.2, 45, .44, duration - .3, .28)
-        s.pedal(.51, 55 if name == "all-in" else 60, .23, duration - .58, -.34)
+        s.pedal(0, 50, .29, duration, -.14)
+        s.pedal(.2, 57, .25, duration - .3, .28)
+        s.pedal(.43, 62, .32, duration - .46, .12)
+        s.pedal(.71, 69 if name == "all-in" else 72, .49, duration - .78, -.34)
     elif name.startswith("win-"):
         s.piano(.04, 57, .63, 1.53, -.17)
         s.piano(.24, 62, .54, 1.61, .19)

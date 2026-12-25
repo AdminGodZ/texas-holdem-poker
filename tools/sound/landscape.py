@@ -2,12 +2,12 @@
 
 import numpy as np
 
-from dsp import add, clock, drift, filter_audio, grain, ramp, taper
+from dsp import add, clock, drift, filter_audio, grain, ramp, rms, taper
 
 THUNDER = {
-    "thunder-1": (6.436, .31, -24),
-    "thunder-2": (5.412, .31, -24),
-    "thunder-3": (7.356, .31, -24),
+    "thunder-1": (6.436, 1, -18.2),
+    "thunder-2": (5.412, 1, -18.2),
+    "thunder-3": (7.356, 1, -18.2),
 }
 
 
@@ -30,9 +30,9 @@ def thunder(rng, name, duration):
             u = tc / span
             shock = grain(rng, tc, 48 * pitch, 102 * pitch, 3)
             core = grain(rng, tc, 99 * pitch, 201 * pitch, 3)
-            air = grain(rng, tc, 232 * pitch, 626 * pitch, 3)
-            body = shock + .63 * core * (1-u) + .66 * air * (1-u) ** 2
-            ground = .5 * np.tanh(2.2 * shock)
+            air = grain(rng, tc, 325 * pitch, 785 * pitch, 3)
+            body = .72 * shock + .55 * core * (1-u) + 1.24 * air * (1-u)
+            ground = .33 * np.tanh(2.2 * shock)
             # A rougher, shorter return from the ground gives the low
             # wave fronts some definition on a small loudspeaker.
             ground += .44 * filter_audio(np.tanh(3.3 * core), 205, 711) * (1-u)
@@ -43,7 +43,8 @@ def thunder(rng, name, duration):
             add(y, at + delay, rumble, level * (.47 if side else 1), pos)
     # Low rolling reflection with continuously changing lateral arrivals.
     for side in (-.93, .93):
-        tail = grain(rng, t, 58, 163) + .63 * grain(rng, t, 183, 460)
+        tail = grain(rng, t, 58, 163) + 1.17 * grain(rng, t, 278, 663)
         tail *= np.clip(.81 + .24 * drift(rng, t, 2), .11, 1.3)
         add(y, 0, taper(tail, 1.51, t[-1] * .69), .37, side)
-    return filter_audio(y, 52, 540, 3)
+    # Round off coincident wave fronts to leave room for the score at full volume.
+    return filter_audio(np.tanh(y / (2.25 * rms(y))), 55, 762, 3)

@@ -228,7 +228,7 @@
     "file": "all-in.mp3",
     "group": "ambience",
     "duration": 4.32,
-    "gain": 0.39,
+    "gain": 1,
     "loop": false
   },
   {
@@ -236,7 +236,7 @@
     "file": "river-tension.mp3",
     "group": "ambience",
     "duration": 5.79,
-    "gain": 0.36,
+    "gain": 1,
     "loop": false
   },
   {
@@ -244,7 +244,7 @@
     "file": "thunder-1.mp3",
     "group": "ambience",
     "duration": 6.436,
-    "gain": 0.31,
+    "gain": 1,
     "loop": false
   },
   {
@@ -252,7 +252,7 @@
     "file": "thunder-2.mp3",
     "group": "ambience",
     "duration": 5.412,
-    "gain": 0.31,
+    "gain": 1,
     "loop": false
   },
   {
@@ -260,7 +260,7 @@
     "file": "thunder-3.mp3",
     "group": "ambience",
     "duration": 7.356,
-    "gain": 0.31,
+    "gain": 1,
     "loop": false
   },
   {
@@ -268,7 +268,7 @@
     "file": "music-felt.mp3",
     "group": "music",
     "duration": 227,
-    "gain": 0.39,
+    "gain": 0.8,
     "loop": true
   },
   {
@@ -276,7 +276,7 @@
     "file": "music-steel.mp3",
     "group": "music",
     "duration": 83,
-    "gain": 0.25,
+    "gain": 0.57,
     "loop": true
   }
 ]

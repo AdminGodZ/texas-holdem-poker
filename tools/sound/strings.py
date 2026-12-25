@@ -10,7 +10,7 @@ def hz(note):
     return 440 * 2 ** ((note - 69) / 12)
 
 
-def struck(rng, note, length, bass):
+def struck(rng, note, length, bass, attack):
     t = clock(length)
     f = hz(note)
     # A little initial tension relaxes as the string starts to move.
@@ -35,7 +35,7 @@ def struck(rng, note, length, bass):
     touch = clock(.12)
     felt = grain(rng, touch, 160, 860) * np.exp(-touch / .024)
     add(y, 0, felt, .23)
-    return taper(y, .061 if bass else .032, min(.86, length * .36))
+    return taper(y, attack, min(.86, length * .36))
 
 
 def swell(rng, note, length):
@@ -55,11 +55,11 @@ class Stage:
         self.rng = rng
         self.x = np.zeros((samples(duration), 2))
 
-    def piano(self, at, note, level, length, pan=0):
-        add(self.x, at, struck(self.rng, note, length, False), level, pan)
+    def piano(self, at, note, level, length, pan=0, *, attack=.032):
+        add(self.x, at, struck(self.rng, note, length, False, attack), level, pan)
 
     def bass(self, at, note, level, length):
-        add(self.x, at, struck(self.rng, note, length, True), level, -.09)
+        add(self.x, at, struck(self.rng, note, length, True, .061), level, -.09)
 
     def pedal(self, at, note, level, length, pan=0):
         add(self.x, at, swell(self.rng, note, length), level, pan)

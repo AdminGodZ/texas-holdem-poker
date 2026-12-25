@@ -26,13 +26,16 @@ def db(level):
     return 20 * np.log10(max(1e-9, level))
 
 
-def meter(audio):
+def meter(audio, *, laptop=False):
     # One full K-weighted block with zero padding for clips below 400 ms.
     if len(audio) < samples(.4):
         audio = np.pad(audio, ((0, samples(.4) - len(audio)), (0, 0)))
+    # Two cascaded 300 Hz high passes approximate a small laptop speaker.
+    filters = "highpass=f=300,highpass=f=300," if laptop else ""
     result = subprocess.run(
         ["ffmpeg", "-nostats", "-hide_banner", "-f", "f32le", "-ar", str(SR),
-         "-ac", str(audio.shape[1]), "-i", "-", "-af", "ebur128=peak=true", "-f", "null", "-"],
+         "-ac", str(audio.shape[1]), "-i", "-", "-af", filters + "ebur128=peak=true",
+         "-f", "null", "-"],
         input=audio.astype("<f4").tobytes(), capture_output=True, check=True)
     log = result.stderr.decode()
 
@@ -92,7 +95,7 @@ def rapid(sounds, gains):
     assert peak <= -1
 
 
-def playback(loops, levels, turn):
+def playback(loops, levels, turn, swells):
     # Include a full wrap of each part and a few seconds after both joins.
     length = max(map(len, loops)) + OVERLAP
     music = np.zeros((length, 2), dtype=np.float32)
@@ -100,13 +103,20 @@ def playback(loops, levels, turn):
         music[:len(loop)] += loop
         music[len(loop):] += np.resize(loop[OVERLAP:], music[len(loop):].shape)
     loud, moment, short, peak = meter(music)
+    laptop = meter(music, laptop=True)[0]
     table = np.median([levels[name] for name in EFFECTS])
     print(f"Default mix: music {loud:.1f} LUFS, loudest 400 ms {moment:.1f}, "
           f"3 s {short:.1f}, peak {peak:.1f} dBTP, median table effect {table:.1f} LUFS")
-    assert -58 <= loud <= -52 and 14 <= table - loud <= 22
-    assert moment - loud < 5 and short - loud < 3.5 and peak < -39
-    assert max(levels[n] for n in THUNDER | TENSION) < loud + 2
-    assert -36 <= levels["your-turn"] <= -32
+    print(f"Music after two 300 Hz high passes {laptop:.1f} LUFS, loss {loud - laptop:.1f} dB")
+    assert -49 <= loud <= -47 and 9 <= table - loud <= 14
+    assert moment - loud < 5 and short - loud <= 4 and peak < -33
+    assert loud - laptop <= 5
+
+    for name, audio in swells.items():
+        full = meter(audio)[2] - loud
+        small = meter(audio, laptop=True)[2] - laptop
+        print(f"{name} loudest 3 s above music {full:.1f} dB, filtered {small:.1f} dB")
+        assert 5 <= full <= 8 and 4 <= small <= 9
 
     # A speaker with little bass should still carry the turn reminder.
     cue = filter_audio(turn, 300, 6100, order=4)
@@ -115,7 +125,7 @@ def playback(loops, levels, turn):
                 for i in range(0, len(bed) - len(cue), samples(.2)))
     margin = db(rms(cue) / floor)
     print(f"Turn cue over loudest music window at 300 to 6100 Hz {margin:.1f} dB")
-    assert margin > 12
+    assert -36 <= levels["your-turn"] <= -32 and margin > 12
 
 
 def plot_spectra(sounds, directory):
@@ -155,6 +165,7 @@ def main(directory):
     gains = {}
     levels = {}
     loops = []
+    swells = {}
     print("Name                 Seconds   Bytes   dBTP  LUFS  Onset ms   DC dB   Edge dB  Hz   >=200 Hz  >=3 kHz  Default LUFS")
     for item in rows:
         name = item["name"]
@@ -194,9 +205,12 @@ def main(directory):
             assert above > 10
         if item["loop"]:
             loops.append(overlap(x, name) * gain * slider)
+        elif item["group"] == "ambience":
+            assert peak + db(gain) < -5  # Leave headroom when thunder lands on a swell.
+            swells[name] = x * gain * slider
     compare(sounds)
     rapid(sounds, gains)
-    playback(loops, levels, sounds["your-turn"] * gains["your-turn"] * EFFECT_GAIN)
+    playback(loops, levels, sounds["your-turn"] * gains["your-turn"] * EFFECT_GAIN, swells)
     size = sum(f.stat().st_size for f in DEST.iterdir() if f.is_file())
     print(f"Total including manifest {size:,} bytes")
     assert size < 5_000_000
