@@ -43,30 +43,44 @@ test('bets with the presets and the keyboard', async ({ page }) => {
 });
 
 test('never sends a move picked in advance on top of a click', async ({ page, context }) => {
-  let moves = 0;
+  const turnsPlayed: string[] = [];
   // Slow answers leave time for both to be sent.
   await context.routeWebSocket(/socket\.io/, (line) => {
     const server = line.connectToServer();
     server.onMessage((message) => setTimeout(() => line.send(message), 700));
     line.onMessage((message) => {
-      if (message.includes('table:act')) moves++;
+      const turn = /"table:act",.*"turnId":(\d+)/.exec(String(message));
+      if (turn) turnsPlayed.push(turn[1]!);
       server.send(message);
     });
   });
   await signUp(page);
   await startBotGame(page, 7);
   await page.evaluate(() => {
-    let pressed = false;
+    let byHand = false;
     new MutationObserver(() => {
-      document.querySelector<HTMLInputElement>('.plan input:not(:checked)')?.click();
-      if (pressed || !document.querySelector('.controls.turn[data-sent]')) return;
-      pressed = true;
+      if (document.body.dataset.pressed) return;
+      const plan = document.querySelector<HTMLInputElement>('.plan input:not(:checked)');
+      if (plan) {
+        byHand = false;
+        plan.click();
+      }
+      const turn = document.querySelector<HTMLElement>('.controls.turn');
+      if (!turn || byHand) return;
+      if (!turn.dataset.sent) {
+        // Whoever acts first cannot pick a move in advance, so that turn is played by hand.
+        byHand = true;
+        turn.querySelector<HTMLButtonElement>('.stay')!.click();
+        return;
+      }
+      document.body.dataset.pressed = 'yes';
       setTimeout(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true })), 50);
     }).observe(document.body, { subtree: true, childList: true });
   });
-  await expect.poll(() => moves, { timeout: 30_000 }).toBeGreaterThan(0);
-  await page.waitForTimeout(600);
-  expect(moves).toBe(1);
+  await expect(page.locator('body')).toHaveAttribute('data-pressed', 'yes', { timeout: 35_000 });
+  await page.waitForTimeout(700);
+  expect(turnsPlayed.length).toBeGreaterThan(0);
+  expect(new Set(turnsPlayed).size, 'one move per turn').toBe(turnsPlayed.length);
 });
 
 test('comes back to the same seat after a reload and from the home screen', async ({ page }) => {

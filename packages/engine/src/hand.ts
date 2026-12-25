@@ -50,9 +50,26 @@ export interface HandResult {
   payouts: { seat: number; amount: number }[];
 }
 
+/** One decision, with what the player was facing. Everyone at the table saw it happen. */
+export interface Move {
+  seat: number;
+  street: Street;
+  type: Action['type'];
+  /** Chips in the pot before the move, bets included. */
+  pot: number;
+  /** Chips needed to call before the move. */
+  toCall: number;
+  /** Chips the move put in. */
+  paid: number;
+  /** Bets and raises on this street before the move. */
+  raises: number;
+}
+
 export interface HandState {
   /** In seat order. */
   players: HandPlayer[];
+  /** Everything that was decided so far, oldest first. */
+  moves: readonly Move[];
   button: number;
   smallBlind: number;
   bigBlind: number;
@@ -140,6 +157,7 @@ export function startHand(setup: HandSetup): HandState {
       actedAt: null,
       lastAction: null,
     })),
+    moves: [],
     button: setup.button,
     smallBlind: setup.smallBlind,
     bigBlind: setup.bigBlind,
@@ -233,6 +251,11 @@ export function applyAction(previous: HandState, action: Action): HandState {
     }
   }
 
+  const before = playerAt(previous, player.seat);
+  const { street, raises } = previous;
+  state.moves = [...previous.moves, {
+    seat: player.seat, street, type: action.type, pot: potTotal(previous), toCall: legal.callAmount, paid: before.stack - player.stack, raises,
+  }];
   player.actedAt = state.currentBet;
   passTurn(state, player.seat);
   return state;

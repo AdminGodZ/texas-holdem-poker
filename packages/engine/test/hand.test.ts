@@ -83,6 +83,16 @@ describe('betting rules', () => {
     expect(() => applyAction(finish(play(hand, fold, fold)), check)).toThrow(IllegalActionError);
   });
 
+  it('keeps a record of every move', () => {
+    const hand = play(advance(play(start([1000, 1000]), call, check)), raise(40), fold);
+    expect(hand.moves).toEqual([
+      { seat: 0, street: 'preflop', type: 'call', pot: 30, toCall: 10, paid: 10, raises: 0 },
+      { seat: 1, street: 'preflop', type: 'check', pot: 40, toCall: 0, paid: 0, raises: 0 },
+      { seat: 1, street: 'flop', type: 'raise', pot: 40, toCall: 0, paid: 40, raises: 0 },
+      { seat: 0, street: 'flop', type: 'fold', pot: 80, toCall: 40, paid: 0, raises: 1 },
+    ]);
+  });
+
   it('does not change the state passed in', () => {
     const hand = start([1000, 1000, 1000]);
     const before = cloneHand(hand);
