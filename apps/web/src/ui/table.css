@@ -269,6 +269,7 @@
   .tag:has(> .clock) { margin: 0; padding-bottom: .3em; }
   .tag > .clock { right: .4em; bottom: 0; left: .4em; }
   .tag > .portrait { --rim: 2px; bottom: calc(100% - .5em); width: 3em; }
+  .tag-place[data-raised] :is(.portrait, .move[data-tone='all in']) { opacity: 0; transition: opacity .3s; }
   .tag-name { max-width: 6.4em; margin: 0 auto; }
   .tag-note { overflow: hidden; max-width: 7em; margin: 0 auto; text-overflow: ellipsis; }
   .tag[data-mine] { grid-template-columns: 1fr auto auto 1fr; gap: .1em .35em; width: max-content; min-width: 11em; max-width: calc(100vw - 124px); font-size: 1.2em; }

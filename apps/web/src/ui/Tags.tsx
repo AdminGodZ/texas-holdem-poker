@@ -60,10 +60,12 @@ export function Tags({ view, layout, remarks }: { view: TableView; layout: Layou
         const [across, up] = beside ? [124, 48] : [0, 105];
         // On phones, cards that are shown lie above the name, right where the words would be.
         const under = layout.portrait && !bottom && seat.hand?.cards.some((card) => card !== null);
+        // Whoever sits at the top of a phone holds them up right where their face is.
+        const raised = under === true && place.shown.x === place.tag.x;
         const words = remark && ('quip' in remark ? quipText(remark.quip, t.lang) : reactionText(remark.reaction, t));
         return (
           <div
-            key={`${seat.seat}-${seat.name}`} className="tag-place dyed" data-bottom={bottom || undefined}
+            key={`${seat.seat}-${seat.name}`} className="tag-place dyed" data-bottom={bottom || undefined} data-raised={raised || undefined}
             // Everyone brings their own colours. The canvas along the bottom edge has yours already.
             style={{ left: spot.x, top: spot.y, '--from-left': `${spot.x}px`, '--from-right': `${layout.width - spot.x}px`, ...(!bottom && dye(seat.mask)) } as CSSProperties}
           >

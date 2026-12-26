@@ -170,7 +170,7 @@ function tall(width: number, height: number): Layout {
       bet: topSeat ? { x: edge.x + 40 * unit, y: edge.y + 84 * unit }
         : besideBoard ? { x: figure.x + side * 66 * unit, y: figure.y + 30 * unit }
           : { x: figure.x + side * 92 * unit, y: figure.y + (belowBoard ? -40 : 12) * unit },
-      button: topSeat ? { x: edge.x - 40 * unit, y: edge.y + 74 * unit } : besideBoard ? { x: figure.x + side * 26 * unit, y: figure.y - 47 * unit } : { x: figure.x + side * 64 * unit, y: figure.y - 51 * unit },
+      button: topSeat ? { x: edge.x - 40 * unit, y: edge.y + 74 * unit } : besideBoard ? { x: figure.x + side * 8 * unit, y: figure.y - 53 * unit } : { x: figure.x + side * 64 * unit, y: figure.y - 51 * unit },
     };
   });
 
