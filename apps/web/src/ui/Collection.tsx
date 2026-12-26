@@ -1,6 +1,6 @@
 import type { Account } from '@poker/protocol';
-import { type Back, type Cloth, COLLECTION, type Feat, FEATS, has, HUNDRED, type Kind, KINDS, type Mask, prizeOf, wayTo } from '@poker/protocol/collection';
-import { type ReactNode, useRef, useState } from 'react';
+import { type Back, type Cloth, COLLECTION, type Feat, FEATS, has, HUNDRED, type Item, type Kind, KINDS, type Mask, prizeOf, wayTo } from '@poker/protocol/collection';
+import { type ReactNode, useState } from 'react';
 import { featText, itemName } from '../i18n/collection.ts';
 import { useText } from '../i18n/index.ts';
 import { pick } from '../lib/api.ts';
@@ -9,6 +9,7 @@ import { CardBack, CardDefs } from '../scene/Card.tsx';
 import { Portrait } from '../scene/Portrait.tsx';
 import { dressed } from '../scene/wardrobe.ts';
 import { Button, Dialog, Gold, Icon, messageOf, Problem } from './bits.tsx';
+import { useWear } from './useWear.ts';
 
 type Tab = Kind | 'feats';
 const TABS: readonly Tab[] = [...KINDS, 'feats'];
@@ -59,30 +60,13 @@ function Piece({ kind, item, large = false }: { kind: Kind; item: string; large?
 
 function Gallery({ kind, account, onAccount }: Omit<Props, 'onClose'> & { kind: Kind }) {
   const t = useText();
+  const { worn, wear, problem, setProblem } = useWear(kind, account, onAccount);
   const [shown, setShown] = useState<string>(account.look[kind]);
-  // What was just put on shows at once. If the server says no, it goes back.
-  const [trying, setTrying] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const latest = useRef(0);
-  const worn = trying ?? account.look[kind];
   const way = wayTo(kind, shown);
   const mine = has(account, kind, shown);
   const missing = typeof way === 'number' ? way - account.gold : 0;
 
-  const wear = async (item: string) => {
-    const turn = ++latest.current;
-    setTrying(item);
-    setProblem(null);
-    try {
-      const next = await pick('wear', kind, item);
-      if (turn === latest.current) onAccount(next);
-    } catch (error) {
-      if (turn === latest.current) setProblem(messageOf(error));
-    } finally {
-      if (turn === latest.current) setTrying(null);
-    }
-  };
   const buy = async () => {
     setBusy(true);
     setProblem(null);
@@ -100,7 +84,7 @@ function Gallery({ kind, account, onAccount }: Omit<Props, 'onClose'> & { kind: 
     audio.play('ui-tap');
     setShown(item);
     setProblem(null);
-    if (item !== worn && has(account, kind, item)) void wear(item);
+    if (item !== worn && has(account, kind, item)) void wear(item as Item);
   };
 
   return (
@@ -113,7 +97,7 @@ function Gallery({ kind, account, onAccount }: Omit<Props, 'onClose'> & { kind: 
           {mine ? (
             shown === worn
               ? <span className="in-use"><Icon name="check" />{t.inUse}</span>
-              : <Button look="ember" onClick={() => void wear(shown)}>{t.use}</Button>
+              : <Button look="ember" onClick={() => void wear(shown as Item)}>{t.use}</Button>
           ) : typeof way === 'number' ? (
             <>
               <Button look="ember" disabled={busy || missing > 0} onClick={() => void buy()}>{t.buy(t.goldAmount(way))}</Button>

@@ -54,41 +54,52 @@ test('recovers when the initial account request fails', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
 });
 
-test('the home logo stays still until the menu fades out and the account form stays centered', async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 });
+test('keeps every button of the start page in sight, and the hand of faces off the form', async ({ page }) => {
+  const sizes = [{ width: 1280, height: 620 }, { width: 1366, height: 650 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }];
+  const inSight = async (view: string) => {
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      const name = `${view} at ${size.width} x ${size.height}`;
+      for (const button of await page.locator('.side button:visible, .below button, .tools button:visible, .foot button').all()) await expect(button, name).toBeInViewport({ ratio: 0.99 });
+      await expect.poll(() => page.evaluate(() => {
+        const home = document.querySelector('.home')!;
+        const hand = [...document.querySelectorAll('.hand label')].map((card) => card.getBoundingClientRect());
+        const covered = [...document.querySelectorAll('.side input, .side .button')].map((item) => item.getBoundingClientRect())
+          .filter((box) => hand.some((card) => Math.min(box.right, card.right) - Math.max(box.left, card.left) > 2 && Math.min(box.bottom, card.bottom) - Math.max(box.top, card.top) > 2));
+        return { covered: covered.length, sideways: home.scrollWidth > home.clientWidth };
+      }), name).toEqual({ covered: 0, sideways: false });
+    }
+    await page.setViewportSize(sizes[0]!);
+  };
+  await page.setViewportSize(sizes[0]!);
   await page.goto('/');
-  await expect(page.locator('.menu')).toBeVisible();
-  await page.evaluate(() => document.fonts.ready.then(() => true));
-
+  await inSight('guest');
   for (const name of ['Create an account', 'Sign in']) {
-    // A final screenshot misses the transient resize while the outgoing buttons are visible.
-    const [frames] = await Promise.all([
-      page.locator('.menu').evaluate(async (menu) => {
-        const logo = document.querySelector('.wordmark')!;
-        const bounds = [];
-        while (menu.isConnected) {
-          const { x, y, width, height } = logo.getBoundingClientRect();
-          bounds.push({ x, y, width, height });
-          await new Promise(requestAnimationFrame);
-        }
-        return bounds;
-      }),
-      page.getByRole('button', { name, exact: true }).click(),
-    ]);
-    const first = frames[0]!;
-    for (const frame of frames) expect(frame).toEqual(first);
+    await page.getByRole('button', { name, exact: true }).click();
     await expect(page.getByLabel('Username')).toBeFocused();
-    const center = await page.locator('form.panel').evaluate((form) => {
-      const box = form.getBoundingClientRect();
-      return box.x + box.width / 2;
-    });
-    expect(Math.abs(center - (first.x + first.width / 2))).toBeLessThan(1);
+    await inSight(name);
     await page.getByRole('button', { name: 'Back', exact: true }).click();
-    await expect(page.locator('.menu')).toBeVisible();
-    const restored = await page.locator('.wordmark').evaluate((logo) => {
-      const { x, y, width, height } = logo.getBoundingClientRect();
-      return { x, y, width, height };
-    });
-    expect(restored).toEqual(first);
   }
+  await signUp(page);
+  await expect(page.getByRole('button', { name: 'Play with bots' })).toBeVisible();
+  await inSight('signed in');
+
+  // The two words lead from one way to play to the other.
+  await page.getByRole('button', { name: 'Play with bots' }).click();
+  await expect(page.getByRole('heading', { name: 'Play with bots' })).toBeVisible();
+  await inSight('bots');
+  await page.getByRole('button', { name: 'Play with friends' }).click();
+  await expect(page.getByRole('heading', { name: 'Play with friends' })).toBeVisible();
+  await inSight('friends');
+});
+
+test('finds the way back to every table that is still open', async ({ page }) => {
+  await signUp(page);
+  for (let i = 0; i < 2; i++) {
+    await startBotGame(page, 1);
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Back to your table' })).toHaveCount(i + 1);
+  }
+  await page.getByRole('button', { name: 'Back to your table' }).last().click();
+  await expect(page.locator('.tag[data-mine]')).toBeVisible();
 });

@@ -130,9 +130,10 @@ test('remembers how the last table was set up', async ({ page }) => {
   await page.getByRole('radio', { name: '2', exact: true }).check();
   await page.getByRole('radio', { name: 'Hard' }).check();
   await page.getByRole('button', { name: 'Change the table rules' }).click();
-  await page.getByRole('radio', { name: '25 / 50' }).check();
+  await page.getByRole('dialog').getByRole('radio', { name: '25 / 50' }).check();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Deal me in' }).click();
-  await expect(page.getByText('Blinds 25 / 50')).toBeVisible();
+  await expect(page.locator('.table-code')).toContainText('Blinds 25 / 50');
   await expect(page.locator('.tag')).toHaveCount(3);
   await page.goto('/');
   await page.getByRole('button', { name: /^Play with bots/ }).click();
@@ -225,5 +226,5 @@ test('remembers settings', async ({ page }) => {
   await page.getByRole('switch', { name: /Calm picture/ }).check();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-deck', 'four');
-  await expect(page.locator('.scene')).toHaveAttribute('data-still', 'true');
+  await expect(page.locator('.home')).toHaveAttribute('data-still', 'true');
 });

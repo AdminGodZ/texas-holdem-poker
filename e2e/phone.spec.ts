@@ -47,15 +47,24 @@ test('announces the winner on a phone without covering any cards', async ({ page
   await expect.poll(() => overlaps(page, '.title-card', '.table-card, .tag > .portrait')).toEqual([]);
 });
 
-test('leaves every button and name in sight on the home screen and before the first hand', async ({ page }) => {
+test('leaves both ways to play on the start page and everyone in sight before the first hand', async ({ page }) => {
   const sizes = [{ width: 390, height: 780 }, { width: 320, height: 568 }, { width: 844, height: 390 }];
   await page.setViewportSize(sizes[0]!);
   await signUp(page);
+  await expect(page.getByRole('button', { name: 'Play with bots' })).toBeVisible();
   for (const size of sizes) {
     await page.setViewportSize(size);
     const name = `${size.width} x ${size.height}`;
-    await expect.poll(() => overlaps(page, '.profile', '.home-corner > *, .wordmark, .menu button'), name).toEqual([]);
-    for (const button of await page.locator('.menu button, .profile, .home-corner button:visible').all()) await expect(button, name).toBeInViewport({ ratio: 1 });
+    await page.locator('.home').evaluate((home) => home.scrollTo(0, 0));
+    await expect.poll(() => overlaps(page, '.mark', '.tools > *'), name).toEqual([]);
+    await expect.poll(() => overlaps(page, '.profile', '.tools > :not(.profile), .word, .below button'), name).toEqual([]);
+    for (const button of await page.locator('.tools button:visible').all()) await expect(button, name).toBeInViewport({ ratio: 1 });
+    expect(await page.locator('.home').evaluate((home) => home.scrollWidth - home.clientWidth), name).toBe(0);
+    // Whatever does not fit is one swipe away and fully there.
+    for (const button of await page.locator('.side .button, .foot button').all()) {
+      await button.scrollIntoViewIfNeeded();
+      await expect(button, name).toBeInViewport({ ratio: 0.95 });
+    }
   }
   await page.getByRole('button', { name: /^Play with friends/ }).click();
   await page.getByRole('radio', { name: '7', exact: true }).check({ force: true });
@@ -68,5 +77,34 @@ test('leaves every button and name in sight on the home screen and before the fi
     const name = `${size.width} x ${size.height}`;
     await expect.poll(() => overlaps(page, '.lobby', '.tag:not([data-mine]), .open-seat'), name).toEqual([]);
     await expect(page.getByRole('button', { name: 'Deal the cards' }), name).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test('takes every click on the start page while the faces are still being dealt', async ({ page }) => {
+  // Notes in every frame what a click on the first two buttons would really hit.
+  await page.addInitScript(() => {
+    const seen = { frames: 0, inTheWay: [] as string[] };
+    Object.assign(window, { seen });
+    const look = () => {
+      for (const button of document.querySelectorAll('.left .actions .button')) {
+        const { left, top, width, height } = button.getBoundingClientRect();
+        for (const across of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+          const hit = document.elementFromPoint(left + width * across, top + height / 2);
+          seen.frames++;
+          if (hit && !button.contains(hit)) seen.inTheWay.push(`${hit.tagName} ${hit.className}`);
+        }
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  for (const size of [{ width: 390, height: 780 }, { width: 844, height: 390 }, { width: 1280, height: 720 }]) {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    await expect(page.getByRole('radio', { name: 'Emerald' })).toBeVisible();
+    await expect.poll(() => page.locator('.hand label').evaluateAll((cards) => cards.every((card) => !card.getAnimations().length))).toBe(true);
+    const { frames, inTheWay } = await page.evaluate(() => (window as unknown as { seen: { frames: number; inTheWay: string[] } }).seen);
+    expect(frames).toBeGreaterThan(20);
+    expect([...new Set(inTheWay)], `${size.width} x ${size.height}`).toEqual([]);
   }
 });

@@ -51,7 +51,8 @@ test('the host gives everyone more time in the middle of a hand', async ({ page,
   await signUp(page);
   await page.getByRole('button', { name: /^Play with friends/ }).click();
   await page.getByRole('button', { name: 'Change the table rules' }).click();
-  await page.getByRole('radio', { name: '15 s' }).check({ force: true });
+  await page.getByRole('radio', { name: '15 s' }).check();
+  await page.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Open the table' }).click();
   await expect(page.getByRole('button', { name: 'Deal the cards' })).toBeVisible();
   const guestContext = await browser.newContext();
@@ -167,7 +168,6 @@ test('leaving a table closes it in every window, and a link pasted with its mess
   await expect(other.getByText('You left this table in another window.')).toBeVisible();
   await expect(other).toHaveURL('/');
 
-  await other.getByRole('button', { name: 'Join a table' }).click();
   await other.getByLabel('Table code or link').fill(`Come and play! ${link}?from=chat See you`);
   await other.getByRole('button', { name: 'Take a seat' }).click();
   await expect(other).toHaveURL(link);

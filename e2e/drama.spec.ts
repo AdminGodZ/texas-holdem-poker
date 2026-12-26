@@ -87,7 +87,12 @@ test('shows the chances when everyone is all in, and takes them away for the res
 
 test('raises the blinds every five hands, and lets the host decide that during the game', async ({ page, browser }) => {
   const rising = (person: Page) => person.getByRole('switch', { name: /^Rising blinds/ });
-  const guest = await twoFriends(page, browser, () => rising(page).check());
+  const guest = await twoFriends(page, browser, async () => {
+    await page.getByRole('button', { name: 'Change the table rules' }).click();
+    await rising(page).check();
+    await page.getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByText('1,000 chips, rising blinds from 5 / 10, 30 seconds per move')).toBeVisible();
+  });
   await page.getByRole('button', { name: 'Deal the cards' }).click();
   await expect(guest.locator('.table-code')).toContainText('Blinds 5 / 10up in 5 hands');
 

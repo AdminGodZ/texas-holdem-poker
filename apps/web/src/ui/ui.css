@@ -35,6 +35,8 @@
 
   --brass: color-mix(in srgb, var(--metal) 34%, transparent);
   --line: color-mix(in srgb, var(--metal) 20%, transparent);
+  /* Behind what you type into or choose from. */
+  --well: rgb(0 0 0 / 0.38);
   --gold-face: linear-gradient(var(--gold-from), var(--gold-to));
   --red-face: linear-gradient(#b42a3c, #7a1020);
   --display: 'Rokkitt Variable', Rokkitt, Georgia, serif;
@@ -137,7 +139,7 @@
   padding: 0 14px;
   border: 1px solid color-mix(in srgb, var(--cream) 20%, transparent);
   border-radius: 11px;
-  background: rgb(0 0 0 / 0.42);
+  background: var(--well);
   color: var(--cream);
   font-size: 17px;
   transition: border-color 0.2s;
@@ -171,7 +173,7 @@
   padding: 3px;
   border: 1px solid color-mix(in srgb, var(--cream) 13%, transparent);
   border-radius: 12px;
-  background: rgb(0 0 0 / 0.36);
+  background: var(--well);
 }
 .choice label { position: relative; flex: 1 1 0; cursor: pointer; }
 .choice input {
@@ -284,8 +286,7 @@ input[type='range']::-moz-range-thumb {
 .sample-cards { display: flex; gap: 6px; margin-top: 10px; }
 
 /* Windows */
-.dialog,
-.panel {
+.dialog {
   border: 1px solid var(--brass);
   border-radius: 18px;
   background: linear-gradient(170deg, var(--lacquer-light), var(--lacquer) 38%, var(--lacquer-deep));
@@ -308,7 +309,6 @@ input[type='range']::-moz-range-thumb {
 .dialog header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .dialog header .icon-button { margin-right: -8px; border-color: transparent; background: none; color: var(--muted); }
 .dialog h2,
-.panel h2,
 .lobby h2 {
   color: var(--cream);
   font: 680 33px/1.1 var(--display);
@@ -892,8 +892,10 @@ input[type='range']::-moz-range-thumb {
 .finale > .portrait { width: clamp(84px, calc(var(--unit) * 128px), 170px); margin: 0 auto 10px; padding: 4px; }
 .finale h2 { overflow-wrap: anywhere; color: var(--pale); font-size: clamp(38px, calc(var(--unit) * 46px), 62px); letter-spacing: -.015em; text-shadow: 0 2px 18px var(--shade); }
 .finale > p { margin: 10px 0 0; font-size: 19px; }
-.finale .panel-actions { justify-content: center; margin: 22px 0 12px; }
-.finale .panel-actions .button { flex: 0 1 190px; min-height: 52px; font-size: 18px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 24px; }
+.actions .button { flex: auto; padding-inline: 12px; }
+.finale .actions { justify-content: center; margin: 22px 0 12px; }
+.finale .actions .button { flex: 0 1 190px; min-height: 52px; font-size: 18px; }
 .finale small { color: var(--soft); font-size: 15px; text-shadow: 0 1px 6px color-mix(in srgb, var(--shade) 70%, transparent); }
 
 /* Big words across the table. The cloth goes dark behind them. */
@@ -956,8 +958,6 @@ input[type='range']::-moz-range-thumb {
 }
 .notice[data-news] { border-color: var(--brass); background: var(--lacquer); }
 
-/* Most of the time the table is there before this is worth showing. */
-.connecting { position: fixed; border-color: var(--brass); background: var(--lacquer); transform: translateX(-50%); animation: appear-in-place 0.4s 1.5s both; }
 @keyframes appear-in-place { from { opacity: 0; } }
 
 /* Narrow windows: the table takes the upper part, your cards and buttons the lower. */
@@ -990,8 +990,8 @@ input[type='range']::-moz-range-thumb {
   .lobby { top: auto; bottom: 12px; width: calc(100% - 24px); padding: 18px; border: 1px solid var(--brass); border-radius: 18px; background: linear-gradient(170deg, var(--lacquer-light), var(--lacquer)); transform: translateX(-50%); }
   #root:has(.finale) .tag-place:has([data-mine]) { visibility: hidden; }
   .finale h2 { font-size: 31px; }
-  .finale .panel-actions { margin: 16px 0 10px; }
-  .finale .panel-actions .button { flex: 1 1 130px; padding-inline: 8px; }
+  .finale .actions { margin: 16px 0 10px; }
+  .finale .actions .button { flex: 1 1 130px; padding-inline: 8px; }
   .title-card { padding: 10px 6px; margin-top: calc(var(--unit) * 34px); }
   .title-card::before { inset: -14px -10%; }
   .title-card::after { left: 20%; right: 20%; }
@@ -1048,8 +1048,8 @@ input[type='range']::-moz-range-thumb {
   #root:has(.lobby) .tag-place:has([data-mine]) { visibility: hidden; }
   .finale h2 { font-size: 30px; }
   .finale > p { margin-top: 4px; }
-  .finale .panel-actions { margin: 12px 0 8px; }
-  .finale .panel-actions .button { min-height: 44px; }
+  .finale .actions { margin: 12px 0 8px; }
+  .finale .actions .button { min-height: 44px; }
 }
 /* On phones the lobby stays low enough to leave everyone's name in sight. */
 @media (max-aspect-ratio: 85/100), (max-height: 520px) {
@@ -1101,7 +1101,6 @@ input[type='range']::-moz-range-thumb {
   transition: color .2s;
 }
 @media (max-width: 360px) { .languages button { padding: 0 11px; } }
-.compact .languages button { min-height: 36px; width: 40px; padding: 0; font-size: 14px; font-weight: 700; }
 .languages button:hover { color: var(--gold); }
 .languages button[aria-pressed='true'] {
   background: var(--gold-face);

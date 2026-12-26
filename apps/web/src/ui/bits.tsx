@@ -7,9 +7,6 @@ import { audio } from '../lib/audio.ts';
 import { Count } from './Count.tsx';
 
 const ICONS = {
-  addUser: 'M14 8a4 4 0 11-8 0 4 4 0 018 0M3 20v-1c0-3.5 3-5 7-5 2 0 3.4.4 4.5 1M19 12v7M15.5 15.5h7',
-  login: 'M14 4h5a1 1 0 011 1v14a1 1 0 01-1 1h-5M3 12h12M10 7l5 5-5 5',
-  bot: 'M5 8h14a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2v-8a2 2 0 012-2zM12 8V4M11 3h2M8 13v2M16 13v2M1 12v4M23 12v4',
   back: 'M15 5l-7 7 7 7',
   close: 'M6 6l12 12M18 6L6 18',
   link: 'M9.5 14.5l5-5M8 11l-2.2 2.2a3.5 3.5 0 005 5L13 16M16 13l2.2-2.2a3.5 3.5 0 00-5-5L11 8',
