@@ -11,8 +11,8 @@ import { useNotice } from '../lib/notice.ts';
 import { navigate } from '../lib/route.ts';
 import { updateSettings, useSettings } from '../lib/settings.ts';
 import { type Caption, championOf, isBetweenGames } from '../lib/story.ts';
+import { dye, useDye } from '../scene/colours.ts';
 import type { Layout } from '../scene/layout.ts';
-import { Portrait } from '../scene/Portrait.tsx';
 import { Button, Dialog, IconButton, messageOf } from './bits.tsx';
 import { CollectionDialog } from './Collection.tsx';
 import { Controls, Paused } from './Controls.tsx';
@@ -21,6 +21,7 @@ import { RankingsDialog } from './Rankings.tsx';
 import { Rewards } from './Rewards.tsx';
 import { SceneDialog } from './SceneDialog.tsx';
 import { HostRules, SettingsDialog, YourLook } from './Settings.tsx';
+import { fit, Part, Stage, Word } from './Stage.tsx';
 import { myTagTop } from './Tags.tsx';
 
 const NOTICE_MS = 4200;
@@ -41,6 +42,7 @@ export function TableScreen({ view, layout, connection, account, onAccount }: {
   const [newBlinds, showNewBlinds] = useNotice<{ small: number; rising: boolean; up: boolean }>(NOTICE_MS);
   const [moved, showMoved] = useNotice<{ name: string; venue: Venue }>(NOTICE_MS);
   const { you } = view;
+  useDye(account.look.mask);
 
   const complain = useCallback((error: unknown) => {
     audio.play('ui-error');
@@ -208,7 +210,7 @@ export function TableScreen({ view, layout, connection, account, onAccount }: {
       {open === 'rankings' && <RankingsDialog cards={myCards} onClose={close} />}
       {open === 'players' && <PlayersDialog view={view} onClose={close} {...host} />}
       {open === 'leave' && (
-        <Dialog title={t.confirmLeave} onClose={close}>
+        <Dialog small title={t.confirmLeave} onClose={close}>
           <p className="dialog-intro">
             {t.giveUp} {alone ? t.lastPlayer : seated && !you.out && view.phase !== 'lobby' && t.leaveHand}
           </p>
@@ -244,25 +246,45 @@ function Lobby({ view, host, onStart }: { view: TableView; host: HostActions; on
   );
 }
 
-/** The game is decided. The host can start a new one, in which everybody has chips again. */
+/** Everybody sees the last hand end before the curtain comes down. */
+const CURTAIN = 0.7;
+
+/** The game is decided, and whoever won it takes the stage. The host can start a new one, in which everybody has chips again. */
 function Finale({ view, onRestart, onLeave }: { view: TableView; onRestart: () => void; onLeave: () => void }) {
   const t = useText();
+  const still = useSettings().motion === 'calm';
   const { you, seats, settings } = view;
   const champion = championOf(view);
   const mine = champion?.seat === you.seat;
   const title = champion ? t.winsGame(mine ? t.you : champion.name, mine) : you.out ? t.out : t.botsWin;
-  const detail = champion && mine ? t.allChips(t.chips(champion.stack)) : !you.out ? null : champion ? t.noChips : t.outBots;
+  const detail = mine ? t.allChips(t.chips(champion.stack)) : !you.out ? null : champion ? t.noChips : t.outBots;
+  const [left, right] = t.winWords(champion && (mine ? t.you : champion.name), mine);
+  // Of several bots, the one with the most chips steps forward.
+  const face = champion ?? seats.reduce((best, seat) => (seat && seat.stack > (best?.stack ?? -1) ? seat : best), null);
+  if (!face) return null;
   return (
-    <section className="lobby finale" role="status">
-      {champion && <Portrait large mask={champion.mask} />}
-      <h2>{title}</h2>
-      {detail && <p>{detail}</p>}
-      <div className="actions">
-        {you.isHost && <Button look="ember" onClick={onRestart}>{t.newGame}</Button>}
-        <Button look="quiet" onClick={onLeave}>{t.leaveTable}</Button>
-      </div>
-      <small>{you.isHost ? t.newGameHint(t.chips(settings.startingChips)) : t.waitingForGame(seats.find((seat) => seat?.isHost)?.name)}</small>
-    </section>
+    <motion.section
+      className="home finale dyed" role="status" data-still={still || undefined} style={{ ...dye(face.mask), ...fit(left, right) }}
+      initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: CURTAIN, duration: 0.6 } }}
+    >
+      <h2 className="sr-only">{title}</h2>
+      <Stage mask={face.mask} view="over" act="face" still={still}>
+        <div className="act" data-act="face" data-view="over">
+          <div className="side left">
+            <Word from="left" wait={CURTAIN + 0.35}>{left}</Word>
+            <Part wait={CURTAIN + 0.75}>
+              {detail && <p className="lead">{detail}</p>}
+              <div className="actions">
+                {you.isHost && <Button look="ember" onClick={onRestart}>{t.newGame}</Button>}
+                <Button look={you.isHost ? 'quiet' : 'line'} onClick={onLeave}>{t.leaveTable}</Button>
+              </div>
+              <p className="fine">{you.isHost ? t.newGameHint(t.chips(settings.startingChips)) : t.waitingForGame(seats.find((seat) => seat?.isHost)?.name)}</p>
+            </Part>
+          </div>
+          <div className="side right"><Word from="right" wait={CURTAIN + 0.35}>{right}</Word></div>
+        </div>
+      </Stage>
+    </motion.section>
   );
 }
 
@@ -283,7 +305,7 @@ function Title({ caption, top, pot }: { caption: Caption | null; top: number; po
     <AnimatePresence mode="wait">
       {caption && caption.key !== gone && (
         <motion.div
-          key={caption.key} className="title-card" data-tone={caption.tone} style={{ top }}
+          key={caption.key} className="title-card dyed" data-tone={caption.tone} style={{ top, ...(caption.mask && dye(caption.mask)) }}
           initial={{ opacity: 0, scale: passing ? 1.3 : 0.94, y: '-50%' }}
           animate={{ opacity: 1, scale: 1, y: '-50%', transition: { delay: passing ? 0.15 : caption.detail ? PACE.payWinner + 0.4 : 0.9, duration: 0.8, ease: [0.16, 0.7, 0.2, 1] } }}
           exit={{ opacity: 0, transition: { duration: 0.3 } }}

@@ -12,7 +12,7 @@ test('keeps setup and every seat on screen in a short laptop window and at full 
 
   await startBotGame(page, 7);
   await expect(page.locator('.tag')).toHaveCount(8);
-  await expect(page.locator('.tag .portrait')).toHaveCount(7);
+  await expect(page.locator('.tag .portrait')).toHaveCount(8);
   for (const size of [short, { width: 1920, height: 1080 }]) {
     await page.setViewportSize(size);
     await expect.poll(() => page.locator('.tag, .tag .portrait').evaluateAll((items) =>

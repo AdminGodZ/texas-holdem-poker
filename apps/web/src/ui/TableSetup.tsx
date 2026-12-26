@@ -116,7 +116,7 @@ function Faces({ label, rivals, nobody, value, onChange }: {
                 onChange(count);
               }}
             />
-            {count === 0 ? <span aria-hidden>0</span> : <img src={maskPicture(BOTS[rivals[count - 1]!].mask, false)} alt="" />}
+            {count === 0 ? <span aria-hidden>0</span> : <img src={maskPicture(BOTS[rivals[count - 1]!].mask)} alt="" />}
           </label>
         ))}
       </div>

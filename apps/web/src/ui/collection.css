@@ -1,140 +1,88 @@
-/* Gold and everything it buys. The coin is always real gold, whatever colours the place has. */
-.coin {
-  display: inline-block;
-  flex: none;
-  width: 1.05em;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(circle at 36% 30%, #fff3c4, #f6c453 38%, #c47d17 78%, #8a500c);
-  box-shadow: inset 0 0 0 .07em #7d4a0c, inset 0 0 0 .17em #ffe49a, inset 0 0 0 .22em #a9680f8c, 0 .06em .16em #0008;
-}
-.gold { display: inline-flex; align-items: center; gap: .36em; color: var(--pale); font-weight: 720; font-variant-numeric: tabular-nums; white-space: nowrap; }
-
+/* What gold can buy. The piece you picked hangs on canvas on the left, all of them lie on the right. */
 .dialog[data-wide='gallery'] > .dialog-body { padding-bottom: 0; }
-.dialog .defs { position: absolute; width: 0; height: 0; }
-.dialog header > .gold { margin: 0 10px 0 auto; font-size: 20px; }
+.dialog header > .gold { margin: 0 14px 0 auto; font-size: 20px; }
+.tabs { margin-top: 14px; }
+.tabs button { flex: 1 1 auto; padding: 0 8px; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
 
-.tabs { display: flex; gap: 3px; margin-top: 14px; padding: 3px; border: 1px solid color-mix(in srgb, var(--cream) 13%, transparent); border-radius: 12px; background: var(--well); }
-.tabs button { flex: 1 1 auto; min-height: 40px; padding: 0 8px; border: 0; border-radius: 9px; background: none; color: var(--muted); cursor: pointer; transition: background .2s, color .2s; touch-action: manipulation; }
-.tabs button:hover { color: var(--cream); }
-.tabs [aria-selected='true'], .tabs [aria-selected='true']:hover { background: var(--gold-face); color: var(--gold-ink); font-weight: 700; }
-
-/* One piece big on the left, all of them on the right. */
-.gallery { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 30px; margin-top: 22px; }
-.showpiece { position: sticky; top: 22px; align-self: start; padding-bottom: 26px; text-align: center; }
-.showpiece-picture { display: grid; place-items: center; animation: showpiece .5s cubic-bezier(.16, .7, .2, 1); }
+.gallery { display: grid; grid-template-columns: 316px minmax(0, 1fr); gap: 30px; margin-top: 20px; }
+.showpiece { position: sticky; top: 22px; contain: paint; align-self: start; height: min(610px, 100vh - 160px); margin-bottom: 30px; border-radius: 14px; color: var(--text); }
+.showpiece-picture { position: absolute; z-index: -1; inset: 0; display: grid; place-items: center; padding-bottom: 170px; }
+.showpiece-picture > img { position: absolute; bottom: 70px; left: 50%; width: 460px; margin-left: -230px; filter: drop-shadow(0 0 30px color-mix(in srgb, var(--deep) 60%, transparent)); }
+.showpiece-picture > :is(.piece-card, .piece-table) { animation: showpiece .5s var(--out); }
 @keyframes showpiece { from { opacity: 0; scale: .94; } }
-.showpiece .portrait { width: 230px; padding: 7px; box-shadow: 0 0 0 2px #0b0705, 0 14px 40px #000c, 0 0 70px color-mix(in srgb, var(--glow) 22%, transparent); }
-.showpiece .piece-card { width: 172px; font-size: 172px; rotate: -3deg; }
-.showpiece .piece-table { width: 100%; }
-.dialog .showpiece h3 { margin: 18px 0 4px; font-size: 30px; }
-.showpiece p { margin: 0 auto; max-width: 26ch; min-height: 2.9em; color: var(--muted); font-size: 15px; text-wrap: balance; }
+.showpiece .piece-card { width: 200px; font-size: 200px; rotate: -3deg; box-shadow: 0 22px 44px -10px #000c; }
+.showpiece .piece-table { width: 88%; box-shadow: inset 0 0 0 1.5px #0b0705, 0 22px 44px -10px #000c; }
+.showpiece-text { position: absolute; inset: auto 0 0; padding: 120px 24px 24px; background: linear-gradient(transparent, color-mix(in srgb, var(--deep) 88%, transparent) 46%, var(--deep)); }
+.dialog .showpiece h3 { margin: 0 0 6px; color: var(--type); font-size: 34px; }
+.showpiece p:not(.problem) { min-height: 2.8em; font-size: 15px; line-height: 1.4; text-wrap: balance; }
 .showpiece .button { width: 100%; margin-top: 14px; }
 .showpiece small { display: block; margin-top: 8px; color: var(--muted); font-size: 14px; }
-.in-use { display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-height: 46px; margin-top: 14px; color: var(--pale); font-weight: 640; }
-.in-use[data-locked] { color: var(--soft); }
-.in-use .icon { width: 1.2em; height: 1.2em; }
+.in-use { display: flex; align-items: center; gap: .5em; min-height: 48px; margin-top: 14px; font-weight: 640; }
+.in-use .icon { width: 1.2em; height: 1.2em; color: var(--type); }
 
-.pieces { display: grid; align-content: start; gap: 12px; padding: 3px 3px 26px; }
+.pieces { display: grid; align-content: start; gap: 14px 13px; padding: 4px 4px 34px; }
 [data-kind='mask'] > .pieces { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 [data-kind='back'] > .pieces { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px 16px; }
-[data-kind='cloth'] > .pieces { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
-.pieces button { position: relative; display: grid; justify-items: center; width: 100%; padding: 0 0 13px; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
-.pieces button > :first-child { transition: scale .35s var(--calm), box-shadow .25s, filter .25s; }
-.pieces .portrait { width: 100%; }
-.pieces button[aria-pressed='true'] > .portrait { box-shadow: 0 0 0 2px var(--lacquer), 0 0 0 4.5px var(--gold), 0 6px 18px #000b; }
-.pieces button[aria-pressed='true'] > :is(.piece-card, .piece-table) { outline: 2.5px solid var(--gold); outline-offset: 3px; }
-.pieces button:focus-visible { outline: 2.5px solid var(--pale); outline-offset: 4px; border-radius: 12px; }
-.pieces button > .icon { position: absolute; right: 0; bottom: 6px; width: 26px; height: 26px; padding: 5px; border-radius: 50%; background: var(--gold-face); color: var(--gold-ink); box-shadow: 0 0 0 2.5px var(--lacquer); }
-.pieces button > .piece-table + .icon { right: calc(50% - 13px); bottom: 0; }
-.price { position: absolute; bottom: 0; display: flex; align-items: center; justify-content: center; gap: .32em; min-width: 44px; height: 25px; padding: 0 9px; border: 1px solid var(--brass); border-radius: 13px; background: var(--lacquer-deep); color: var(--pale); font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.price .icon { width: 14px; height: 14px; color: var(--soft); }
-@media (hover: hover) { .pieces button:hover > :first-child { scale: 1.06; } }
+[data-kind='cloth'] > .pieces { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 18px; }
+.pieces button { position: relative; display: grid; justify-items: center; gap: 7px; width: 100%; padding: 0; border: 0; border-radius: 10px; background: none; cursor: pointer; touch-action: manipulation; }
+.pieces button > :first-child { transition: transform .35s var(--out), box-shadow .25s; }
+.pieces .portrait { --rim: 3px; width: 100%; }
+.pieces :is(.portrait, .piece-card) { box-shadow: 0 0 0 1px #1b151226, 0 8px 14px -8px #0009; }
+.pieces button[aria-pressed='true'] > .portrait { box-shadow: 0 0 0 3px var(--ink), 0 12px 18px -8px #000b; }
+.pieces button[aria-pressed='true'] > :is(.piece-card, .piece-table) { outline: 3px solid var(--ink); outline-offset: 2px; }
+.pieces button > .icon { position: absolute; top: -7px; right: -7px; width: 26px; height: 26px; padding: 5px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2.5px var(--paper); color: var(--paper); }
+.pieces button > .piece-table + .icon { top: 0; right: 6%; }
+.price { display: flex; align-items: center; justify-content: center; gap: .32em; height: 18px; font-size: 14px; font-weight: 660; line-height: 1; font-variant-numeric: tabular-nums; }
+.price .icon { width: 16px; height: 16px; color: var(--muted); }
+@media (hover: hover) { .pieces button:hover > :first-child { transform: translateY(-5px); } }
 
-.piece-card { display: block; overflow: hidden; width: 100%; aspect-ratio: 100 / 140; border-radius: 8.5% / 6.1%; background: linear-gradient(120deg, #fff, #fffaf0 65%, #f4e7d1); box-shadow: 0 .06em .16em #000a; }
+.piece-card { display: block; overflow: hidden; width: 100%; aspect-ratio: 100 / 140; border-radius: 8.5% / 6.1%; background: linear-gradient(120deg, #fff, #fffaf0 65%, #f4e7d1); }
 .piece-card svg { display: block; width: 100%; height: 100%; }
 /* A little table: cloth and embroidery inside a wooden rail. */
-.piece-table { display: block; width: 100%; aspect-ratio: 2.05; padding: 4.2%; border-radius: 50%; background: linear-gradient(170deg, #a65a2b, #4a1d0e 40%, #2a0f07 60%, #7b3b1c); box-shadow: inset 0 0 0 1.5px #0b0705, 0 8px 20px #000a; }
+.piece-table { display: block; width: 100%; aspect-ratio: 2.05; padding: 4.2%; border-radius: 50%; background: linear-gradient(170deg, #a65a2b, #4a1d0e 40%, #2a0f07 60%, #7b3b1c); box-shadow: inset 0 0 0 1.5px #0b0705, 0 10px 20px -8px #000a; }
 .piece-table > span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; box-shadow: inset 0 0 0 2px #d9a45a, inset 0 6px 16px #000c; }
 .piece-table img { width: 86%; height: 80%; mix-blend-mode: screen; }
 
-.feats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0 0; padding-bottom: 26px; }
-.feats li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 13px; min-height: 76px; padding: 11px 15px 11px 12px; border: 1px solid color-mix(in srgb, var(--cream) 12%, transparent); border-radius: 13px; background: color-mix(in srgb, var(--well) 65%, transparent); }
-.feats li[data-done] { border-color: color-mix(in srgb, var(--gold) 60%, transparent); background: color-mix(in srgb, var(--gold) 9%, transparent); }
-.feats strong { display: block; font: 640 20px/1.15 var(--display); }
+.feats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 16px -12px 0; padding-bottom: 30px; }
+.feats li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 15px; min-height: 84px; padding: 9px 14px 9px 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line); }
+.feats li[data-done] { background: color-mix(in srgb, var(--field) 14%, transparent); box-shadow: none; }
+.feats strong { display: block; font: 700 20px/1.15 var(--display); }
 .feats small { display: block; margin-top: 2px; color: var(--muted); font-size: 14px; line-height: 1.3; }
-.feats li:not([data-done]) .trophy { filter: saturate(.35) brightness(.72); }
-.feat-done { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--gold-face); color: var(--gold-ink); }
+.feats li:not([data-done]) .trophy { filter: grayscale(.8); opacity: .72; }
+.feat-done { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: var(--paper); }
 .feat-done .icon { width: 17px; height: 17px; }
 .trophy { display: grid; place-items: center; width: 52px; }
 .trophy .portrait { width: 52px; }
-.trophy .piece-card { width: 34px; font-size: 34px; }
+.trophy .piece-card { width: 42px; font-size: 42px; box-shadow: 0 0 0 1px #1b151226, 0 5px 10px -4px #0009; }
 .trophy .coin { width: 38px; font-size: 24px; }
 
-.your-look { display: flex; align-items: center; gap: 13px; margin-bottom: 6px; padding: 10px 0 14px; border-bottom: 1px solid var(--line); }
-.your-look > span:nth-child(2) { flex: 1; }
-.your-look .portrait { width: 52px; }
-.your-look strong { display: block; font-weight: 640; }
-
-/* What the last hand was worth. It rises from your cards and never catches a click. */
-.rewards {
-  position: absolute;
-  z-index: 9;
-  right: 0;
-  bottom: calc(100% - var(--tag-top) + var(--unit) * 128px);
-  left: 0;
-  width: max-content;
-  margin: 0 auto;
-  padding: 7px 16px;
-  border: 1px solid var(--brass);
-  border-radius: 24px;
-  background: color-mix(in srgb, var(--lacquer-deep) 90%, transparent);
-  box-shadow: 0 8px 26px #000a;
-  font-size: 19px;
-  pointer-events: none;
-}
-.rewards[data-feats] { top: 78px; right: 18px; bottom: auto; left: auto; display: grid; gap: 14px; width: min(370px, calc(100vw - 32px)); padding: 15px 18px; border-color: var(--gold); border-radius: 17px; background: linear-gradient(165deg, var(--lacquer-light), var(--lacquer-deep)); box-shadow: 0 14px 44px #000c, 0 0 50px color-mix(in srgb, var(--glow) 24%, transparent); }
-.rewards > div { display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; align-items: center; gap: 14px; }
-.rewards .trophy, .rewards .trophy .portrait { width: 60px; }
-.rewards .trophy .piece-card { width: 42px; font-size: 42px; }
-.rewards strong { display: block; color: var(--pale); font: 660 24px/1.1 var(--display); text-wrap: balance; }
-.rewards small { display: block; margin-top: 3px; color: var(--soft); font-size: 14.5px; line-height: 1.3; }
-
+/* Narrow windows have the canvas on top, from one edge to the other. */
 @media (max-width: 820px) {
-  .gallery { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 12px; }
-  .showpiece { top: 0; z-index: 2; display: grid; grid-template-columns: 118px minmax(0, 1fr); align-items: center; gap: 16px; margin: 0 -26px; padding: 10px 26px 14px; border-bottom: 1px solid var(--line); background: var(--lacquer); text-align: left; }
-  .showpiece .portrait { width: 118px; padding: 4px; box-shadow: 0 0 0 1.5px #0b0705, 0 6px 18px #000b; }
-  .showpiece .piece-card { width: 84px; font-size: 84px; }
-  .dialog .showpiece h3 { margin: 0 0 2px; font-size: 25px; }
-  .showpiece p { min-height: 0; margin: 0; max-width: none; font-size: 14px; text-wrap: pretty; }
-  .showpiece .button { width: auto; min-height: 42px; margin-top: 9px; }
-  .in-use { justify-content: flex-start; min-height: 42px; margin-top: 9px; }
-  .pieces { padding-top: 18px; }
+  .gallery { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 14px; }
+  .showpiece { z-index: 2; top: 0; height: 212px; margin: 0 -22px; border-radius: 0; }
+  .showpiece-picture { width: 46%; padding: 0; }
+  .showpiece-picture > img { bottom: -76px; width: 252px; margin-left: -132px; }
+  .showpiece .piece-card { width: 112px; font-size: 112px; }
+  .showpiece-text { inset: 0 0 0 38%; display: flex; flex-direction: column; justify-content: center; padding: 14px 20px 14px 44px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--deep) 84%, transparent) 38%, var(--deep)); }
+  .dialog .showpiece h3 { margin-bottom: 4px; font-size: 26px; }
+  .showpiece p:not(.problem) { min-height: 0; font-size: 14px; line-height: 1.35; text-wrap: pretty; }
+  .showpiece .button { min-height: 44px; margin-top: 11px; padding-inline: 10px; }
+  .showpiece small { margin-top: 6px; font-size: 13px; line-height: 1.3; }
+  .in-use { min-height: 30px; margin-top: 9px; line-height: 1.25; }
+  .pieces { padding-top: 20px; }
   [data-kind='mask'] > .pieces { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
   [data-kind='back'] > .pieces { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
   .feats { grid-template-columns: minmax(0, 1fr); }
   .tabs button { padding: 0 5px; font-size: 14.5px; }
-  .rewards[data-feats] { top: 66px; right: 0; left: 0; gap: 10px; padding: 11px 15px; }
-  .rewards > div { grid-template-columns: 50px minmax(0, 1fr) auto; }
-  .rewards .trophy, .rewards .trophy .portrait { width: 50px; }
-  .rewards .trophy .piece-card { width: 36px; font-size: 36px; }
-  .rewards strong { font-size: 21px; }
 }
 /* A phone held sideways has no height to spare, but room beside the pictures. */
 @media (max-width: 960px) and (max-height: 520px) and (min-aspect-ratio: 1/1) {
-  .gallery { grid-template-columns: 230px minmax(0, 1fr); gap: 20px; }
-  .showpiece { top: 0; display: block; margin: 0; padding: 0 0 14px; border: 0; background: none; }
-  .showpiece .portrait { width: 96px; margin: 0 auto; }
-  .showpiece .piece-card { width: 70px; font-size: 70px; }
-  .dialog .showpiece h3 { margin-top: 8px; }
-}
-/* The board stays free. */
-@media (max-height: 520px) and (min-aspect-ratio: 85/100) {
-  .rewards[data-feats] { top: 62px; right: 12px; left: auto; gap: 8px; width: 256px; padding: 9px 12px; border-radius: 13px; font-size: 15px; }
-  .rewards > div { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; }
-  .rewards .trophy, .rewards .trophy .portrait { width: 34px; }
-  .rewards .trophy .piece-card { width: 26px; font-size: 26px; }
-  .rewards .trophy .coin { width: 28px; font-size: 18px; }
-  .rewards strong { font-size: 17px; }
-  .rewards small { margin-top: 1px; font-size: 12.5px; }
+  .gallery { grid-template-columns: 250px minmax(0, 1fr); gap: 20px; }
+  .showpiece { top: 12px; height: max(226px, 100vh - 164px); margin: 0 0 12px; border-radius: 12px; }
+  .showpiece-picture { width: auto; padding-bottom: 104px; }
+  .showpiece-picture > img { top: 0; bottom: auto; width: 230px; margin-left: -115px; }
+  .showpiece .piece-card { width: 78px; font-size: 78px; }
+  .showpiece .piece-table { width: 62%; }
+  .showpiece-text { inset: auto 0 0; display: block; padding: 54px 16px 12px; background: linear-gradient(transparent, color-mix(in srgb, var(--deep) 84%, transparent) 46%, var(--deep)); }
+  .dialog .showpiece h3 { font-size: 22px; }
 }

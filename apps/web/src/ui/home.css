@@ -1,35 +1,18 @@
 /*
- * The start page. Whoever you play as brings a colour, and these three carry it across the whole page, see Figure.tsx.
- * The page is measured in rem, so it grows with the window. Nothing else uses that unit.
+ * The start page, and the stage it shares with the end of a game.
+ * It is measured in rem, so it grows with the window. Nothing else uses that unit.
  */
-@property --field { syntax: '<color>'; inherits: true; initial-value: #2a6a8c; }
-@property --deep { syntax: '<color>'; inherits: true; initial-value: #071f2d; }
-@property --type { syntax: '<color>'; inherits: true; initial-value: #cdeaf7; }
 :root { font-size: clamp(13.5px, min(1.1111vw, 1.7778vh), 22px); }
 
 .home {
-  --card: #fbf5e8;
-  --ink: #1b1512;
-  --out: cubic-bezier(.2, .8, .2, 1);
-  /* The words of ui.css, in the colours of this page. The brightest thing on a card table is a card, so the main button is one. */
-  --cream: #fff9ee;
-  --soft: #fff9ee;
-  --muted: color-mix(in srgb, var(--cream) 80%, var(--type));
-  --pale: #fff9ee;
-  --gold: var(--card);
-  --gold-ink: var(--ink);
-  --gold-face: linear-gradient(var(--card), var(--card));
-  --well: color-mix(in srgb, var(--deep) 86%, transparent);
-  --display: 'Texturina Variable', Georgia, serif;
   position: fixed;
   inset: 0;
   overflow: hidden auto;
   overscroll-behavior: contain;
   background: var(--field);
-  color: var(--cream);
+  color: var(--text);
   font-size: 1rem;
   line-height: 1.5;
-  transition: --field .7s, --deep .7s, --type .7s;
 }
 .stage {
   --edge: max(4rem, 50% - 41rem);
@@ -42,8 +25,7 @@
   height: 100%;
   min-height: calc(52rem - var(--lift));
 }
-/* A hand-painted studio canvas. Hard light lets the grey paint tint whatever colour is on. Blending it with the page instead makes Firefox flicker. */
-.canvas { position: absolute; z-index: 0; inset: 0; background: var(--field) url('../scene/art/canvas.webp') center / cover; background-blend-mode: hard-light; }
+.stage > .canvas { position: absolute; z-index: 0; inset: 0; }
 .dusk { position: absolute; z-index: 3; inset: auto 0 0; height: 24rem; background: linear-gradient(transparent, color-mix(in srgb, var(--deep) 82%, transparent) 72%, var(--deep)); pointer-events: none; }
 
 /* The bar */
@@ -52,13 +34,13 @@
 .mark { display: flex; align-items: center; gap: .55rem; white-space: nowrap; font: 760 1.5rem/1 var(--display); letter-spacing: -.005em; }
 .mark svg { width: 1.2rem; height: 1.2rem; fill: currentColor; }
 .tools { display: flex; align-items: center; gap: .35rem; }
-.tools .icon-button { width: 2.75rem; height: 2.75rem; border: 0; border-radius: .7rem; background: none; }
+.tools .icon-button { width: 2.75rem; height: 2.75rem; border-radius: .7rem; }
 .tools .icon { width: 1.45rem; height: 1.45rem; }
-.tools .languages { margin-right: .4rem; padding: 0; border: 0; background: none; }
+.tools .languages { margin-right: .4rem; padding: 0; background: none; }
 .tools .languages button { width: auto; height: 2.75rem; padding: 0 .55rem; border-radius: .7rem; font-size: 1rem; font-weight: 600; opacity: .72; }
 .tools .languages button[aria-pressed='true'] { background: none; color: inherit; opacity: 1; text-decoration: underline 2px; text-underline-offset: .35em; }
 .profile { display: flex; align-items: center; gap: .55rem; height: 2.75rem; padding: 0 .85rem 0 .4rem; border: 0; border-radius: .7rem; background: none; font-weight: 600; cursor: pointer; transition: background-color .2s; }
-.profile img { width: 2.3rem; height: 2.3rem; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--card); }
+.profile img { width: 2.3rem; height: 2.3rem; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--paper); }
 .purse { padding: 0 .85rem; }
 .purse .gold { font-weight: 640; }
 
@@ -78,7 +60,7 @@
 .right { left: calc(50% + 10rem); width: 31rem; }
 .word {
   position: absolute; z-index: 1; top: calc(10.6rem - var(--lift)); left: 0; padding: 0; border: 0; background: none;
-  color: var(--type); font: 780 14.2rem/.86 var(--display); letter-spacing: -.035em; text-align: left; white-space: nowrap; translate: var(--drift, 0);
+  color: var(--type); font: 780 calc(14.2rem * var(--fit-side, 1))/.86 var(--display); letter-spacing: -.035em; text-align: left; white-space: nowrap; translate: var(--drift, 0);
 }
 .right .word { right: 0; left: auto; }
 .act[data-act='play'] .word { top: calc(14.2rem - var(--lift)); font-size: 9.2rem; }
@@ -97,31 +79,24 @@ button.word { cursor: pointer; transition: color .25s; touch-action: manipulatio
 .stage h2.word { font: 780 9.2rem/.86 var(--display); letter-spacing: -.035em; }
 
 /* Buttons and fields */
-.link { padding: 0; border: 0; border-radius: .2rem; background: none; font-weight: 640; text-decoration: underline 1px; text-underline-offset: .28em; cursor: pointer; }
-.link:hover { text-decoration-thickness: 2px; }
 .stage .actions { gap: .6rem; margin-top: 1.5rem; }
 .stage .actions .button { flex: none; padding-inline: 1.45rem; }
 .right .actions { justify-content: flex-end; }
 .right .setup .actions { justify-content: flex-start; }
-.stage .button { min-height: 3.25rem; padding: .5rem 1.45rem; border-radius: .6rem; font-size: 1.08rem; font-weight: 680; transition: transform .25s var(--out), box-shadow .25s, background-color .2s, border-color .2s, opacity .3s; }
-.stage .button-ember { border-color: transparent; box-shadow: 0 .1rem 0 #0003, 0 .7rem 1.6rem -.5rem #000a; }
-.stage .button-line { --edge: color-mix(in srgb, var(--cream) 55%, transparent); border-width: 1.5px; background: none; }
-.stage .actions .button-quiet { padding-inline: .8rem; color: var(--cream); }
+.stage .button { min-height: 3.25rem; padding: .5rem 1.45rem; border-radius: .6rem; font-size: 1.08rem; }
+.stage .actions .button-quiet { padding-inline: .8rem; }
 .stage :is(form, .setup) .actions { flex-wrap: nowrap; gap: .4rem; margin-top: 1.2rem; white-space: nowrap; }
 @media (hover: hover) {
-  .stage .button:not(:disabled):hover { filter: none; }
-  .stage .button-ember:not(:disabled):hover { transform: translateY(-3px) rotate(-.6deg); box-shadow: 0 .1rem 0 #0003, 0 1.2rem 1.9rem -.6rem #000c; }
-  .stage .button-line:not(:disabled):hover { border-color: var(--cream); background: color-mix(in srgb, var(--cream) 10%, transparent); }
-  .stage .button-quiet:not(:disabled):hover, .profile:hover, .tools .icon-button:hover, .tools .languages button:hover { background: color-mix(in srgb, var(--cream) 12%, transparent); color: inherit; }
-  button.word:hover, .act .side button.word:hover { color: var(--card); }
+  .profile:hover, .tools .languages button:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
+  button.word:hover, .act .side button.word:hover { color: var(--paper); }
 }
 .part form > header { display: flex; align-items: center; gap: .3rem; margin-left: -.8rem; }
-.part form > header .icon-button { width: 2.5rem; height: 2.5rem; border: 0; border-radius: .7rem; background: none; }
+.part form > header .icon-button { width: 2.5rem; height: 2.5rem; border-radius: .7rem; }
 .stage .form-field { gap: .35rem; margin-top: .85rem; }
 .stage .form-field small { font-size: .95rem; line-height: 1.35; text-wrap: pretty; }
 .stage :is(.form-field, .join) input { width: 100%; min-width: 0; height: 3.05rem; padding: 0 1rem; border: 1.5px solid color-mix(in srgb, var(--type) 45%, transparent); border-radius: .6rem; background: var(--well); font-size: 1.1rem; }
-.stage :is(.form-field, .join) input:focus { border-color: transparent; outline: 2.5px solid var(--card); }
-.stage .problem { margin-top: .8rem; padding: .65rem .9rem; border: 0; border-radius: .6rem; background: var(--card); color: #8c1524; font-weight: 600; line-height: 1.35; text-align: left; }
+.stage :is(.form-field, .join) input:focus { border-color: transparent; outline: 2.5px solid var(--paper); }
+.stage .problem { margin-top: .8rem; padding: .65rem .9rem; border: 0; border-radius: .6rem; background: var(--paper); color: var(--red); font-weight: 600; line-height: 1.35; text-align: left; }
 /* What went wrong takes the place of the hints, so the form stays as tall as it is. */
 form:has(> .problem) > .form-field small { display: none; }
 .join { margin-top: 1.55rem; text-align: left; }
@@ -139,10 +114,10 @@ form:has(> .problem) > .form-field small { display: none; }
   transform: translate(var(--x), var(--drop)) rotate(var(--turn)); transform-origin: 50% 100%; transition: transform .45s var(--out);
 }
 .hand input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.hand span { display: block; height: 100%; padding: .34rem; border-radius: .62rem; background: var(--card); box-shadow: 0 .5rem 1.2rem -.3rem #000b, 0 0 0 1px #0002; }
+.hand span { display: block; height: 100%; padding: .34rem; border-radius: .62rem; background: var(--paper); box-shadow: 0 .5rem 1.2rem -.3rem #000b, 0 0 0 1px #0002; }
 .hand img { display: block; width: 100%; height: 100%; border-radius: .34rem; object-fit: cover; }
 .hand label:has(:checked) { transform: translate(var(--x), calc(var(--drop) - 2.9rem)) rotate(calc(var(--turn) * .6)) scale(1.1); }
-.hand input:focus-visible + span { outline: 3px solid var(--card); outline-offset: 4px; }
+.hand input:focus-visible + span { outline: 3px solid var(--paper); outline-offset: 4px; }
 @media (hover: hover) { .hand label:not(:has(:checked)):hover { transform: translate(var(--x), calc(var(--drop) - 1.3rem)) rotate(var(--turn)); } }
 .hand [data-dealt] label { animation: held .7s calc(.45s + var(--i) * 35ms) cubic-bezier(.16, .9, .24, 1) backwards; }
 /* A card on its way must not catch the click meant for the button below it. */
@@ -150,12 +125,12 @@ form:has(> .problem) > .form-field small { display: none; }
 
 /* In front of the figure: a table that is still open, or your face to change. */
 .below { position: absolute; z-index: 5; bottom: 4.6rem; left: 50%; width: 28.5rem; margin-left: -14.25rem; text-align: center; translate: var(--aside, 0); }
-.running { overflow: auto; max-height: 15rem; border-radius: 1rem; background: var(--card); color: var(--ink); box-shadow: 0 1.4rem 3rem -1rem #000d; text-align: left; }
+.running { overflow: auto; max-height: 15rem; border-radius: 1rem; background: var(--paper); color: var(--ink); box-shadow: 0 1.4rem 3rem -1rem #000d; text-align: left; }
 .running li { display: flex; align-items: center; gap: 1.2rem; padding: 1rem 1rem 1rem 1.4rem; }
 .running li + li { border-top: 1px solid #0002; }
 .running p { flex: 1; min-width: 0; line-height: 1.35; }
 .running strong { display: block; margin-bottom: .25rem; overflow-wrap: anywhere; font: 720 1.32rem/1.15 var(--display); text-wrap: balance; }
-.stage .button-stay { --face: var(--field); --edge: transparent; --text: #fff; min-height: 3rem; padding-inline: 1.15rem; font-size: 1.02rem; box-shadow: none; }
+.stage .button-stay { --face: var(--field); --label: #fff; min-height: 3rem; padding-inline: 1.15rem; font-size: 1.02rem; box-shadow: none; }
 .running :focus-visible { outline-color: var(--ink); }
 @media (hover: hover) { .stage .button-stay:hover { --face: var(--deep); transform: translateY(-2px); } }
 
@@ -168,17 +143,17 @@ form:has(> .problem) > .form-field small { display: none; }
 .faces input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .faces label > :last-child { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: .5rem; }
 .faces img { object-fit: cover; opacity: .8; filter: grayscale(1) brightness(.62); transition: filter .3s, opacity .3s, transform .3s var(--out); }
-.faces label[data-in] img { opacity: 1; filter: none; box-shadow: 0 0 0 2px var(--card); }
+.faces label[data-in] img { opacity: 1; filter: none; box-shadow: 0 0 0 2px var(--paper); }
 .faces label:hover img { transform: translateY(-3px); }
-.faces label > span { border: 1.5px dashed color-mix(in srgb, var(--cream) 55%, transparent); font-weight: 640; }
-.faces input:checked + span { border: 0; background: var(--card); color: var(--ink); }
-.faces input:focus-visible + * { outline: 2.5px solid var(--card); outline-offset: 3px; }
+.faces label > span { border: 1.5px dashed color-mix(in srgb, var(--text) 55%, transparent); font-weight: 640; }
+.faces input:checked + span { border: 0; background: var(--paper); color: var(--ink); }
+.faces input:focus-visible + * { outline: 2.5px solid var(--paper); outline-offset: 3px; }
 .faces > p { min-height: 2.8em; margin-top: .6rem; color: var(--muted); font-size: .98rem; line-height: 1.4; text-wrap: pretty; }
 .stage .choice { margin-top: .5rem; }
 .stage .choice legend { padding-bottom: .55rem; font-weight: 640; }
 .stage .choice > div { gap: 0; padding: .22rem; border: 0; border-radius: .62rem; background: var(--well); }
-.stage .choice span { height: 2.4rem; border-radius: .45rem; color: var(--cream); font-size: 1rem; font-weight: 600; }
-.stage .choice input:checked + span { color: var(--gold-ink); }
+.stage .choice span { height: 2.4rem; border-radius: .45rem; color: var(--text); font-size: 1rem; font-weight: 600; }
+.stage .choice input:checked + span { color: var(--on-strong); }
 .rules { display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; margin-top: 1.15rem; padding-top: 1rem; border-top: 1px solid color-mix(in srgb, var(--type) 32%, transparent); line-height: 1.4; text-wrap: balance; }
 
 .foot { position: absolute; z-index: 4; inset: auto 0 0; display: flex; justify-content: space-between; padding: 0 var(--edge) 1.7rem; pointer-events: none; }
@@ -186,65 +161,10 @@ form:has(> .problem) > .form-field small { display: none; }
 .foot span { color: var(--muted); }
 .stage[data-view='away'] .foot { visibility: hidden; }
 @media (min-width: 1140px) and (min-height: 521px) and (min-aspect-ratio: 6/5) { .stage:is([data-view='register'], [data-view='login']) .foot span { visibility: hidden; } }
-.toast { position: absolute; z-index: 9; bottom: 1.4rem; left: 50%; width: max-content; max-width: 92vw; padding: .7rem 1.2rem; border-radius: .6rem; background: var(--ink); color: var(--card); font-weight: 560; translate: -50% 0; animation: toast .5s var(--out); }
+.toast { position: absolute; z-index: 9; bottom: 1.4rem; left: 50%; width: max-content; max-width: 92vw; padding: .7rem 1.2rem; border-radius: .6rem; background: var(--ink); color: var(--paper); font-weight: 560; translate: -50% 0; animation: toast .5s var(--out); }
 /* Most of the time the table is there before this is worth showing. */
 .toast[data-late] { animation: toast .5s 1.5s var(--out) both; }
 @keyframes toast { from { opacity: 0; translate: -50% 1.5rem; } }
-
-/* Windows are sheets of the same card stock. They come in from the right and leave the figure in sight. */
-.home .dialog {
-  --cream: var(--ink);
-  --soft: #4a3f37;
-  --muted: #5f534a;
-  --pale: var(--ink);
-  --gold: var(--ink);
-  --gold-ink: var(--card);
-  --gold-face: linear-gradient(var(--ink), var(--ink));
-  --lacquer: var(--card);
-  --lacquer-light: #efe5d2;
-  --lacquer-deep: #fffaf0;
-  --well: #1b151212;
-  --metal: #8f6d3e;
-  --brass: #1b151230;
-  --line: #1b151220;
-  --stay-from: var(--ink);
-  --chip: var(--field);
-  --glow: var(--field);
-  width: min(33rem, 100vw);
-  min-width: min(480px, 100vw);
-  max-width: none;
-  height: 100%;
-  max-height: none;
-  margin: 0 0 0 auto;
-  border: 0;
-  border-radius: 0;
-  background: var(--card);
-  box-shadow: 0 0 5rem #000a;
-  font-size: 16px;
-  line-height: 1.45;
-}
-.home .dialog[data-wide] { width: min(640px, 100vw); }
-.home .dialog[data-wide='gallery'] { width: min(980px, 100vw); }
-.home .dialog::backdrop { background: #0007; backdrop-filter: none; }
-.home .dialog[open] { animation: sheet .42s cubic-bezier(.16, .9, .24, 1); }
-@keyframes sheet { from { transform: translateX(100%); } }
-.home .dialog-body { min-height: 100%; padding: 30px 38px 38px; }
-.home .dialog h2 { font: 720 34px/1.1 var(--display); }
-.home .dialog .toggle input { background: radial-gradient(circle at 14px 50%, var(--card) 10px, transparent 10.5px), #1b151266; }
-.home .dialog .toggle input:checked { background: radial-gradient(circle at 36px 50%, var(--card) 10px, transparent 10.5px), var(--ink); }
-.home .dialog .button-line { --face: transparent; }
-.home .dialog .button-quiet { color: var(--ink); text-decoration: underline 1px; text-underline-offset: .28em; }
-.home .dialog .mini-card { box-shadow: 0 0 0 1px #0003; font-family: 'Rokkitt Variable', Georgia, serif; }
-.home .dialog .problem { background: #8c1524; }
-.home .dialog .gold { color: var(--ink); }
-.account-head { display: flex; align-items: center; gap: 16px; margin-top: 14px; }
-.account-head .portrait { flex: none; width: 92px; padding: 3.5px; }
-.account-head h3 { margin: 0 0 6px; overflow-wrap: anywhere; font: 720 28px/1.1 var(--display); }
-.account-head .gold { font-size: 18px; }
-.stats { margin: 22px 0 14px; }
-.stats div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }
-.stats dd { font: 700 24px/1.1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
-@media (min-width: 1700px) and (min-height: 940px) { .home .dialog { zoom: 1.18; } }
 
 /* Small windows: the figure keeps to one part of it, and everything else goes one below the other. */
 @media (max-width: 1139px), (max-height: 520px), (max-aspect-ratio: 6/5) {
@@ -276,15 +196,13 @@ form:has(> .problem) > .form-field small { display: none; }
   .profile { padding: 0 .3rem; }
   .profile > span:not(.gold) { display: none; }
   .purse { padding: 0 .5rem; }
-  .home .dialog { zoom: 1; }
-  .home .dialog-body { padding: 20px 22px 32px; }
 }
 /* Upright, the figure is on top. */
 @media (max-aspect-ratio: 6/5) {
   .stage { --tall: min(104vw, 52vh); display: flex; flex-direction: column; padding-top: calc(var(--tall) * .9 + 4rem); }
   .figure { top: 7.7rem; }
   .dusk { inset: calc(var(--tall) * .52 + 3.2rem) 0 0; height: auto; background: linear-gradient(transparent, var(--deep) calc(var(--tall) * .5)); }
-  .act[data-act='face'] .word { top: 4.5rem; right: auto; left: max(1rem, 50% - 22rem); font-size: min(21.5vw, 9rem); }
+  .act[data-act='face'] .word { top: 4.5rem; right: auto; left: max(1rem, 50% - 22rem); font-size: calc(min(21.5vw, 9rem) * var(--fit-line, 1)); }
   .act[data-act='face'] .right .word { right: max(1.1rem, 50% - 22rem); left: auto; }
   .act[data-act][data-view] .side .part { margin: 0 auto; padding: 0 1.25rem; }
   .left { order: 1; }
@@ -311,7 +229,7 @@ form:has(> .problem) > .form-field small { display: none; }
   .stage { --tall: min(92vh, 62vw); --big: min(11.8vw, 21vh); --head: 4.6rem; display: grid; grid-template-columns: 46vw minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; align-content: start; column-gap: 1.5rem; padding: var(--head) 1.6rem 0 0; }
   .figure, .dusk { position: fixed; }
   .figure { top: calc(100vh - var(--tall)); left: 23vw; }
-  .act[data-act='face'] .word { position: relative; top: 0; display: inline-block; font-size: var(--big); }
+  .act[data-act='face'] .word { position: relative; top: 0; display: inline-block; font-size: calc(var(--big) * var(--fit-line, 1)); }
   .act[data-act='face'] .left { grid-row: 1; grid-column: 2 / -1; }
   .act[data-act='face'] .right { grid-row: 3; grid-column: 2 / -1; }
   .act[data-act='face'] .right .word { position: absolute; top: var(--head); right: auto; left: calc(46vw + 1.5rem + 2.42 * var(--big)); }
@@ -359,3 +277,19 @@ form:has(> .problem) > .form-field small { display: none; }
 }
 .home[data-still] :is(.figure, .hand, .hand label, .faces img, .button) { transition-duration: .01s; }
 .home[data-still] :is(.hand label, .toast, .dialog) { animation-duration: .01s; animation-delay: 0s; }
+
+/* The end of a game comes down over the table, but the row of buttons stays in reach. */
+.finale { z-index: 6; }
+.finale .word { top: calc(16.5rem - var(--lift) - 5.9rem * var(--fit-side, 1)); }
+.table-screen:has(> .finale) > .bar { background: linear-gradient(#0006, transparent); }
+/* The big words are on top here, and what the last hand was worth must not lie on them. */
+.table-screen:has(> .finale) > .rewards { top: auto; bottom: 24px; }
+/* Nothing else shares the picture with whoever won, so there is more room for them. */
+@media (max-aspect-ratio: 6/5) {
+  .stage[data-view='over'] { --head: calc(4.5rem + min(21.5vw, 9rem) * .64 * var(--fit-line)); --tall: min(150vw, (100vh - 14rem - var(--head)) / .9, 50rem); padding-top: calc(var(--tall) * .9 + var(--head) - 2rem); }
+  .stage[data-view='over'] .figure { top: var(--head); }
+}
+@media (max-width: 1139px) and (min-aspect-ratio: 6/5), (max-height: 520px) and (min-aspect-ratio: 6/5) {
+  .stage[data-view='over'] { --big: min(10.6vw, 19vh); }
+  .act[data-view='over'][data-act='face'] .right .word { right: 1.6rem; left: auto; }
+}

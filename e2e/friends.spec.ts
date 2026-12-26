@@ -1,4 +1,5 @@
-import { expect, test, type WebSocketRoute } from '@playwright/test';
+import { type AddressInfo, connect, createServer, type Socket } from 'node:net';
+import { expect, test } from '@playwright/test';
 import { fillSignUp, myTurn, playUntil, signUp, startBotGame, watchErrors } from './helpers.ts';
 
 test('two friends and a bot play at one table', async ({ page, browser, context }) => {
@@ -74,7 +75,7 @@ test('the host gives everyone more time in the middle of a hand', async ({ page,
   await page.getByRole('button', { name: 'Settings' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('radio', { name: '15 s' })).toBeChecked();
-  await dialog.getByRole('radio', { name: '90 s' }).check({ force: true });
+  await dialog.getByRole('radio', { name: '90 s' }).check();
   await expect(guest.getByText('Everyone now has 90 seconds per move.')).toBeVisible();
   await expect(dialog.getByRole('radio', { name: '90 s' })).toBeChecked();
   await expect.poll(async () => parseInt((await left.textContent()) ?? '')).toBeGreaterThan(60);
@@ -191,15 +192,29 @@ test('tries again when the server is there but cannot let anyone in yet', async 
   expect(refusals).toBeGreaterThan(2);
 });
 
-test('gets back to the table after losing the connection', async ({ page, context }) => {
+test('gets back to the table after losing the connection', async ({ browser, baseURL }) => {
+  // A real line to the server that can be cut. A simulated one ends without the error every browser reports.
   let down = false;
-  const lines: WebSocketRoute[] = [];
-  await context.routeWebSocket(/socket\.io/, (line) => {
-    if (down) return void line.close();
-    line.connectToServer();
-    lines.push(line);
+  let refused = 0;
+  const ends = new Set<Socket>();
+  const line = createServer((near) => {
+    if (down) {
+      refused++;
+      return void near.destroy();
+    }
+    const far = connect(Number(new URL(baseURL!).port), 'localhost');
+    for (const [end, other] of [[near, far], [far, near]] as const) {
+      ends.add(end);
+      end.on('error', () => other.destroy()).on('close', () => {
+        ends.delete(end);
+        other.destroy();
+      });
+      end.pipe(other);
+    }
   });
-  await context.route(/socket\.io/, (route) => (down ? route.abort() : route.continue()));
+  await new Promise<void>((ready) => line.listen(0, 'localhost', ready));
+  const context = await browser.newContext({ baseURL: `http://localhost:${(line.address() as AddressInfo).port}` });
+  const page = await context.newPage();
 
   await signUp(page);
   await page.getByRole('button', { name: /^Play with friends/ }).click();
@@ -208,10 +223,13 @@ test('gets back to the table after losing the connection', async ({ page, contex
   await expect(page.locator('.tag')).toHaveCount(3);
 
   down = true;
-  await Promise.all(lines.map((line) => line.close()));
+  for (const end of ends) end.destroy();
   await expect(page.getByText('Connection lost.')).toBeVisible();
+  await expect.poll(() => refused, { timeout: 15_000 }).toBeGreaterThan(0);
   down = false;
   await expect(page.getByText('Connection lost.')).toBeHidden({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Deal the cards' }).click();
   await expect(page.locator('.table-card .card-face')).toHaveCount(2);
+  await context.close();
+  line.close();
 });

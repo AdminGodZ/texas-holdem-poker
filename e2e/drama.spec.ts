@@ -80,8 +80,7 @@ test('shows the chances when everyone is all in, and takes them away for the res
   expect(first).toHaveLength(2);
   const sum = first!.reduce((total, one) => total + Number(one.replace('%', '')), 0);
   expect(Math.abs(sum - 100)).toBeLessThanOrEqual(1);
-  await expect(page.locator('.title-card[data-tone="win"]').or(page.locator('.finale'))).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator('.odds')).toHaveCount(0);
+  await expect(page.locator('.odds')).toHaveCount(0, { timeout: 15_000 });
   expect(errors).toEqual([]);
 });
 

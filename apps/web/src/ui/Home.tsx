@@ -1,8 +1,8 @@
 import type { Account, OpenTable } from '@poker/protocol';
 import { COLLECTION, has, itemsOf, type Mask } from '@poker/protocol/collection';
 import { problems } from '@poker/protocol/messages';
-import { AnimatePresence, motion, useSpring, useTransform } from 'motion/react';
-import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import { itemName } from '../i18n/collection.ts';
 import { useText } from '../i18n/index.ts';
 import { ApiError, login, pick, register } from '../lib/api.ts';
@@ -10,7 +10,7 @@ import { audio } from '../lib/audio.ts';
 import { ask } from '../lib/connection.ts';
 import { navigate, readTableCode, tablePath } from '../lib/route.ts';
 import { updateSettings, useSettings } from '../lib/settings.ts';
-import { COLOURS, Figure } from '../scene/Figure.tsx';
+import { useDye } from '../scene/colours.ts';
 import { SUIT_PATHS } from '../scene/suits.ts';
 import { figurePicture, maskPicture } from '../scene/wardrobe.ts';
 import { AccountDialog } from './AccountDialog.tsx';
@@ -18,6 +18,7 @@ import { Button, Field, Gold, IconButton, Problem } from './bits.tsx';
 import { CollectionDialog } from './Collection.tsx';
 import { RankingsDialog } from './Rankings.tsx';
 import { LanguageSwitch, SettingsDialog } from './Settings.tsx';
+import { Part, Stage, Word } from './Stage.tsx';
 import { TableSetup } from './TableSetup.tsx';
 import { useForm } from './useForm.ts';
 import { useWear } from './useWear.ts';
@@ -28,8 +29,8 @@ type View = Exclude<Page, 'menu'> | 'guest' | 'home' | 'offline' | 'away';
 const MASKS = itemsOf('mask');
 const FREE = MASKS.filter((mask) => COLLECTION.mask[mask] === 'free');
 const DEFAULT_FACE: Mask = 'wolf';
-/** Words come out from behind the figure fast and settle slowly. */
-const GLIDE = [0.16, 0.9, 0.24, 1] as const;
+/** Seconds before the words, and then what belongs to them, come in. */
+const waits = (opening: boolean) => (opening ? { word: 0.3, part: 0.6 } : { word: 0, part: 0.1 });
 
 interface Props {
   /** Undefined while the session is still being checked. */
@@ -88,7 +89,6 @@ export function Home(props: Props) {
     onAccount(next);
   };
 
-  const { drift, aim } = useDrift(still);
   const view = viewOf(props, page);
   // On a phone the page scrolls. Every part of it starts at the top, or at the field to fill in.
   const main = useRef<HTMLElement>(null);
@@ -96,7 +96,8 @@ export function Home(props: Props) {
     if (view !== 'register' && view !== 'login') main.current?.scrollTo(0, 0);
   }, [view]);
   const act = view === 'away' ? null : view === 'home' || view === 'bots' || view === 'friends' ? 'play' : 'face';
-  const [field, deep, type] = COLOURS[mask];
+  useDye(mask);
+  const wait = waits(opening);
 
   const left = {
     guest: () => (
@@ -153,21 +154,15 @@ export function Home(props: Props) {
   return (
     <motion.main
       ref={main} className="home" data-still={still || undefined} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}
-      style={{ '--field': field, '--deep': deep, '--type': type } as CSSProperties}
-      onPointerMove={aim}
     >
-      <motion.div className="stage" data-view={view} data-act={act ?? undefined} style={{ '--drift': drift.words } as Record<string, unknown>}>
-        <div className="canvas" />
-        <motion.div className="figure" aria-hidden style={{ x: drift.x, y: drift.y }}><Figure mask={mask} /></motion.div>
-        <div className="dusk" />
-
+      <Stage mask={mask} view={view} act={act} still={still}>
         <header className="masthead">
           <h1><span className="mark"><svg viewBox="0 0 100 100" aria-hidden><path d={SUIT_PATHS.spades} /></svg>Texas Hold’em<span className="sr-only"> Poker</span></span></h1>
           <div className="tools">
             {account && (
               <>
                 <button type="button" aria-label={`${t.account}, ${account.username}`} className="profile" onClick={() => setDialog('account')}>
-                  <img src={maskPicture(mask, false)} alt="" /><span>{account.username}</span>
+                  <img src={maskPicture(mask)} alt="" /><span>{account.username}</span>
                 </button>
                 <button type="button" aria-label={`${t.collection}, ${t.goldAmount(account.gold)}`} className="profile purse" onClick={() => setDialog('collection')}>
                   <Gold amount={account.gold} /><span>{t.collection}</span>
@@ -185,19 +180,19 @@ export function Home(props: Props) {
           {act && (
             <div key={act} className="act" data-act={act} data-view={view}>
               <section className="side left">
-                {act === 'face' ? <Word from="left" opening={opening}>Poker</Word>
-                  : <Word from="left" opening={opening} label={t.bots} onClick={view === 'bots' ? undefined : () => go('bots')}>{t.words.bots}</Word>}
-                {left && <Part key={view} opening={opening}>{left}</Part>}
+                {act === 'face' ? <Word from="left" wait={wait.word}>Poker</Word>
+                  : <Word from="left" wait={wait.word} label={t.bots} onClick={view === 'bots' ? undefined : () => go('bots')}>{t.words.bots}</Word>}
+                {left && <Part key={view} wait={wait.part}>{left}</Part>}
               </section>
               <section className="side right">
-                {act === 'face' ? <Word from="right" opening={opening}>face</Word>
-                  : <Word from="right" opening={opening} label={t.friends} onClick={view === 'friends' ? undefined : () => go('friends')}>{t.words.friends}</Word>}
-                {right && <Part key={act === 'face' ? act : view} opening={opening}>{right}</Part>}
+                {act === 'face' ? <Word from="right" wait={wait.word}>face</Word>
+                  : <Word from="right" wait={wait.word} label={t.friends} onClick={view === 'friends' ? undefined : () => go('friends')}>{t.words.friends}</Word>}
+                {right && <Part key={act === 'face' ? act : view} wait={wait.part}>{right}</Part>}
               </section>
               {act === 'face' && view !== 'offline' && (
                 <Hand masks={view === 'look' && account ? MASKS.filter((one) => has(account, 'mask', one)) : FREE} value={mask} opening={opening} onChange={choose} />
               )}
-              {view === 'home' && account && <Below name={account.username} opening={opening} onLook={() => go('look')} />}
+              {view === 'home' && account && <Below name={account.username} wait={wait.part} onLook={() => go('look')} />}
             </div>
           )}
         </AnimatePresence>
@@ -207,7 +202,7 @@ export function Home(props: Props) {
           <button type="button" className="link" onClick={() => setDialog('rankings')}>{t.rankings}</button>
         </footer>
         {connecting ? <p key="connecting" className="toast" data-late role="status">{t.connecting}</p> : notice && <p className="toast" role="status">{t.error(notice)}</p>}
-      </motion.div>
+      </Stage>
 
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
       {dialog === 'collection' && account && <CollectionDialog account={account} onAccount={onAccount} onClose={() => setDialog(null)} />}
@@ -225,60 +220,13 @@ export function Home(props: Props) {
   );
 }
 
-/** The figure and the words drift apart a little with the pointer, which gives the picture depth. */
-function useDrift(still: boolean) {
-  const spring = { stiffness: 60, damping: 18 };
-  const across = useSpring(0, spring);
-  const down = useSpring(0, spring);
-  const x = useTransform(across, (value) => value * 9);
-  const y = useTransform(down, (value) => value * 5);
-  const words = useTransform(across, (value) => `${value * -7}px`);
-  useEffect(() => {
-    if (!still) return;
-    across.jump(0);
-    down.jump(0);
-  }, [still, across, down]);
-  const aim = (event: PointerEvent) => {
-    if (still || event.pointerType !== 'mouse') return;
-    across.set((event.clientX / window.innerWidth) * 2 - 1);
-    down.set(Math.max(0, (event.clientY / window.innerHeight) * 2 - 1));
-  };
-  return { drift: { x, y, words }, aim };
-}
-
-/** One of the two giant words. It slides out from behind the figure, and those that lead somewhere can be clicked. */
-function Word({ from, opening, label, onClick, children }: { from: 'left' | 'right'; opening: boolean; label?: string; onClick?: (() => void) | undefined; children: string }) {
-  const hidden = { x: from === 'left' ? '46%' : '-46%', opacity: 0 };
-  const motions = {
-    className: 'word',
-    initial: hidden,
-    animate: { x: '0%', opacity: 1 },
-    exit: { ...hidden, transition: { duration: 0.24, ease: [0.5, 0, 0.8, 0.4] } },
-    transition: { duration: 0.82, ease: GLIDE, delay: opening ? 0.3 : 0, opacity: { duration: 0.28, delay: opening ? 0.3 : 0 } },
-  } as const;
-  if (!label) return <motion.span {...motions} aria-hidden>{children}</motion.span>;
-  if (!onClick) return <motion.h2 {...motions} aria-label={label}>{children}</motion.h2>;
-  return <motion.button {...motions} type="button" aria-label={label} onClick={onClick}>{children}</motion.button>;
-}
-
-function Part({ opening, className = 'part', children }: { opening: boolean; className?: string; children: ReactNode }) {
-  return (
-    <motion.div
-      className={className} initial={{ opacity: 0 }} exit={{ opacity: 0, transition: { duration: 0.16 } }}
-      animate={{ opacity: 1, transition: { duration: 0.4, delay: opening ? 0.6 : 0.1 } }}
-    >
-      {children}
-    </motion.div>
-  );
-}
-
 /** The faces you can take, held like a hand of cards. */
 function Hand({ masks, value, opening, onChange }: { masks: readonly Mask[]; value: Mask; opening: boolean; onChange: (mask: Mask) => void }) {
   const t = useText();
   const name = useId();
   const middle = (masks.length - 1) / 2;
   return (
-    <Part opening={opening} className="hand">
+    <Part wait={waits(opening).part} className="hand">
       <div role="radiogroup" aria-label={t.changeFace} data-dealt={opening || undefined} style={{ '--middle': middle, '--count': masks.length } as CSSProperties}>
         {masks.map((mask, i) => (
           <label
@@ -287,7 +235,7 @@ function Hand({ masks, value, opening, onChange }: { masks: readonly Mask[]; val
             onPointerEnter={() => { new Image().src = figurePicture(mask); }}
           >
             <input type="radio" name={name} aria-label={itemName('mask', mask, t.lang)} checked={mask === value} onChange={() => onChange(mask)} />
-            <span><img src={maskPicture(mask, false)} alt="" /></span>
+            <span><img src={maskPicture(mask)} alt="" /></span>
           </label>
         ))}
       </div>
@@ -296,7 +244,7 @@ function Hand({ masks, value, opening, onChange }: { masks: readonly Mask[]; val
 }
 
 /** What is in front of the figure once you are signed in: the tables you can go back to, or else your face to change. */
-function Below({ name, opening, onLook }: { name: string; opening: boolean; onLook: () => void }) {
+function Below({ name, wait, onLook }: { name: string; wait: number; onLook: () => void }) {
   const t = useText();
   const [tables, setTables] = useState<OpenTable[] | null>(null);
   useEffect(() => {
@@ -311,9 +259,9 @@ function Below({ name, opening, onLook }: { name: string; opening: boolean; onLo
   }, []);
 
   if (!tables) return null;
-  if (!tables.length) return <Part opening={opening} className="below"><Button look="line" onClick={onLook}>{t.changeFace}</Button></Part>;
+  if (!tables.length) return <Part wait={wait} className="below"><Button look="line" onClick={onLook}>{t.changeFace}</Button></Part>;
   return (
-    <Part opening={opening} className="below running">
+    <Part wait={wait} className="below running">
       <ul>
         {tables.map((table) => (
           <li key={table.id}>

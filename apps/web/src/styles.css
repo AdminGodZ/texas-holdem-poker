@@ -1,6 +1,9 @@
 @import './scene/scene.css';
 @import './scene/venues.css';
-@import './ui/ui.css';
+@import './ui/base.css';
+@import './ui/home.css';
+@import './ui/table.css';
+@import './ui/collection.css';
 
 *,
 *::before,
@@ -19,8 +22,8 @@ body {
   margin: 0;
   overflow: hidden;
   background: #061118;
-  color: var(--cream);
-  font: 450 16px/1.45 'Hanken Grotesk Variable', 'Hanken Grotesk', system-ui, sans-serif;
+  color: var(--text);
+  font: 450 16px/1.45 var(--sans);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }

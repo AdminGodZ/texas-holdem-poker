@@ -1,5 +1,6 @@
 import type { Card, HandResult } from '@poker/engine';
 import type { HandView, SeatView, TableView } from '@poker/protocol';
+import type { Mask } from '@poker/protocol/collection';
 import { cardText, heldText, shownText } from '../i18n/cards.ts';
 import type { Text } from '../i18n/index.ts';
 
@@ -13,6 +14,8 @@ export interface Caption {
   /** Who just lost everything. */
   out?: string | undefined;
   tone: 'win' | 'allIn';
+  /** Whose moment it is. The words take on their colours. */
+  mask?: Mask | undefined;
 }
 
 /** Before the first hand and after the last one, the table is clear and everybody sits around it, you as well. */
@@ -96,7 +99,7 @@ export function describe(event: StoryEvent, view: TableView, t: Text): Omit<Capt
     const { label, amount } = event.seat.hand?.lastAction ?? { label: 'check', amount: 0 };
     const who = event.mine ? t.you : event.seat.name;
     if (label === 'small blind' || label === 'big blind') return null;
-    return { text: `${who} ${t.action(event.mine, t.chips(amount))[label]}` };
+    return { text: `${who} ${t.action(event.mine, t.chips(amount))[label]}`, mask: event.seat.mask };
   }
   if (event.kind === 'result') {
     const { payouts, shown } = event.result;
@@ -122,7 +125,7 @@ export function describe(event: StoryEvent, view: TableView, t: Text): Omit<Capt
       return { text: t.splitTwo(other(first.seat), other(second.seat)), detail, out };
     }
     if (even) return { text: t.splitMany(best.length), detail, out };
-    return { text: t.win(nameOf(first.seat), mine(first.seat), t.chips(first.amount)), detail, late, out };
+    return { text: t.win(nameOf(first.seat), mine(first.seat), t.chips(first.amount)), detail, late, out, mask: view.seats[first.seat]?.mask };
   }
   if (event.kind === 'bared') return { text: t.shows(event.mine ? t.you : event.seat.name, event.mine, event.cards.map((card) => cardText(card, t.lang).name)) };
   if (event.kind === 'myTurn') return { text: t.yourMove };

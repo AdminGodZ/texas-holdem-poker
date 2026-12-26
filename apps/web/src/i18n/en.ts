@@ -27,6 +27,8 @@ export const en = {
   knockedOut: (names: readonly string[], me: boolean) =>
     `${new Intl.ListFormat('en').format(me ? ['You', ...names] : names)} ${me || names.length > 1 ? 'are' : 'is'} out`,
   winsGame: (who: string, mine: boolean) => `${who} ${mine ? 'win' : 'wins'} the game`,
+  /** The same in two giant words. Without a name, only bots are left. */
+  winWords: (who: string | null, mine: boolean): readonly [string, string] => [who ?? 'Bots', mine || !who ? 'win' : 'wins'],
   allChips: (amount: string) => `All ${amount} chips are yours.`,
   waitingForHost: (name?: string) => `All clocks have stopped. ${name ?? 'The host'} can continue the game.`,
   newTimer: (seconds: number) => `Everyone now has ${seconds} seconds per move.`,
