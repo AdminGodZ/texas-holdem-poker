@@ -281,7 +281,7 @@ form:has(> .problem) > .form-field small { display: none; }
 /* The end of a game comes down over the table, but the row of buttons stays in reach. */
 .finale { z-index: 6; }
 .finale .word { top: calc(16.5rem - var(--lift) - 5.9rem * var(--fit-side, 1)); }
-.table-screen:has(> .finale) > .bar { background: linear-gradient(color-mix(in srgb, var(--deep) 60%, transparent), transparent); }
+.table-screen:has(> .finale) > .bar { background: linear-gradient(#0006, transparent); }
 /* The big words are on top here, and what the last hand was worth must not lie on them. */
 .table-screen:has(> .finale) > .rewards { top: auto; bottom: 24px; }
 /* Nothing else shares the picture with whoever won, so there is more room for them. */

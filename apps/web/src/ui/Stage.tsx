@@ -87,5 +87,5 @@ export function Part({ wait, className = 'part', children }: { wait: number; cla
  */
 export const fit = (left: string, right: string): CSSProperties => ({
   '--fit-side': Math.min(1, 4.4 / Math.max(left.length, right.length)),
-  '--fit-line': Math.min(1, 9 / (left.length + right.length)),
+  '--fit-line': Math.min(1, 7.7 / (left.length + right.length)),
 }) as CSSProperties;
