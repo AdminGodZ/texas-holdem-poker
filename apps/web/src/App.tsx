@@ -1,4 +1,4 @@
-import type { Account } from '@poker/protocol';
+import type { Account, Earned } from '@poker/protocol';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchAccount } from './lib/api.ts';
@@ -46,7 +46,8 @@ export function App() {
     navigate('/');
     showNotice(message);
   }, [showNotice]);
-  const connection = useTableConnection(account ? tableId : null, tableClosed);
+  const earn = useCallback(({ total, feats }: Earned) => setAccount((known) => known && { ...known, gold: total, feats: [...known.feats, ...feats] }), []);
+  const connection = useTableConnection(account ? tableId : null, tableClosed, earn);
   const { view } = connection;
 
   const { hand } = view ?? {};
@@ -71,8 +72,8 @@ export function App() {
         </Scene>
       ) : <Saloon still={still} />}
       <AnimatePresence>
-        {view ? (
-          <TableScreen key="table" view={view} layout={layout} connection={connection} />
+        {view && account ? (
+          <TableScreen key="table" view={view} layout={layout} connection={connection} account={account} onAccount={setAccount} />
         ) : (
           (!tableId || !account) && (
             <Home

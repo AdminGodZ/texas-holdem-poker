@@ -1,11 +1,13 @@
 import { type Card, suitOf } from '@poker/engine';
 import type { Venue } from '@poker/protocol';
+import type { Back } from '@poker/protocol/collection';
 import { memo } from 'react';
 import { cardText } from '../i18n/cards.ts';
 import { useText } from '../i18n/index.ts';
 import { EMBLEMS } from './emblems.ts';
 import { SUIT_PATHS } from './suits.ts';
 import { LOOKS } from './venues.ts';
+import { backPicture } from './wardrobe.ts';
 
 /** Beams from the middle of a card to its frame. */
 const RAYS = Array.from({ length: 32 }, (_, i) => {
@@ -29,9 +31,9 @@ export const CardFace = memo(function CardFace({ card }: { card: Card }) {
   );
 });
 
-/** The printed back, see `CardDefs`. */
-export const CardBack = memo(function CardBack() {
-  return (
+/** The printed back of the place, see `CardDefs`, or a painted one that somebody brought along. */
+export const CardBack = memo(function CardBack({ back = 'scene' }: { back?: Back }) {
+  return back !== 'scene' ? <img className="card-painted" src={backPicture(back)} alt="" draggable={false} /> : (
     <svg className="card-back" viewBox="0 0 100 140" aria-hidden>
       <use href="#card-back" />
     </svg>
@@ -44,7 +46,7 @@ const PATTERNS = {
   stars: { width: 18, height: 24, lines: 'M9 3v6M6 6h6M0 15v6M-3 18h6M18 15v6M15 18h6' },
 } as const;
 
-/** Every place has its own deck. All backs on the table are copies of this one, so they change together. */
+/** Every place has its own deck. All of its backs on the table are copies of this one, so they change together. */
 export function CardDefs({ venue }: { venue: Venue }) {
   const { from, to, through, line, medallion, pattern } = LOOKS[venue].back;
   const tile = pattern === 'rays' ? null : PATTERNS[pattern];

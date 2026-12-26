@@ -1,6 +1,7 @@
 import { BOT_LEVELS, type BotLevel } from '@poker/engine';
 import type { CreateTable } from '@poker/protocol';
-import { SEAT_COUNT, SEATING_ORDER, SMALL_BLINDS, STARTING_CHIPS, TURN_SECONDS, VENUES } from '@poker/protocol/options';
+import { BOT_NAMES, type BotName, BOTS, nextBot } from '@poker/protocol/collection';
+import { SEAT_COUNT, SMALL_BLINDS, STARTING_CHIPS, TURN_SECONDS, VENUES } from '@poker/protocol/options';
 import { useId, useState } from 'react';
 import { useText } from '../i18n/index.ts';
 import { audio } from '../lib/audio.ts';
@@ -27,10 +28,18 @@ function lastChoice(): TableChoice {
   };
 }
 
+/** Who could sit down, in the order in which they would come. */
+function lineUp(): BotName[] {
+  const names: BotName[] = [];
+  while (names.length < SEAT_COUNT - 1) names.push(nextBot(BOT_NAMES.filter((name) => !names.includes(name)), names, (max) => Math.floor(Math.random() * max)));
+  return names;
+}
+
 /** Choices for a new table. With bots only it starts right away, with friends it opens a lobby first. */
 export function TableSetup({ friends, onBack }: { friends: boolean; onBack: () => void }) {
   const t = useText();
   const [choice, setChoice] = useState(lastChoice);
+  const [rivals] = useState(lineUp);
   const [count, setCount] = useState(friends ? 0 : choice.opponents);
   const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,7 +55,7 @@ export function TableSetup({ friends, onBack }: { friends: boolean; onBack: () =
     const bots = Array.from({ length: count }, (_, i) => (skill === 'mixed' ? (MIX[i]!) : skill));
     try {
       const { tableId } = await ask<{ tableId: string }>((socket, ack) =>
-        socket.emit('table:create', { bots, startingChips, smallBlind, turnSeconds, rising, venue, startNow: !friends } satisfies CreateTable, ack),
+        socket.emit('table:create', { bots, names: rivals.slice(0, count), startingChips, smallBlind, turnSeconds, rising, venue, startNow: !friends } satisfies CreateTable, ack),
       );
       navigate(tablePath(tableId));
     } catch (error) {
@@ -59,7 +68,7 @@ export function TableSetup({ friends, onBack }: { friends: boolean; onBack: () =
     <div className="panel">
       <h2>{friends ? t.friends : t.bots}</h2>
       {friends && <p className="panel-intro">{t.friendsHint}</p>}
-      <Faces label={friends ? t.botsAtTable : t.opponents} nobody={friends} value={count} onChange={setCount} />
+      <Faces label={friends ? t.botsAtTable : t.opponents} rivals={rivals} nobody={friends} value={count} onChange={setCount} />
       {count > 0 && (
         <Choice label={t.difficulty} options={SKILLS.map((value) => ({ value, label: t.levels[value] }))} value={skill} onChange={(next) => change({ skill: next })} />
       )}
@@ -88,7 +97,14 @@ export function TableSetup({ friends, onBack }: { friends: boolean; onBack: () =
 }
 
 /** How many bots to play against, shown as the faces that will sit down. */
-function Faces({ label, nobody, value, onChange }: { label: string; nobody: boolean; value: number; onChange: (value: number) => void }) {
+function Faces({ label, rivals, nobody, value, onChange }: {
+  label: string;
+  rivals: readonly BotName[];
+  nobody: boolean;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const t = useText();
   const name = useId();
   const counts = Array.from({ length: SEAT_COUNT - (nobody ? 0 : 1) }, (_, i) => i + (nobody ? 0 : 1));
   return (
@@ -104,10 +120,11 @@ function Faces({ label, nobody, value, onChange }: { label: string; nobody: bool
                 onChange(count);
               }}
             />
-            {count === 0 ? <span className="nobody" aria-hidden>0</span> : <Portrait seat={SEATING_ORDER[count]!} />}
+            {count === 0 ? <span className="nobody" aria-hidden>0</span> : <Portrait mask={BOTS[rivals[count - 1]!].mask} />}
           </label>
         ))}
       </div>
+      {value > 0 && <p>{t.versus(rivals.slice(0, value))}</p>}
     </fieldset>
   );
 }

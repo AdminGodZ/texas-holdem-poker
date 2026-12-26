@@ -1,8 +1,11 @@
-/** Everyone at the table is one of eight masked strangers. It belongs to the seat, so all players see the same one. */
-export function Portrait({ seat }: { seat: number }) {
+import type { Mask } from '@poker/protocol/collection';
+import { maskPicture } from './wardrobe.ts';
+
+/** One of the masked strangers in a round metal frame. */
+export function Portrait({ mask, large = false }: { mask: Mask; large?: boolean }) {
   return (
     <span className="portrait" aria-hidden>
-      <span style={{ backgroundPosition: `${((seat % 4) * 100) / 3}% ${Math.floor(seat / 4) * 100}%` }} />
+      <span style={{ backgroundImage: `url(${maskPicture(mask, large)})` }} />
     </span>
   );
 }

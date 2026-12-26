@@ -1,5 +1,6 @@
-import type { ClientToServerEvents, Quip, Reaction, Reply, ServerToClientEvents, TableView } from '@poker/protocol';
+import type { ClientToServerEvents, Earned, Quip, Reaction, Reply, ServerToClientEvents, TableView } from '@poker/protocol';
 import { problems } from '@poker/protocol/messages';
+import { PACE } from '@poker/protocol/pace';
 import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { useText } from '../i18n/index.ts';
@@ -66,6 +67,8 @@ export interface TableConnection {
   news: string;
   online: boolean;
   remarks: Remark[];
+  /** What the last hand was worth, once you have seen that you won it. */
+  earned: Earned | null;
 }
 
 const REACTION_MS = 3200;
@@ -75,12 +78,14 @@ const QUIP_MS = 4600;
 /**
  * Joins a table and keeps up with it, also through lost connections.
  * @param onClosed The table cannot be opened, or the seat was lost. Must not change between renders.
+ * @param onEarned You have more gold than before. Must not change between renders.
  */
-export function useTableConnection(tableId: string | null, onClosed: (message: string) => void): TableConnection {
+export function useTableConnection(tableId: string | null, onClosed: (message: string) => void, onEarned: (earned: Earned) => void): TableConnection {
   const t = useText();
   const [state, setState] = useState<{ view: TableView; caption: CaptionEvent | null; news: StoryEvent[] } | null>(null);
   const [online, setOnline] = useState(true);
   const [remarks, setRemarks] = useState<Remark[]>([]);
+  const [earned, setEarned] = useState<Earned | null>(null);
   const counter = useRef(0);
 
   useEffect(() => {
@@ -115,6 +120,17 @@ export function useTableConnection(tableId: string | null, onClosed: (message: s
       setRemarks((list) => [...list.filter((r) => r.seat !== event.seat), { id, ...event }]);
       setTimeout(() => setRemarks((list) => list.filter((r) => r.id !== id)), 'quip' in event ? QUIP_MS : REACTION_MS);
     };
+    // The server says it right away, but nobody wants to know before the winner is called and paid.
+    const waits = new Set<ReturnType<typeof setTimeout>>();
+    const earn = (reward: Earned) => {
+      const wait = last?.hand?.result?.shown.length ? PACE.payWinner + PACE.chips + 0.3 : 1.6;
+      const timer = setTimeout(() => {
+        waits.delete(timer);
+        setEarned(reward);
+        onEarned(reward);
+      }, wait * 1000);
+      waits.add(timer);
+    };
     connection.on('connect', connected);
     connection.on('disconnect', lost);
     connection.on('connect_error', lost);
@@ -122,6 +138,7 @@ export function useTableConnection(tableId: string | null, onClosed: (message: s
     connection.on('table:closed', onClosed);
     connection.on('table:reaction', show);
     connection.on('table:quip', show);
+    connection.on('earned', earn);
     if (connection.connected) enter();
     return () => {
       connection.off('connect', connected);
@@ -131,13 +148,16 @@ export function useTableConnection(tableId: string | null, onClosed: (message: s
       connection.off('table:closed', onClosed);
       connection.off('table:reaction', show);
       connection.off('table:quip', show);
+      connection.off('earned', earn);
+      for (const timer of waits) clearTimeout(timer);
       // The table keeps the seat, but no longer counts this person as present.
       closeSocket();
       setState(null);
       setRemarks([]);
+      setEarned(null);
       setOnline(true);
     };
-  }, [tableId, onClosed]);
+  }, [tableId, onClosed, onEarned]);
 
   const mine = state?.view.id === tableId ? state : null;
   const caption = mine?.caption;
@@ -150,5 +170,6 @@ export function useTableConnection(tableId: string | null, onClosed: (message: s
     news: news?.length ? `${news.join('. ')}.` : '',
     online,
     remarks,
+    earned,
   };
 }

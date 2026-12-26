@@ -4,6 +4,7 @@ import { HANDS_PER_BLIND, TURN_SECONDS } from '@poker/protocol/options';
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from 'react';
 import { useText } from '../i18n/index.ts';
 import { audio } from '../lib/audio.ts';
+import { Count } from './Count.tsx';
 
 const ICONS = {
   addUser: 'M14 8a4 4 0 11-8 0 4 4 0 018 0M3 20v-1c0-3.5 3-5 7-5 2 0 3.4.4 4.5 1M19 12v7M15.5 15.5h7',
@@ -22,6 +23,7 @@ const ICONS = {
   smile: 'M12 20.5a8.5 8.5 0 100-17 8.5 8.5 0 000 17zM8.5 14c.8 1.3 2 2 3.5 2s2.7-.7 3.5-2M9 9.5v.6M15 9.5v.6',
   pause: 'M8.5 5.5v13M15.5 5.5v13',
   away: 'M5 9.5h11v4.7a4.6 4.6 0 01-4.6 4.6H9.6A4.6 4.6 0 015 14.2zM16 11h1.4a2.4 2.4 0 010 4.8h-1.7M8.5 3.8v2.4M12.5 3.8v2.4',
+  lock: 'M7 11h10a1.5 1.5 0 011.5 1.5v6A1.5 1.5 0 0117 20H7a1.5 1.5 0 01-1.5-1.5v-6A1.5 1.5 0 017 11zM8.5 11V8a3.5 3.5 0 017 0v3',
   less: 'M6 12h12',
   more: 'M6 12h12M12 6v12',
 } as const;
@@ -63,7 +65,14 @@ export function IconButton({ icon, label, ...rest }: { icon: IconName; label: st
 }
 
 /** A window over the picture. Escape, the close button and a click outside all close it. */
-export function Dialog({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Dialog({ title, aside, onClose, children, wide = false }: {
+  title: string;
+  /** Stands next to the title. */
+  aside?: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
+  wide?: boolean | 'gallery';
+}) {
   const t = useText();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
@@ -85,6 +94,7 @@ export function Dialog({ title, onClose, children, wide = false }: { title: stri
       <div className="dialog-body">
         <header>
           <h2 id={heading}>{title}</h2>
+          {aside}
           <IconButton icon="close" label={t.close} onClick={() => dialog.current?.close()} />
         </header>
         {children}
@@ -196,6 +206,12 @@ export function Field({ label, hint, type = 'text', ...input }: FieldProps) {
 export function Problem({ children }: { children: string | null }) {
   const t = useText();
   return children ? <p className="problem" role="alert">{t.error(children)}</p> : null;
+}
+
+/** An amount of gold, with a coin in front of it. */
+export function Gold({ amount, plus = false }: { amount: number; plus?: boolean }) {
+  const t = useText();
+  return <span className="gold" role="img" aria-label={t.goldAmount(amount)}><i className="coin" />{plus && '+'}<Count value={amount} /></span>;
 }
 
 /** A plain message from anything that was thrown. */

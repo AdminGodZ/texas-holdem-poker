@@ -139,6 +139,28 @@ export const en = {
     lodge: { name: 'Northern lodge', about: 'Snow under the northern lights' },
   },
 
+  // Collection
+  collection: 'Collection',
+  collectionHint: 'You earn gold with every hand you win. Big pots, knockouts and feats bring the most.',
+  goldAmount: (amount: number) => `${number.format(amount)} gold`,
+  yourLook: 'Your look',
+  tabs: { mask: 'Characters', back: 'Card backs', cloth: 'Tables', feats: 'Feats' },
+  itemHint: {
+    mask: 'This is how everyone at the table sees you.',
+    back: 'For your two cards, so everyone sees whose they are.',
+    cloth: 'It lies on every table you host.',
+  },
+  inUse: 'In use',
+  use: 'Use it',
+  buy: (price: string) => `Buy for ${price}`,
+  tooPoor: (missing: string) => `You still need ${missing}.`,
+  comesWith: (feat: string) => `Comes with “${feat}”`,
+  locked: 'Not yours yet',
+  done: 'Done',
+  progress: (count: number, of: number) => `${number.format(count)} of ${number.format(of)}`,
+  newItem: (kind: 'mask' | 'back' | 'cloth', name: string) => `New ${{ mask: 'character', back: 'card back', cloth: 'table' }[kind]}: ${name}`,
+  versus: (names: readonly string[]) => `Against ${new Intl.ListFormat('en').format(names)}`,
+
   // At the table
   table: 'Table',
   pokerTable: 'Poker table',

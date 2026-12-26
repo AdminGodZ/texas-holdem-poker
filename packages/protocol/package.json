@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./options": "./src/options.ts",
+    "./collection": "./src/collection.ts",
     "./messages": "./src/messages.ts",
     "./pace": "./src/pace.ts"
   },

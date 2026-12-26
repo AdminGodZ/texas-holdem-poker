@@ -282,7 +282,7 @@ describe('turn timer', () => {
     const blind = view.seats[0]?.hand?.bet;
     expect(blind).toBeGreaterThan(0);
     table.leave('ann');
-    expect(records).toEqual([{ userId: 'ann', won: false, payout: 0, net: -blind! }]);
+    expect(records).toEqual([{ userId: 'ann', won: false, payout: 0, net: -blind!, gold: 0, feats: [] }]);
   });
 
   it('plays on when someone leaves in the middle of a hand, and closes once everyone has left', async () => {

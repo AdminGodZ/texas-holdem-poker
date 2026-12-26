@@ -111,7 +111,7 @@ export function Scene({ view, layout, storm, cinema, still, sound, children }: P
       <div className="table-zoom">
         {layers.map(({ id, venue, waiting }) => (
           <div key={id} className="table-dress" data-stage={waiting ? 'waiting' : id > 0 && !still ? 'entering' : 'there'}>
-            <TableTop venue={venue} layout={layout} empty={isBetweenGames(view)} />
+            <TableTop venue={venue} cloth={view.cloth} layout={layout} empty={isBetweenGames(view)} still={still} />
           </div>
         ))}
         {gathering && <div className="gathering" />}

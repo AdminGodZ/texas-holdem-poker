@@ -60,7 +60,7 @@ export function PlayersDialog({ view, onClose, onAddBot, onRemove }: { view: Tab
       <ul className="people">
         {view.seats.map((seat) => seat && (
           <li key={seat.seat}>
-            <Portrait seat={seat.seat} />
+            <Portrait mask={seat.mask} />
             <span>
               <strong>{seat.name}{seat.seat === view.you.seat && ` (${t.you.toLowerCase()})`}</strong>
               <small>

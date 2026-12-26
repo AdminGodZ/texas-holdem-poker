@@ -1,5 +1,6 @@
 import { v } from 'convex/values';
-import type { QueryCtx } from './_generated/server.js';
+import type { Doc } from './_generated/dataModel.js';
+import type { MutationCtx, QueryCtx } from './_generated/server.js';
 import { serverMutation, serverQuery } from './guard.ts';
 
 const byUsername = (ctx: QueryCtx, username: string) =>
@@ -59,7 +60,7 @@ export const session = serverQuery({
   handler: async (ctx, { tokenHash }) => {
     const found = await byToken(ctx, tokenHash);
     const user = found && (await ctx.db.get('users', found.userId));
-    return user && { user: { id: user._id, username: user.username }, expiresAt: found.expiresAt };
+    return user && { user: { id: user._id, username: user.username, look: user.look ?? {} }, expiresAt: found.expiresAt };
   },
 });
 
@@ -68,25 +69,97 @@ export const account = serverQuery({
   handler: async (ctx, { userId }) => {
     const user = await ctx.db.get('users', userId);
     if (!user) return null;
-    const { username, handsPlayed, handsWon, biggestPot, netChips } = user;
-    return { username, createdAt: user._creationTime, stats: { handsPlayed, handsWon, biggestPot, netChips } };
+    const { username, handsPlayed, handsWon, biggestPot, netChips, gold, owned = [], feats = [], look = {} } = user;
+    return {
+      username, createdAt: user._creationTime, stats: { handsPlayed, handsWon, biggestPot, netChips }, gold: gold ?? null, owned, feats, look,
+    };
   },
 });
 
+/** Something that counts only once, with the gold it brings. */
+const feat = v.object({ id: v.string(), gold: v.number(), wins: v.optional(v.number()) });
+
+/** What changes for someone who earned gold or did something for the first time, and what to tell them about it. */
+function rewarded(user: Doc<'users'>, startGold: number, base: number, reached: readonly { id: string; gold: number; wins?: number }[], handsWon: number) {
+  const before = user.feats ?? [];
+  const fresh = reached.filter(({ id, wins = 0 }) => !before.includes(id) && handsWon >= wins);
+  const gold = fresh.reduce((sum, { gold }) => sum + gold, base);
+  if (gold === 0) return { change: {}, news: [] };
+  const total = (user.gold ?? startGold) + gold;
+  const feats = fresh.map(({ id }) => id);
+  return { change: { gold: total, feats: [...before, ...feats] }, news: [{ userId: user._id as string, gold, total, feats }] };
+}
+
 export const recordHands = serverMutation({
   args: {
-    records: v.array(v.object({ userId: v.id('users'), won: v.boolean(), net: v.number(), payout: v.number() })),
+    // The last three are missing while a server from before there was gold is still running.
+    records: v.array(v.object({
+      userId: v.id('users'), won: v.boolean(), net: v.number(), payout: v.number(), gold: v.optional(v.number()), feats: v.optional(v.array(feat)),
+    })),
+    startGold: v.optional(v.number()),
   },
-  handler: async (ctx, { records }) => {
-    for (const { userId, won, net, payout } of records) {
+  handler: async (ctx, { records, startGold = 0 }) => {
+    const rewards = [];
+    for (const { userId, won, net, payout, gold = 0, feats = [] } of records) {
       const user = await ctx.db.get('users', userId);
       if (!user) continue;
+      const handsWon = user.handsWon + (won ? 1 : 0);
+      const { change, news } = rewarded(user, startGold, gold, feats, handsWon);
       await ctx.db.patch('users', userId, {
         handsPlayed: user.handsPlayed + 1,
-        handsWon: user.handsWon + (won ? 1 : 0),
+        handsWon,
         biggestPot: Math.max(user.biggestPot, payout),
         netChips: user.netChips + net,
+        ...change,
       });
+      rewards.push(...news);
     }
+    return rewards;
+  },
+});
+
+/** For what happens outside of a hand's result. */
+export const recordFeats = serverMutation({
+  args: { userId: v.id('users'), feats: v.array(feat), startGold: v.number() },
+  handler: async (ctx, { userId, feats, startGold }) => {
+    const user = await ctx.db.get('users', userId);
+    if (!user) return [];
+    const { change, news } = rewarded(user, startGold, 0, feats, user.handsWon);
+    await ctx.db.patch('users', userId, change);
+    return news;
+  },
+});
+
+const kind = v.union(v.literal('mask'), v.literal('back'), v.literal('cloth'));
+
+async function putOn(ctx: MutationCtx, user: Doc<'users'>, on: keyof NonNullable<Doc<'users'>['look']>, item: string): Promise<void> {
+  await ctx.db.patch('users', user._id, { look: { ...user.look, [on]: item } });
+}
+
+/**
+ * Takes the gold and hands over the thing in one step, so nothing can be paid with the same gold twice. Returns false
+ * if there is not enough. The game server has already looked up the price.
+ */
+export const buy = serverMutation({
+  args: { userId: v.id('users'), key: v.string(), price: v.number(), startGold: v.number(), kind, item: v.string() },
+  handler: async (ctx, { userId, key, price, startGold, kind: on, item }) => {
+    const user = await ctx.db.get('users', userId);
+    if (!user) return false;
+    const { owned = [], gold = startGold } = user;
+    if (!owned.includes(key)) {
+      if (gold < price) return false;
+      await ctx.db.patch('users', userId, { gold: gold - price, owned: [...owned, key] });
+    }
+    await putOn(ctx, user, on, item);
+    return true;
+  },
+});
+
+/** The game server has already checked that this person has it. */
+export const wear = serverMutation({
+  args: { userId: v.id('users'), kind, item: v.string() },
+  handler: async (ctx, { userId, kind: on, item }) => {
+    const user = await ctx.db.get('users', userId);
+    if (user) await putOn(ctx, user, on, item);
   },
 });

@@ -1,6 +1,6 @@
 import type { Venue } from '@poker/protocol';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { prepare } from './venues.ts';
+import { LOOKS, prepare } from './venues.ts';
 
 interface Layer {
   id: number;
@@ -37,7 +37,7 @@ export function useVenue(venue: Venue, still: boolean, onChange: () => void) {
     let current = true;
     const outdated = () => !current;
     const change = async () => {
-      await Promise.race([prepare(venue), wait(PATIENCE_MS)]);
+      await Promise.race([prepare(LOOKS[venue]), wait(PATIENCE_MS)]);
       if (outdated()) return;
       if (!still) {
         notify.current();

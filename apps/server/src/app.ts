@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import fastifyCookie from '@fastify/cookie';
 import fastifyRateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
-import { changePasswordSchema, loginSchema, registerSchema } from '@poker/protocol';
+import { changePasswordSchema, loginSchema, pickSchema, registerSchema } from '@poker/protocol';
 import { problems } from '@poker/protocol/messages';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import type { ZodType } from 'zod';
@@ -131,6 +131,34 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     }
     sockets.disconnectUser(user.id);
     return signIn(user, reply);
+  });
+
+  const picking = { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
+
+  /** Answers with the new account and shows the change to everyone at the same table. */
+  const dressed = async ({ id }: User) => {
+    const user = { account: await accounts.account(id) };
+    if (user.account) sockets.dress(id, user.account);
+    return user;
+  };
+
+  app.post('/api/collection/buy', picking, async (request, reply) => {
+    const user = await userOf(request);
+    if (!user) return reply.code(401).send({ error: problems.signIn });
+    const pick = parse(pickSchema, request, reply);
+    if (!pick) return reply;
+    const outcome = await accounts.buy(user.id, pick);
+    if (outcome !== 'bought') return reply.code(409).send({ error: outcome === 'poor' ? problems.poor : problems.notForSale });
+    return dressed(user);
+  });
+
+  app.post('/api/collection/wear', picking, async (request, reply) => {
+    const user = await userOf(request);
+    if (!user) return reply.code(401).send({ error: problems.signIn });
+    const pick = parse(pickSchema, request, reply);
+    if (!pick) return reply;
+    if (!(await accounts.wear(user.id, pick))) return reply.code(409).send({ error: problems.notYours });
+    return dressed(user);
   });
 
   app.post('/api/logout', async (request, reply) => {

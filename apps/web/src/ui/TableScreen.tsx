@@ -1,5 +1,5 @@
 import type { Action, BotLevel } from '@poker/engine';
-import type { Reaction, TableView, Venue } from '@poker/protocol';
+import type { Account, Reaction, TableView, Venue } from '@poker/protocol';
 import { HANDS_PER_BLIND, REACTIONS, SEATING_ORDER } from '@poker/protocol/options';
 import { PACE } from '@poker/protocol/pace';
 import { AnimatePresence, motion } from 'motion/react';
@@ -12,21 +12,30 @@ import { navigate } from '../lib/route.ts';
 import { updateSettings, useSettings } from '../lib/settings.ts';
 import { type Caption, championOf, isBetweenGames } from '../lib/story.ts';
 import type { Layout } from '../scene/layout.ts';
+import { Portrait } from '../scene/Portrait.tsx';
 import { Button, Dialog, IconButton, messageOf } from './bits.tsx';
+import { CollectionDialog } from './Collection.tsx';
 import { Controls, Paused } from './Controls.tsx';
 import { AddBots, type HostActions, Invite, PlayersDialog } from './Players.tsx';
 import { RankingsDialog } from './Rankings.tsx';
+import { Rewards } from './Rewards.tsx';
 import { SceneDialog } from './SceneDialog.tsx';
-import { HostRules, SettingsDialog } from './Settings.tsx';
+import { HostRules, SettingsDialog, YourLook } from './Settings.tsx';
 import { myTagTop } from './Tags.tsx';
 
 const NOTICE_MS = 4200;
 
 /** Everything on top of the picture while you are at a table. */
-export function TableScreen({ view, layout, connection }: { view: TableView; layout: Layout; connection: TableConnection }) {
+export function TableScreen({ view, layout, connection, account, onAccount }: {
+  view: TableView;
+  layout: Layout;
+  connection: TableConnection;
+  account: Account;
+  onAccount: (account: Account) => void;
+}) {
   const t = useText();
   const { muted } = useSettings();
-  const [open, setOpen] = useState<'settings' | 'scene' | 'rankings' | 'players' | 'leave' | null>(null);
+  const [open, setOpen] = useState<'settings' | 'collection' | 'scene' | 'rankings' | 'players' | 'leave' | null>(null);
   const [notice, showNotice] = useNotice(NOTICE_MS);
   const [newTimer, showNewTimer] = useNotice<number>(NOTICE_MS);
   const [newBlinds, showNewBlinds] = useNotice<{ small: number; rising: boolean; up: boolean }>(NOTICE_MS);
@@ -186,7 +195,15 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
         )}
       </AnimatePresence>
 
-      {open === 'settings' && <SettingsDialog onClose={close}>{you.isHost && <HostRules turnSeconds={turnSeconds} rising={rising} />}</SettingsDialog>}
+      <Rewards earned={connection.earned} />
+
+      {open === 'settings' && (
+        <SettingsDialog onClose={close}>
+          <YourLook account={account} onOpen={() => setOpen('collection')} />
+          {you.isHost && <HostRules turnSeconds={turnSeconds} rising={rising} />}
+        </SettingsDialog>
+      )}
+      {open === 'collection' && <CollectionDialog account={account} onAccount={onAccount} onClose={close} />}
       {open === 'scene' && <SceneDialog venue={venue} onPick={move} onClose={close} />}
       {open === 'rankings' && <RankingsDialog cards={myCards} onClose={close} />}
       {open === 'players' && <PlayersDialog view={view} onClose={close} {...host} />}
@@ -237,6 +254,7 @@ function Finale({ view, onRestart, onLeave }: { view: TableView; onRestart: () =
   const detail = champion && mine ? t.allChips(t.chips(champion.stack)) : !you.out ? null : champion ? t.noChips : t.outBots;
   return (
     <section className="lobby finale" role="status">
+      {champion && <Portrait large mask={champion.mask} />}
       <h2>{title}</h2>
       {detail && <p>{detail}</p>}
       <div className="panel-actions">
