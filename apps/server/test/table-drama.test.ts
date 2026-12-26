@@ -1,4 +1,5 @@
 import type { Quip, TableView } from '@poker/protocol';
+import { PACE } from '@poker/protocol/pace';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Listener, Table, type TableSnapshot } from '../src/table.ts';
 import { ann, ben, onState, settings, setup } from './table-setup.ts';
@@ -133,6 +134,57 @@ describe('chances when everyone is all in', () => {
       if (view.hand?.runout) continue;
       expect(view.seats.every((seat) => (seat?.hand?.odds ?? null) === null)).toBe(true);
     }
+  });
+});
+
+describe('the last cards when everyone is all in', () => {
+  /** Seconds from now until the first picture that fits, as everyone at the table sees it. */
+  async function until(views: Record<string, TableView>, fits: (hand: NonNullable<TableView['hand']>) => boolean): Promise<number> {
+    for (let ms = 0; ms < 20_000; ms += 10) {
+      if (fits(views.ann!.hand!)) return ms / 1000;
+      await vi.advanceTimersByTimeAsync(10);
+    }
+    throw new Error('It never came to that');
+  }
+
+  it('follow each other as soon as the one before has landed', async () => {
+    const { views, act } = await friends();
+    act({ type: 'raise', to: 1000 });
+    act({ type: 'call' });
+    expect(views.ann!.hand).toMatchObject({ runout: true, board: [] });
+    const cards = (count: number) => until(views, (hand) => hand.board.length === count);
+
+    // There is time to read the hands that were turned over, but only once.
+    const flop = await cards(3);
+    expect(flop).toBeGreaterThan(2);
+    expect(flop).toBeLessThan(3);
+
+    const lands = { flop: PACE.flopTurn + 2 * PACE.flopGap + PACE.flip, turn: PACE.turn, river: PACE.riverAllIn };
+    const turn = await cards(4);
+    const river = await cards(5);
+    for (const rest of [turn - lands.flop, river - lands.turn]) {
+      expect(rest).toBeGreaterThan(0.3);
+      expect(rest).toBeLessThan(1);
+    }
+    const end = (await until(views, (hand) => hand.result !== null)) - lands.river;
+    expect(end).toBeGreaterThan(1);
+    expect(end).toBeLessThan(2);
+  });
+
+  it('do not hold up the result when there are none left', async () => {
+    const { views, act } = await friends();
+    act({ type: 'call' });
+    act({ type: 'check' });
+    for (const count of [3, 4, 5]) {
+      await until(views, (hand) => hand.board.length === count && hand.turn !== null);
+      if (count === 5) break;
+      act({ type: 'check' });
+      act({ type: 'check' });
+    }
+    act({ type: 'raise', to: 980 });
+    act({ type: 'call' });
+    expect(views.ann!.hand).toMatchObject({ runout: true, street: 'river', result: null });
+    expect(await until(views, (hand) => hand.result !== null)).toBeLessThan(2.5);
   });
 });
 

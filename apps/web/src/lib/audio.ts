@@ -24,7 +24,12 @@ interface PlayOptions {
   patience?: number;
   /** From left (-1) to right (1). */
   pan?: number;
+  /** Seconds at the beginning of the recording to leave out. What is left fades in. */
+  skip?: number;
 }
+
+/** Seconds in which a recording fades in that does not start at its beginning. */
+const FADE_IN = 0.5;
 
 /** Paper and clay never sound exactly the same twice, so their speed varies by up to this much. */
 const VARIATION = 0.04;
@@ -97,7 +102,7 @@ class Audio {
     onSettings(() => this.applySettings());
   }
 
-  play(name: SoundName, { delay = 0, patience = 0.25, pan = 0 }: PlayOptions = {}): void {
+  play(name: SoundName, { delay = 0, patience = 0.25, pan = 0, skip = 0 }: PlayOptions = {}): void {
     const { context } = this;
     const takes = this.families.get(name);
     if (!context || !takes || getSettings().muted) return;
@@ -123,7 +128,13 @@ class Audio {
         if (sound.numberOfChannels === 1) gain.gain.value *= Math.SQRT2;
         source.connect(gain).connect(panner).connect(output);
       } else source.connect(gain).connect(output);
-      source.start(Math.max(at, context.currentTime));
+      const start = Math.max(at, context.currentTime);
+      if (skip) {
+        const level = gain.gain.value;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(level, start + FADE_IN);
+      }
+      source.start(start, skip);
       const voice = { source, gain };
       const voices = this.playing.get(name) ?? new Set();
       voices.add(voice);

@@ -8,7 +8,7 @@ import {
   type OpenTable, type Quip, type Reaction, SEAT_COUNT, SEATING_ORDER, type SeatView, type TableSettings, type TableView, type Venue,
 } from '@poker/protocol';
 import { problems } from '@poker/protocol/messages';
-import { dealt, PACE } from '@poker/protocol/pace';
+import { dealt, PACE, RUNOUT } from '@poker/protocol/pace';
 import type { HandRecord, User } from './accounts.ts';
 import { isBluff, rewardFor } from './rewards.ts';
 
@@ -94,8 +94,10 @@ const PAUSE = {
     turn: ms(PACE.turn) + 900,
     river: ms(PACE.river) + 1500,
   },
-  /** How long to stay on a street when everyone is all in. The wait before the river is the longest. */
-  runout: { preflop: 2400, flop: 3500, turn: 5200, river: ms(PACE.riverAllIn) + 2400 },
+  /** When everyone is all in, the hands are turned face up. This is the one moment to take them in before the cards come. */
+  open: 1800,
+  /** From then on nobody has to think any more, so there are no breaks between the cards. */
+  runout: { preflop: 0, flop: ms(RUNOUT.flop), turn: ms(RUNOUT.turn), river: ms(PACE.riverAllIn) + 1500 },
   foldWin: 3600,
   /** When someone wins because everyone folded, they can turn over their cards. */
   choice: 5200,
@@ -689,7 +691,9 @@ export class Table {
       this.hand = collectBets(hand);
       this.publish();
     }
-    this.pause(isRunout(hand) ? PAUSE.runout[hand.street] : bets ? PAUSE.collect : 0, () => this.continue());
+    // After the river no more cards come, and everyone gets to look at the hands before the winner is called.
+    const opens = isRunout(hand) && hand.street !== 'river';
+    this.pause(opens ? PAUSE.open : bets ? PAUSE.collect : 0, () => this.continue());
   }
 
   private finish(hand: HandState): void {
