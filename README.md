@@ -80,6 +80,7 @@ One Node process serves the website, the API and the live connection, so it need
 | `SERVER_SECRET` | none | Lets the server call the database functions. Required, and the same as `SERVER_SECRET` in Convex |
 | `PORT` | `3000` | Port to listen on |
 | `HOST` | `0.0.0.0` | Address to listen on |
+| `SITE_HOST` | none | The one address of the game, such as `poker.example.com`. Every link to another address of the same server is sent there |
 | `PROXIES` | `1` in production, otherwise `0` | Number of proxies in front of the server. Rate limits need the visitor's real address. Railway has `2` |
 | `AUTH_LIMIT` | `10` | Sign-in and sign-up attempts per address and minute |
 | `GAME_PACE` | `1` | Speed of dealing and of the bots. Smaller is faster |
