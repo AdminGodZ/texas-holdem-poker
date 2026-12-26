@@ -17,6 +17,7 @@ const ICONS = {
   people: 'M9 11.5a3.2 3.2 0 100-6.4 3.2 3.2 0 000 6.4zM3 19c.4-3.3 2.8-5 6-5s5.6 1.7 6 5M16 5.5a3 3 0 010 5.7M17.5 14.3c2 .6 3.2 2.2 3.5 4.7',
   sound: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 010 6M18 6.5a7.8 7.8 0 010 11',
   muted: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5',
+  scene: 'M5 5h14a1.5 1.5 0 011.5 1.5v11A1.5 1.5 0 0119 19H5a1.5 1.5 0 01-1.5-1.5v-11A1.5 1.5 0 015 5zM4 16.5l4.6-4.8 3.6 3.6 2.6-2.4 5 4.4M15.6 9.6a1.3 1.3 0 100-2.6 1.3 1.3 0 000 2.6z',
   settings: 'M4 7.5h9M17.5 7.5H20M4 16.5h2.5M11 16.5h9M15.2 9.7a2.2 2.2 0 100-4.4 2.2 2.2 0 000 4.4zM8.7 18.7a2.2 2.2 0 100-4.4 2.2 2.2 0 000 4.4z',
   smile: 'M12 20.5a8.5 8.5 0 100-17 8.5 8.5 0 000 17zM8.5 14c.8 1.3 2 2 3.5 2s2.7-.7 3.5-2M9 9.5v.6M15 9.5v.6',
   pause: 'M8.5 5.5v13M15.5 5.5v13',
@@ -36,7 +37,7 @@ export function Icon({ name }: { name: IconName }) {
 }
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  look?: 'ember' | 'teal' | 'cream' | 'plum' | 'line' | 'quiet';
+  look?: 'ember' | 'stay' | 'cream' | 'plum' | 'line' | 'quiet';
 }
 
 export function Button({ look = 'plum', className = '', onClick, ...rest }: ButtonProps) {

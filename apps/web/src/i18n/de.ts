@@ -31,6 +31,7 @@ export const de: typeof en = {
   allChips: (amount) => `Alle ${amount} Chips gehören dir.`,
   waitingForHost: (name) => `Alle Uhren stehen still. ${name ?? 'Der Gastgeber'} kann das Spiel fortsetzen.`,
   newTimer: (seconds) => `Alle haben jetzt ${seconds} Sekunden pro Zug.`,
+  moved: (name, venue) => `${name} hat ${{ saloon: 'alle in den Saloon gebracht', train: 'alle in den Nachtzug gesetzt', riverboat: 'alle auf den Flussdampfer geholt', lodge: 'alle in die Nordlicht-Lodge gebracht' }[venue]}.`,
   newGameHint: (amount) => `Alle starten wieder mit ${amount} Chips.`,
   waitingForGame: (name) => `Warte, bis ${name ?? 'der Gastgeber'} ein neues Spiel startet.`,
   summary: (blind, stack, seconds) =>
@@ -116,6 +117,16 @@ export const de: typeof en = {
   local: 'Lokales Spiel. Öffne den Link in einem anderen Browser auf diesem Computer, um mitzuspielen.',
   share: 'Teile diesen Link, um Freunde an deinen Tisch einzuladen.',
   deal: 'Karten geben',
+
+  // Places
+  scene: 'Schauplatz',
+  sceneHint: 'Wähle, wo ihr spielt. Das ändert sich für alle am Tisch.',
+  venues: {
+    saloon: { name: 'Saloon', about: 'Wüstenmond und Glühwürmchen' },
+    train: { name: 'Nachtzug', about: 'Bei Regen durch die Berge' },
+    riverboat: { name: 'Flussdampfer', about: 'Abendrot über dem Bayou' },
+    lodge: { name: 'Nordlicht-Lodge', about: 'Schnee unter dem Polarlicht' },
+  },
 
   // At the table
   table: 'Tisch',

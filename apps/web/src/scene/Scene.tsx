@@ -1,21 +1,24 @@
 import type { Suit } from '@poker/engine';
-import type { TableView } from '@poker/protocol';
+import type { TableView, Venue } from '@poker/protocol';
 import { PACE } from '@poker/protocol/pace';
-import { memo, type ReactNode, type RefObject, useCallback, useEffect, useRef } from 'react';
+import { type CSSProperties, memo, type ReactNode, type RefObject, useCallback, useEffect, useRef } from 'react';
 import { useText } from '../i18n/index.ts';
 import { championOf, isBetweenGames } from '../lib/story.ts';
+import { Backdrop } from './Backdrop.tsx';
 import { Blast } from './blast.ts';
 import { CardDefs } from './Card.tsx';
 import { type CardSound, CardsLayer } from './CardsLayer.tsx';
 import { type ChipSound, ChipTable } from './chips.ts';
 import { perform } from './drama.ts';
-import { Fireflies } from './Fireflies.tsx';
-import { type Layout, relativeSeat } from './layout.ts';
+import { fireflies, type Honour, HONOURS } from './honours.ts';
+import { type Layout, type Point, relativeSeat } from './layout.ts';
+import { Painting } from './Painting.tsx';
 import { type Drama, useLater } from './rhythm.ts';
-import { SkyCanvas } from './SkyCanvas.tsx';
 import { TableTop } from './TableTop.tsx';
+import { GATHER_SECONDS, useVenue } from './useVenue.ts';
+import { LOOKS } from './venues.ts';
 
-export type SceneSound = (kind: Parameters<CardSound>[0] | Parameters<ChipSound>[0] | 'thunder', delay: number, from?: number) => void;
+export type SceneSound = (kind: Parameters<CardSound>[0] | Parameters<ChipSound>[0] | 'thunder' | 'gatherLight' | 'arrive', delay: number, from?: number) => void;
 
 interface Props {
   view: TableView;
@@ -36,10 +39,15 @@ export function Saloon({ still }: { still: boolean }) {
   return (
     <div className="scene saloon" data-still={still || undefined} aria-hidden>
       <div className="key-art" />
-      {!still && <Fireflies goal={null} horizon={0} />}
+      {!still && <Painting className="honour" painter={fireflies} state={NOBODY} sharp={1.5} />}
     </div>
   );
 }
+
+const NOBODY: Honour = { goal: null };
+
+/** Remounted for every place, because each celebrates in its own way. */
+const Celebration = ({ venue, goal }: { venue: Venue; goal: Point }) => <Painting className="honour" painter={HONOURS[venue]} state={{ goal }} sharp={1.5} />;
 
 export function Scene({ view, layout, storm, cinema, still, sound, children }: Props) {
   const t = useText();
@@ -59,6 +67,14 @@ export function Scene({ view, layout, storm, cinema, still, sound, children }: P
     };
   }, []);
   const { hand, you } = view;
+  const changeSound = useCallback(() => {
+    sound('gatherLight', 0);
+    sound('arrive', GATHER_SECONDS);
+  }, [sound]);
+  const { layers, worn, gathering, covered } = useVenue(view.venue, still, changeSound);
+  useEffect(() => {
+    blast.current?.dress(LOOKS[worn].light);
+  }, [worn]);
 
   const strike = useCallback(() => {
     flash.current?.animate([{ opacity: 0.5 }, { opacity: 0.08, offset: 0.12 }, { opacity: 0.36, offset: 0.2 }, { opacity: 0 }], { duration: 760, easing: 'ease-out' });
@@ -79,14 +95,27 @@ export function Scene({ view, layout, storm, cinema, still, sound, children }: P
 
   const size = { width: layout.width, height: layout.height };
   return (
-    <div ref={root} className="scene" data-storm={storm || undefined} data-turn={you.legal !== null || undefined} data-still={still || undefined}>
-      <CardDefs />
-      <div className="room" />
-      {!still && <SkyCanvas storm={storm} onThunder={strike} />}
+    <div
+      ref={root} className="scene" data-storm={storm || undefined} data-turn={you.legal !== null || undefined} data-still={still || undefined}
+      style={{ '--new': LOOKS[view.venue].light.dust, '--table-x': `${layout.table.x}px`, '--table-y': `${layout.table.y}px`, '--table-rx': `${layout.table.rx}px` } as CSSProperties}
+    >
+      <CardDefs venue={worn} />
+      {layers.map(({ id, venue, waiting }) => (
+        <Backdrop
+          key={id} venue={venue} storm={storm} still={still} onThunder={strike}
+          stage={waiting ? 'waiting' : id > 0 && !still ? 'entering' : 'there'} leaving={gathering || id < layers.at(-1)!.id} onCovered={() => covered(id)}
+        />
+      ))}
       <div ref={flash} className="flash" />
       <div className="letterbox" data-on={cinema || undefined} />
       <div className="table-zoom">
-        <TableTop layout={layout} empty={isBetweenGames(view)} />
+        {layers.map(({ id, venue, waiting }) => (
+          <div key={id} className="table-dress" data-stage={waiting ? 'waiting' : id > 0 && !still ? 'entering' : 'there'}>
+            <TableTop venue={venue} layout={layout} empty={isBetweenGames(view)} />
+          </div>
+        ))}
+        {gathering && <div className="gathering" />}
+        {layers.length > 1 && !gathering && <div key={layers.at(-1)!.id} className="arrival" />}
         <Lamp seat={honoured ?? hand?.toAct ?? null} mySeat={you.seat} layout={layout} />
         <canvas ref={ground} className="blast" width={0} style={size} aria-hidden />
         <Chips tableRef={chips} view={view} layout={layout} still={still} sound={sound} />
@@ -100,7 +129,7 @@ export function Scene({ view, layout, storm, cinema, still, sound, children }: P
         <canvas ref={air} className="blast blast-air" width={0} style={size} aria-hidden />
       </div>
       <div className="impact-flash" />
-      {!still && goal && <Fireflies goal={goal} horizon={0.3} />}
+      {!still && goal && <Celebration key={worn} venue={worn} goal={goal} />}
     </div>
   );
 }

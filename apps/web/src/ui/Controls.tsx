@@ -234,7 +234,7 @@ function Turn({ view, legal, turn, plan, onAct }: { view: TableView; legal: Lega
         <Button look="line" className="fold" disabled={sent || legal.canCheck} onClick={() => act({ type: 'fold' })}>
           <span>{t.fold}</span><kbd>F</kbd>
         </Button>
-        <Button look="teal" className="stay" disabled={sent} onClick={() => act({ type: legal.canCheck ? 'check' : 'call' })}>
+        <Button look="stay" disabled={sent} onClick={() => act({ type: legal.canCheck ? 'check' : 'call' })}>
           <span>{legal.canCheck ? t.check : t.call}</span>
           {!legal.canCheck && <b>{t.chips(legal.callAmount)}</b>}
           <kbd>C</kbd>

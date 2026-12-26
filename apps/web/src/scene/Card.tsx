@@ -1,8 +1,18 @@
 import { type Card, suitOf } from '@poker/engine';
+import type { Venue } from '@poker/protocol';
 import { memo } from 'react';
 import { cardText } from '../i18n/cards.ts';
 import { useText } from '../i18n/index.ts';
+import { EMBLEMS } from './emblems.ts';
 import { SUIT_PATHS } from './suits.ts';
+import { LOOKS } from './venues.ts';
+
+/** Beams from the middle of a card to its frame. */
+const RAYS = Array.from({ length: 32 }, (_, i) => {
+  const [across, down] = [Math.cos((i / 32) * Math.PI * 2), Math.sin((i / 32) * Math.PI * 2)];
+  const reach = Math.min(41 / Math.max(Math.abs(across), 1e-6), 61 / Math.max(Math.abs(down), 1e-6));
+  return `M50 70L${(50 + across * reach).toFixed(1)} ${(70 + down * reach).toFixed(1)}`;
+}).join('');
 
 /** The printed side. Big corner index and one big suit, so it reads at any size. */
 export const CardFace = memo(function CardFace({ card }: { card: Card }) {
@@ -19,30 +29,58 @@ export const CardFace = memo(function CardFace({ card }: { card: Card }) {
   );
 });
 
-/** The same gilt spade and crimson linen as the deck in the saloon illustration. */
+/** The printed back, see `CardDefs`. */
 export const CardBack = memo(function CardBack() {
   return (
     <svg className="card-back" viewBox="0 0 100 140" aria-hidden>
-      <rect x="4" y="4" width="92" height="132" rx="6" fill="url(#crimson)" />
-      <rect x="9" y="9" width="82" height="122" rx="4" stroke="#ffd175" strokeWidth="2" fill="url(#brocade)" />
-      <path d="M50 18Q60 42 87 70Q60 98 50 122Q40 98 13 70Q40 42 50 18Z" fill="#7a0b17" stroke="#f9c068" strokeWidth="2" />
-      <path d={SUIT_PATHS.spades} fill="#ffcd70" transform="translate(21 40) scale(.58)" />
-      <path d="M50 56L53 66L63 69L53 72L50 82L47 72L37 69L47 66Z" fill="#920f1c" />
+      <use href="#card-back" />
     </svg>
   );
 });
 
-export function CardDefs() {
+const PATTERNS = {
+  lozenges: { width: 16, height: 20, lines: 'M0 10L8 0L16 10L8 20Z' },
+  scales: { width: 16, height: 16, lines: 'M0 8a8 8 0 0 0 16 0M-8 0a8 8 0 0 0 16 0a8 8 0 0 0 16 0M-8 16a8 8 0 0 0 16 0a8 8 0 0 0 16 0' },
+  stars: { width: 18, height: 24, lines: 'M9 3v6M6 6h6M0 15v6M-3 18h6M18 15v6M15 18h6' },
+} as const;
+
+/** Every place has its own deck. All backs on the table are copies of this one, so they change together. */
+export function CardDefs({ venue }: { venue: Venue }) {
+  const { from, to, through, line, medallion, pattern } = LOOKS[venue].back;
+  const tile = pattern === 'rays' ? null : PATTERNS[pattern];
+  const round = venue !== 'saloon';
   return (
     <svg className="defs" aria-hidden>
       <defs>
-        <linearGradient id="crimson" x2=".3" y2="1">
-          <stop stopColor="#c72728" />
-          <stop offset="1" stopColor="#570713" />
+        <linearGradient id="back-ink" x2=".3" y2="1">
+          <stop stopColor={from} />
+          {through && <stop offset=".5" stopColor={through} />}
+          <stop offset="1" stopColor={to} />
         </linearGradient>
-        <pattern id="brocade" width="16" height="20" patternUnits="userSpaceOnUse">
-          <path d="M0 10L8 0L16 10L8 20Z" fill="none" stroke="#ffd183" strokeOpacity=".42" strokeWidth="1.4" />
-        </pattern>
+        {tile && (
+          <pattern id="back-pattern" width={tile.width} height={tile.height} patternUnits="userSpaceOnUse">
+            <path d={tile.lines} fill="none" stroke={line} strokeOpacity=".42" strokeWidth="1.4" />
+          </pattern>
+        )}
+        <g id="card-back">
+          <rect x="4" y="4" width="92" height="132" rx="6" fill="url(#back-ink)" />
+          {!tile && <path d={RAYS} stroke={line} strokeOpacity=".5" strokeWidth="1.5" />}
+          <rect x="9" y="9" width="82" height="122" rx="4" stroke={line} strokeWidth="2" fill={tile ? 'url(#back-pattern)' : 'none'} />
+          {round ? (
+            <>
+              <circle cx="50" cy="70" r="31" fill={medallion} stroke={line} strokeWidth="2" />
+              <circle cx="50" cy="70" r="26.5" fill="none" stroke={line} strokeOpacity=".55" strokeWidth="1" />
+              <path d={EMBLEMS[venue]} fill={line} transform="translate(28.5 48.5) scale(.43)" />
+              {[[17, 17], [83, 17], [17, 123], [83, 123]].map(([x, y]) => <circle key={`${x} ${y}`} cx={x} cy={y} r="3.4" fill={line} />)}
+            </>
+          ) : (
+            <>
+              <path d="M50 18Q60 42 87 70Q60 98 50 122Q40 98 13 70Q40 42 50 18Z" fill={medallion} stroke="#f9c068" strokeWidth="2" />
+              <path d={EMBLEMS[venue]} fill="#ffcd70" transform="translate(21 40) scale(.58)" />
+              <path d="M50 56L53 66L63 69L53 72L50 82L47 72L37 69L47 66Z" fill="#920f1c" />
+            </>
+          )}
+        </g>
       </defs>
     </svg>
   );

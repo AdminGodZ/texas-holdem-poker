@@ -1,0 +1,119 @@
+/* The place around the table. The picture is as wide as the window and never squeezed. Its lower half is dark floor. */
+.backdrop { inset: 0; overflow: hidden; background: #040405; }
+.frame {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: max(100vw, 177.8dvh);
+  aspect-ratio: 16 / 9;
+  translate: -50% 0;
+  container-type: size;
+}
+/* On a phone the table reaches so far down that only the top of the room can be seen, so the picture moves up there. */
+@media (max-aspect-ratio: 85/100) {
+  .frame { width: max(100vw, 112dvh); }
+}
+.frame > *, .outside > * { position: absolute; }
+.outside { top: 0; left: 0; width: 100%; height: 58cqh; overflow: hidden; }
+.outside > * { inset: 0; }
+.outside > div { background: 0 0 / 100% auto no-repeat; }
+.weather { width: 100%; height: 100%; }
+.room { inset: 0; background: center top / 100% 100% no-repeat; }
+/* The light of the lamps breathes. */
+.room::before, .room::after {
+  content: '';
+  position: absolute;
+  top: 12.5%;
+  left: 32%;
+  width: 34%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(var(--flame) / .5), rgb(var(--flame) / .16) 34%, rgb(var(--flame) / .05) 62%, transparent);
+  translate: -50% -50%;
+  animation: lamp 4.3s ease-in-out infinite alternate;
+}
+.room::after { left: 68%; animation-duration: 5.9s; animation-delay: -2s; }
+@keyframes lamp { 0% { opacity: .62; } 22% { opacity: .84; } 38% { opacity: .7; } 61% { opacity: .95; } 80% { opacity: .78; } 100% { opacity: 1; } }
+.mood { inset: 0; opacity: 0; }
+/* The room sets the mood, but the lamps and the moon must not outshine the cards. */
+.floor { position: absolute; inset: 0; background: #010102; opacity: var(--dim, .2); transition: opacity 1.4s; }
+.scene[data-turn] .floor { --dim: .38; transition-duration: .9s; }
+.scene[data-storm] .floor { --dim: .18; }
+.backdrop[data-leaving] .floor { --dim: .84; transition-duration: 1.8s; }
+
+/* The saloon has its view painted in, so the stars go on top of the glass. */
+.backdrop[data-venue='saloon'] {
+  .room { filter: brightness(.68) saturate(.8); transition: filter 1.4s; }
+  .room::before, .room::after { content: none; }
+  .frame::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#02091266, transparent 20%, #02080d80 55%, #030b11 90%); }
+  .weather { left: 35%; width: 30%; height: 24%; mask-image: radial-gradient(ellipse, black 32%, transparent 71%); }
+  &:not([data-leaving]) .floor { --dim: 0; }
+}
+.scene[data-turn] .backdrop[data-venue='saloon'] .room { filter: brightness(.5) saturate(.72); transition-duration: .9s; }
+.scene[data-storm] .backdrop[data-venue='saloon'] .room { filter: brightness(.36) saturate(.55) hue-rotate(15deg); }
+
+/* Strips that go on for ever. They move by exactly one length of their picture and then start over. */
+@keyframes pass-by { to { transform: translateX(calc(var(--strip) * -1)); } }
+
+.backdrop[data-venue='train'] {
+  --flame: 255 158 66;
+  .outside { animation: rattle 2.9s ease-in-out infinite; }
+  .outside > .view-land, .outside > .view-near { right: auto; bottom: auto; width: calc(100% + var(--strip)); background: 0 0 / auto 100% repeat-x; will-change: transform; animation: pass-by linear infinite; }
+  .outside > .view-land { --strip: 142.61cqh; top: 23cqh; height: 28cqh; animation-duration: 72s; }
+  .outside > .view-near { --strip: 117cqh; top: 13cqh; height: 39cqh; animation-duration: 7.4s; }
+  /* In the tunnel the light of each lamp sweeps through the carriage. */
+  .mood { background: linear-gradient(90deg, transparent 32%, rgb(255 168 86 / .2) 47%, rgb(255 206 140 / .3) 50%, rgb(255 168 86 / .2) 53%, transparent 68%); animation: sweep .62s linear infinite paused; transition: opacity .5s; }
+}
+.scene[data-storm] .backdrop[data-venue='train'] {
+  .mood { opacity: 1; animation-play-state: running; }
+  .room::before, .room::after { animation: falter 1.24s linear infinite; }
+}
+@keyframes rattle { 0%, 100% { transform: none; } 24% { transform: translateY(.14cqh); } 31% { transform: translateY(-.1cqh); } 55% { transform: translateY(.1cqh); } 78% { transform: translateY(-.06cqh); } }
+@keyframes sweep { from { transform: translateX(100%); } to { transform: translateX(-100%); } }
+@keyframes falter { 0%, 100% { opacity: 1; } 12% { opacity: .35; } 20% { opacity: .9; } 52% { opacity: .7; } 60% { opacity: .2; } 68% { opacity: 1; } }
+
+.backdrop[data-venue='riverboat'] {
+  --flame: 255 120 92;
+  .outside { animation: bob 8.5s ease-in-out infinite; }
+  .outside > .view-shore { --strip: 149.61cqh; right: auto; width: calc(100% + var(--strip)); background: 0 0 / auto 100% repeat-x; will-change: transform; animation: pass-by 260s linear infinite; }
+  /* The string of lanterns below the ceiling. */
+  .mood { background: radial-gradient(58% 17% at 50% 3%, rgb(255 118 104 / .42), transparent), radial-gradient(26% 14% at 10% 3%, rgb(255 140 90 / .3), transparent), radial-gradient(26% 14% at 90% 3%, rgb(255 140 90 / .3), transparent); animation: breathe 6.5s ease-in-out infinite alternate; }
+}
+@keyframes bob { 0%, 100% { transform: rotate(-.16deg); } 50% { transform: translateY(.5cqh) rotate(.16deg); } }
+@keyframes breathe { from { opacity: .45; } to { opacity: 1; } }
+
+.backdrop[data-venue='lodge'] {
+  --flame: 255 214 160;
+  /* The northern lights fall into the room. */
+  .mood { background: linear-gradient(rgb(94 255 196 / .13), rgb(94 180 255 / .05) 46%, transparent 62%); animation: breathe 7.5s ease-in-out infinite alternate; }
+}
+.scene[data-storm] .backdrop[data-venue='lodge'] .mood { background: linear-gradient(rgb(214 96 255 / .24), rgb(94 255 210 / .1) 46%, transparent 62%); animation-duration: 1.7s; }
+
+/* From one place to the next: light gathers on the cloth, bursts and takes the new place along to the edge of the window. */
+@property --iris { syntax: '<length>'; inherits: false; initial-value: 0px; }
+.table-dress { top: 0; left: 0; }
+[data-stage='waiting'] { visibility: hidden; }
+[data-stage='entering']:is(.backdrop, .table-dress) {
+  mask-image: radial-gradient(circle at var(--table-x) var(--table-y), #000 calc(var(--iris) - 26vmax), transparent var(--iris));
+  animation: open 1.7s cubic-bezier(.3, .1, .45, 1) both;
+}
+@keyframes open { from { --iris: 0px; } to { --iris: 150vmax; } }
+.backdrop[data-stage='entering'] > .frame { animation: move-in 3.4s cubic-bezier(.16, .6, .2, 1); }
+@keyframes move-in { from { transform: scale(1.09); } }
+.gathering, .arrival { left: var(--table-x); top: var(--table-y); mix-blend-mode: screen; pointer-events: none; border-radius: 50%; will-change: transform; }
+.gathering {
+  width: calc(var(--table-rx) * 1.5);
+  aspect-ratio: 2.1;
+  background: radial-gradient(closest-side, #fff, rgb(var(--new) / .95) 16%, rgb(var(--new) / .5) 42%, rgb(var(--new) / .14) 72%, transparent);
+  translate: -50% -50%;
+  animation: gather 1.9s linear both;
+}
+@keyframes gather { 0% { transform: scale(1.25); opacity: 0; } 55% { transform: scale(.72); opacity: .34; } 88% { transform: scale(.4); opacity: .85; } 100% { transform: scale(.3); opacity: 1; } }
+.arrival {
+  width: 12vmax;
+  height: 12vmax;
+  background: radial-gradient(closest-side, rgb(var(--new) / .12) 40%, rgb(var(--new) / .5) 72%, #fff 84%, rgb(var(--new) / .5) 91%, transparent);
+  translate: -50% -50%;
+  animation: spread 1.7s cubic-bezier(.3, .1, .45, 1) both;
+}
+@keyframes spread { 0% { transform: scale(0); opacity: 1; } 40% { opacity: .62; } 100% { transform: scale(24); opacity: 0; } }

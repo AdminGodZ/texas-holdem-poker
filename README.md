@@ -9,6 +9,7 @@ Texas Hold'em in the browser, with friends, bots or both. Free, with play money.
 - The host can pause the game for everyone. Dealer, bots and all clocks stop, and later carry on exactly where they were
 - The host can change the turn timer at any time, also during a hand. More time counts right away, less time from the next move on
 - Side pots, all-in run-outs, reactions, moves picked in advance, keyboard control
+- Four scenes to play in: the saloon, a night train in the rain, a riverboat at sunset and a lodge under the northern lights. Each has its own table, cards, colours and weather. Anyone at the table can pick one, and everyone goes there together
 - An unhurried deal, card by card, with a lamp that shines on whoever has to decide
 - The fourth board card spins in a beam of light. The last one is held up in the dark and smashed down so hard that the wind of it lifts every other card off the table
 - A four-colour deck for telling suits apart, and a calm mode without camera moves and flashes

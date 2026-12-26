@@ -1,5 +1,5 @@
 import type { Action, BotLevel } from '@poker/engine';
-import type { Reaction, TableView } from '@poker/protocol';
+import type { Reaction, TableView, Venue } from '@poker/protocol';
 import { REACTIONS, SEATING_ORDER } from '@poker/protocol/options';
 import { PACE } from '@poker/protocol/pace';
 import { AnimatePresence, motion } from 'motion/react';
@@ -16,6 +16,7 @@ import { Button, Dialog, IconButton, messageOf } from './bits.tsx';
 import { Controls, Paused } from './Controls.tsx';
 import { AddBots, type HostActions, Invite, PlayersDialog } from './Players.tsx';
 import { RankingsDialog } from './Rankings.tsx';
+import { SceneDialog } from './SceneDialog.tsx';
 import { HostTimer, SettingsDialog } from './Settings.tsx';
 import { myTagTop } from './Tags.tsx';
 
@@ -25,9 +26,10 @@ const NOTICE_MS = 4200;
 export function TableScreen({ view, layout, connection }: { view: TableView; layout: Layout; connection: TableConnection }) {
   const t = useText();
   const { muted } = useSettings();
-  const [open, setOpen] = useState<'settings' | 'rankings' | 'players' | 'leave' | null>(null);
+  const [open, setOpen] = useState<'settings' | 'scene' | 'rankings' | 'players' | 'leave' | null>(null);
   const [notice, showNotice] = useNotice(NOTICE_MS);
   const [newTimer, showNewTimer] = useNotice<number>(NOTICE_MS);
+  const [moved, showMoved] = useNotice<{ name: string; venue: Venue }>(NOTICE_MS);
   const { you } = view;
 
   const complain = useCallback((error: unknown) => {
@@ -80,8 +82,21 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
     showNewTimer(turnSeconds);
   }, [turnSeconds, showNewTimer]);
 
+  const { venue, movedBy } = view;
+  const knownVenue = useRef(venue);
+  useEffect(() => {
+    if (knownVenue.current === venue) return;
+    knownVenue.current = venue;
+    if (movedBy !== null) showMoved({ name: movedBy, venue });
+  }, [venue, movedBy, showMoved]);
+  const move = (next: Venue) => {
+    // The next table you open stands there as well.
+    updateSettings({ venue: next });
+    tell((socket, ack) => socket.emit('table:venue', { venue: next }, ack));
+  };
+
   const problem = !connection.online ? t.lost : notice && t.error(notice);
-  const message = problem ?? (newTimer && t.newTimer(newTimer));
+  const message = problem ?? (moved && t.moved(moved.name, moved.venue)) ?? (newTimer && t.newTimer(newTimer));
 
   const close = () => setOpen(null);
   const mine = you.seat === null ? undefined : view.seats[you.seat]?.hand;
@@ -117,7 +132,8 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
         {layout.portrait && pause}
         <IconButton icon="cards" label={t.rankings} onClick={() => setOpen('rankings')} />
         <IconButton icon="people" label={t.players} onClick={() => setOpen('players')} />
-        <IconButton icon={muted ? 'muted' : 'sound'} label={muted ? t.soundOn : t.soundOff} onClick={() => updateSettings({ muted: !muted })} />
+        <IconButton icon="scene" label={t.scene} onClick={() => setOpen('scene')} />
+        <IconButton data-spare icon={muted ? 'muted' : 'sound'} label={muted ? t.soundOn : t.soundOff} onClick={() => updateSettings({ muted: !muted })} />
         <IconButton icon="settings" label={t.settings} onClick={() => setOpen('settings')} />
       </div>
 
@@ -154,6 +170,7 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
       </AnimatePresence>
 
       {open === 'settings' && <SettingsDialog onClose={close}>{you.isHost && <HostTimer seconds={turnSeconds} />}</SettingsDialog>}
+      {open === 'scene' && <SceneDialog venue={venue} onPick={move} onClose={close} />}
       {open === 'rankings' && <RankingsDialog cards={myCards} onClose={close} />}
       {open === 'players' && <PlayersDialog view={view} onClose={close} {...host} />}
       {open === 'leave' && (

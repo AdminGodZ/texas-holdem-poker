@@ -1,6 +1,6 @@
 import { BOT_LEVELS, type BotLevel } from '@poker/engine';
 import type { CreateTable } from '@poker/protocol';
-import { SEAT_COUNT, SEATING_ORDER, SMALL_BLINDS, STARTING_CHIPS, TURN_SECONDS } from '@poker/protocol/options';
+import { SEAT_COUNT, SEATING_ORDER, SMALL_BLINDS, STARTING_CHIPS, TURN_SECONDS, VENUES } from '@poker/protocol/options';
 import { useId, useState } from 'react';
 import { useText } from '../i18n/index.ts';
 import { audio } from '../lib/audio.ts';
@@ -41,10 +41,11 @@ export function TableSetup({ friends, onBack }: { friends: boolean; onBack: () =
     setBusy(true);
     setProblem(null);
     updateSettings({ table: { ...choice, ...(!friends && { opponents: count }) } });
+    const venue = VENUES.find((known) => known === getSettings().venue) ?? 'saloon';
     const bots = Array.from({ length: count }, (_, i) => (skill === 'mixed' ? (MIX[i]!) : skill));
     try {
       const { tableId } = await ask<{ tableId: string }>((socket, ack) =>
-        socket.emit('table:create', { bots, startingChips, smallBlind, turnSeconds, startNow: !friends } satisfies CreateTable, ack),
+        socket.emit('table:create', { bots, startingChips, smallBlind, turnSeconds, venue, startNow: !friends } satisfies CreateTable, ack),
       );
       navigate(tablePath(tableId));
     } catch (error) {

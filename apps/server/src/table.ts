@@ -3,7 +3,7 @@ import {
   Habits, type HandState, IllegalActionError, isRunout, legalActions, potTotal, type RandomInt, seededRandom, shuffle, startHand,
 } from '@poker/engine';
 import {
-  MAX_WAITING, type OpenTable, type Reaction, SEAT_COUNT, SEATING_ORDER, type SeatView, type TableSettings, type TableView,
+  MAX_WAITING, type OpenTable, type Reaction, SEAT_COUNT, SEATING_ORDER, type SeatView, type TableSettings, type TableView, type Venue,
 } from '@poker/protocol';
 import { problems } from '@poker/protocol/messages';
 import { dealt, PACE } from '@poker/protocol/pace';
@@ -30,6 +30,7 @@ export interface TableSnapshot {
   started: boolean;
   /** Tables stored by older versions do not have it. */
   paused?: boolean;
+  venue?: Venue;
   button: number | null;
   handNumber: number;
   seats: (Pick<Occupant, 'id' | 'name' | 'kind' | 'level' | 'stack' | 'away'> | null)[];
@@ -88,6 +89,9 @@ const PAUSE = {
 
 const MISSED_TURNS_ALLOWED = 2;
 
+/** The picture needs this long to change for everyone, so nobody can make it flicker. */
+const VENUE_REST_MS = 4000;
+
 /** How long the others wait for a host who lost the connection before one of them takes over. */
 const HOST_GONE_MS = 60_000;
 
@@ -119,12 +123,15 @@ export class Table {
   private pausedAt: number | null;
   /** How long the game has been paused in total. */
   private pausedFor = 0;
+  private venue: Venue;
+  private lastMove: { by: string; name: string; at: number } | null = null;
   private closed = false;
   private idleSince = Date.now();
 
   constructor(snapshot: TableSnapshot, hooks: TableHooks) {
     this.id = snapshot.id;
     this.settings = snapshot.settings;
+    this.venue = snapshot.venue ?? 'saloon';
     this.hooks = hooks;
     this.started = snapshot.started;
     this.pausedAt = snapshot.paused ? Date.now() : null;
@@ -137,10 +144,10 @@ export class Table {
     this.hostId = people.find((id) => id === snapshot.hostId) ?? people[0] ?? null;
   }
 
-  static create(id: string, host: User, settings: TableSettings, bots: readonly BotLevel[], hooks: TableHooks): Table {
+  static create(id: string, host: User, settings: TableSettings, bots: readonly BotLevel[], hooks: TableHooks, venue: Venue = 'saloon'): Table {
     const table = new Table(
       {
-        id, settings, hostId: null, started: false, button: null, handNumber: 0,
+        id, settings, venue, hostId: null, started: false, button: null, handNumber: 0,
         seats: new Array<null>(SEAT_COUNT).fill(null),
       },
       hooks,
@@ -352,6 +359,18 @@ export class Table {
       this.turn = { id: turn.id, endsAt: turn.endsAt + extra, totalMs: turn.totalMs + extra };
       this.waitFor(thinking, this.turn.endsAt);
     }
+    this.publish();
+  }
+
+  /** Takes the whole table to another place. Everyone may do that, also while they wait for a seat. */
+  setVenue(byUserId: string, venue: Venue): void {
+    const by = this.find(byUserId);
+    if (!by) throw new TableError(problems.notSeated);
+    if (venue === this.venue) return;
+    if (this.lastMove && Date.now() - this.lastMove.at < VENUE_REST_MS) throw new TableError(problems.justMoved);
+    this.venue = venue;
+    this.lastMove = { by: by.id, name: by.name, at: Date.now() };
+    this.save();
     this.publish();
   }
 
@@ -649,6 +668,8 @@ export class Table {
       phase: this.phase,
       paused: this.pausedAt !== null,
       settings: this.settings,
+      venue: this.venue,
+      movedBy: this.lastMove && this.lastMove.by !== userId ? this.lastMove.name : null,
       seats,
       hand: hand && {
         number: this.handNumber,
@@ -707,6 +728,7 @@ export class Table {
     return {
       id: this.id,
       settings: this.settings,
+      venue: this.venue,
       hostId: this.absentHostId ?? this.hostId,
       started: this.started,
       paused: this.pausedAt !== null,

@@ -1,0 +1,100 @@
+/* What each place does to signs, windows and buttons. The names are explained in ui.css, where the saloon has its colours. */
+
+/* Registered as colours, so that they blend into each other when the table moves on. */
+@property --cream { syntax: '<color>'; inherits: true; initial-value: #f4e8d3; }
+@property --soft { syntax: '<color>'; inherits: true; initial-value: #ddd0ba; }
+@property --muted { syntax: '<color>'; inherits: true; initial-value: #b9aa93; }
+@property --lacquer { syntax: '<color>'; inherits: true; initial-value: #16100e; }
+@property --lacquer-light { syntax: '<color>'; inherits: true; initial-value: #2a201b; }
+@property --lacquer-deep { syntax: '<color>'; inherits: true; initial-value: #0f0a09; }
+@property --gold { syntax: '<color>'; inherits: true; initial-value: #f0b654; }
+@property --pale { syntax: '<color>'; inherits: true; initial-value: #ffd890; }
+@property --gold-from { syntax: '<color>'; inherits: true; initial-value: #f9cf78; }
+@property --gold-to { syntax: '<color>'; inherits: true; initial-value: #e0a140; }
+@property --gold-ink { syntax: '<color>'; inherits: true; initial-value: #2b1703; }
+@property --glow { syntax: '<color>'; inherits: true; initial-value: #ffb133; }
+@property --metal { syntax: '<color>'; inherits: true; initial-value: #dead64; }
+@property --stay-from { syntax: '<color>'; inherits: true; initial-value: #21826b; }
+@property --stay-to { syntax: '<color>'; inherits: true; initial-value: #0f5445; }
+:root[data-venue] {
+  transition-property: --cream, --soft, --muted, --lacquer, --lacquer-light, --lacquer-deep, --gold, --pale, --gold-from, --gold-to, --gold-ink, --glow, --metal, --stay-from, --stay-to;
+  transition-duration: .9s;
+}
+
+/* Night train: brass, soot and oxblood, with the blue of the night outside. */
+:root[data-venue='train'] {
+  --cream: #f8e9d8;
+  --soft: #e6d0bf;
+  --muted: #c4a698;
+  --lacquer: #1a0b0c;
+  --lacquer-light: #37191b;
+  --lacquer-deep: #0f0607;
+  --gold: #f5a945;
+  --pale: #ffd494;
+  --gold-from: #ffcb72;
+  --gold-to: #e18a2e;
+  --gold-ink: #2d1103;
+  --glow: #ff8f33;
+  --metal: #e8a262;
+  --stay-from: #2f5f92;
+  --stay-to: #17375c;
+  --chip: #24548a;
+  --shade: #180306;
+  --lamp: #ffd9a0;
+  --lamp-edge: #ff9e4c;
+  --beam: #ffb964;
+  --beam-edge: #ff8a2a;
+  --blow: #e8481c;
+}
+
+/* Riverboat: the last light on the bayou, plum and rose gold. */
+:root[data-venue='riverboat'] {
+  --cream: #fdebea;
+  --soft: #e8cfd8;
+  --muted: #bfa6c6;
+  --lacquer: #190e26;
+  --lacquer-light: #362250;
+  --lacquer-deep: #0f0818;
+  --gold: #ffa98a;
+  --pale: #ffd4c0;
+  --gold-from: #ffd0b6;
+  --gold-to: #ee8d78;
+  --gold-ink: #34101f;
+  --glow: #ff6f7d;
+  --metal: #f2a48e;
+  --stay-from: #1d8a90;
+  --stay-to: #0c4f5c;
+  --chip: #b3306c;
+  --shade: #0f0520;
+  --lamp: #ffd2cb;
+  --lamp-edge: #ff8fa6;
+  --beam: #ffa79a;
+  --beam-edge: #ff5f86;
+  --blow: #d22a7c;
+}
+
+/* Northern lodge: silver and ice, lit from outside by the aurora. */
+:root[data-venue='lodge'] {
+  --cream: #ecf5fc;
+  --soft: #cfdfec;
+  --muted: #9fb4c7;
+  --lacquer: #0b141f;
+  --lacquer-light: #1d3045;
+  --lacquer-deep: #060c14;
+  --gold: #9adcff;
+  --pale: #d3f0ff;
+  --gold-from: #eaf7ff;
+  --gold-to: #92c8ea;
+  --gold-ink: #06202f;
+  --glow: #4fe6c0;
+  --metal: #a9cbe4;
+  --stay-from: #1b8c78;
+  --stay-to: #0b5150;
+  --chip: #2a6fae;
+  --shade: #030e1a;
+  --lamp: #e4f4ff;
+  --lamp-edge: #8cd0ff;
+  --beam: #b2e6ff;
+  --beam-edge: #4fb8ff;
+  --blow: #2f7dff;
+}

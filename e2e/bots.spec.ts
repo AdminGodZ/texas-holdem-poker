@@ -100,7 +100,7 @@ test('never sends a move picked in advance on top of a click', async ({ page, co
       if (!turn.dataset.sent) {
         // Whoever acts first cannot pick a move in advance, so that turn is played by hand.
         byHand = true;
-        turn.querySelector<HTMLButtonElement>('.stay')!.click();
+        turn.querySelector<HTMLButtonElement>('.button-stay')!.click();
         return;
       }
       document.body.dataset.pressed = 'yes';

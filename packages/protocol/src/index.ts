@@ -1,10 +1,11 @@
 import { type ActionLabel, BOT_LEVELS, type BotLevel, type Card, type HandResult, type LegalActions, type Street } from '@poker/engine';
 import { z } from 'zod';
 import { problems } from './messages.ts';
-import { REACTIONS, SEAT_COUNT, SMALL_BLINDS, STARTING_CHIPS, TURN_SECONDS } from './options.ts';
+import { REACTIONS, SEAT_COUNT, SMALL_BLINDS, STARTING_CHIPS, TURN_SECONDS, VENUES } from './options.ts';
 
 export * from './options.ts';
 export type Reaction = (typeof REACTIONS)[number];
+export type Venue = (typeof VENUES)[number];
 
 // ---------------------------------------------------------------------------
 // Accounts, sent over HTTP
@@ -51,6 +52,7 @@ export const createTableSchema = z.object({
   startingChips: oneOf(STARTING_CHIPS),
   smallBlind: oneOf(SMALL_BLINDS),
   turnSeconds: oneOf(TURN_SECONDS),
+  venue: z.enum(VENUES).optional(),
   /** Deal straight away instead of waiting for friends. */
   startNow: z.boolean(),
 });
@@ -73,11 +75,12 @@ export type Act = z.infer<typeof actSchema>;
 export const addBotSchema = z.object({ seat: z.number().int().min(0).max(SEAT_COUNT - 1), level: z.enum(BOT_LEVELS) });
 export const removeSeatSchema = z.object({ seat: z.number().int().min(0).max(SEAT_COUNT - 1) });
 export const turnSecondsSchema = createTableSchema.pick({ turnSeconds: true });
+export const venueSchema = z.object({ venue: z.enum(VENUES) });
 export const pauseSchema = z.object({ paused: z.boolean() });
 export const awaySchema = z.object({ away: z.boolean() });
 export const reactSchema = z.object({ reaction: z.enum(REACTIONS) });
 
-export type TableSettings = Omit<CreateTable, 'bots' | 'startNow'>;
+export type TableSettings = Omit<CreateTable, 'bots' | 'startNow' | 'venue'>;
 
 export interface SeatView {
   seat: number;
@@ -126,6 +129,10 @@ export interface TableView {
   /** The host stopped the game for everyone. No clock runs and nobody can act until it goes on. */
   paused: boolean;
   settings: TableSettings;
+  /** Where the table stands. Anyone at the table can move it, and everyone moves along. */
+  venue: Venue;
+  /** Who moved it there, unless that was you or nobody has moved it yet. */
+  movedBy: string | null;
   seats: (SeatView | null)[];
   hand: HandView | null;
   /** People watching until a seat is free. */
@@ -167,6 +174,7 @@ export interface ClientToServerEvents {
   'table:away': (input: { away: boolean }, ack: Ack) => void;
   'table:pause': (input: z.infer<typeof pauseSchema>, ack: Ack) => void;
   'table:turn-seconds': (input: z.infer<typeof turnSecondsSchema>, ack: Ack) => void;
+  'table:venue': (input: z.infer<typeof venueSchema>, ack: Ack) => void;
   'table:add-bot': (input: z.infer<typeof addBotSchema>, ack: Ack) => void;
   'table:remove-seat': (input: z.infer<typeof removeSeatSchema>, ack: Ack) => void;
   'table:react': (input: { reaction: Reaction }, ack: Ack) => void;

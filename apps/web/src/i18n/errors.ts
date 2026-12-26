@@ -25,6 +25,7 @@ const de: Record<keyof typeof problems, string> = {
   paused: 'Das Spiel ist pausiert.',
   notSeated: 'Du hast keinen Platz an diesem Tisch.',
   notOver: 'Dieses Spiel läuft noch.',
+  justMoved: 'Der Schauplatz hat gerade erst gewechselt. Versuche es gleich noch einmal.',
   sit: 'Nimm zuerst Platz.',
   host: 'Das kann nur der Gastgeber.',
   tooMany: 'Du spielst bereits an fünf Tischen. Verlasse zuerst einen davon.',
