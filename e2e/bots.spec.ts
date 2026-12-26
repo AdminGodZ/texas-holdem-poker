@@ -59,6 +59,7 @@ test('puts whoever loses all chips out of the game, and starts a new one only on
   // One of the two has everything now, and it stays that way.
   const stacks = page.locator('.tag-stack');
   await expect(finale.getByRole('heading')).toHaveText(/ (win|wins) the game$/);
+  await expect(finale.locator('.word')).toHaveText(/^\w+ (win|wins)$/);
   // Whoever won takes the stage, and the table is still there to be left.
   await expect(finale.locator('.figure img')).toBeVisible();
   await expect(finale.getByRole('button', { name: 'Leave the table' })).toBeInViewport({ ratio: 1 });

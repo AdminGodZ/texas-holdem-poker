@@ -54,7 +54,7 @@ export function Word({ from, wait, label, onClick, children }: {
   wait: number;
   label?: string;
   onClick?: (() => void) | undefined;
-  children: string;
+  children: ReactNode;
 }) {
   const hidden = { x: from === 'left' ? '46%' : '-46%', opacity: 0 };
   const motions = {
@@ -81,11 +81,11 @@ export function Part({ wait, className = 'part', children }: { wait: number; cla
   );
 }
 
-/**
- * The words are as big as the space allows: next to each other on a phone, and one on either side of the figure on a
- * wide screen, where a long name would otherwise run behind it.
- */
-export const fit = (left: string, right: string): CSSProperties => ({
-  '--fit-side': Math.min(1, 4.4 / Math.max(left.length, right.length)),
-  '--fit-line': Math.min(1, 7.7 / (left.length + right.length)),
+/** Roughly how much room a word takes, counted in ordinary letters. */
+const room = (word: string): number => Array.from(word, (letter) => (/[mwMW]/.test(letter) ? 1.7 : /[ijl1.]/.test(letter) ? 0.7 : /[A-Z]/.test(letter) ? 1.3 : 1)).reduce((sum, one) => sum + one, 0);
+
+/** Who won and that they did, as big as the space allows: below each other on a wide screen, in one line on a phone. */
+export const fit = (who: string, wins: string): CSSProperties => ({
+  '--fit-stack': Math.min(1, 6 / Math.max(room(who), room(wins))),
+  '--fit-line': Math.min(1, 8 / (room(who) + room(wins) + 0.5)),
 }) as CSSProperties;
