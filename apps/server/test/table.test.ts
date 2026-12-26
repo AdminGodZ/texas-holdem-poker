@@ -1,6 +1,6 @@
 import type { BotLevel } from '@poker/engine';
 import type { CreateTable, TableView } from '@poker/protocol';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { api } from '../convex/_generated/api.js';
 import { ask, type Client, startServer, watch } from './helpers.ts';
 
@@ -10,7 +10,7 @@ beforeAll(async () => { server = await startServer(); });
 afterAll(() => server.stop());
 
 const settings = (bots: BotLevel[], startNow: boolean): CreateTable => ({
-  bots, startNow, startingChips: 1000, smallBlind: 10, turnSeconds: 30,
+  bots, startNow, startingChips: 1000, smallBlind: 10, turnSeconds: 30, rising: false,
 });
 
 const person = async (on = server) => {
@@ -174,6 +174,39 @@ describe('table', () => {
     await ask((ack) => friend.client.emit('table:venue', { venue: 'train' }, ack));
     expect((await host.table.until((v) => v.venue === 'train')).movedBy).toBe(friend.name);
     await vi.waitFor(async () => { expect((await server.db.query(api.tables.get, { code: id }))?.venue).toBe('train'); });
+  });
+
+  it('raises the blinds only if the host wants it, and stores where they are', async () => {
+    const [host, friend] = [await person(), await person()];
+    const tableId = await create(host.client, settings([], false));
+    await enter(friend.client, tableId);
+    await expect(ask((ack) => friend.client.emit('table:rising', { rising: true }, ack))).rejects.toThrow('Only the host');
+    await ask((ack) => host.client.emit('table:rising', { rising: true }, ack));
+    await friend.table.until((view) => view.blinds.upIn === 5);
+    await vi.waitFor(async () => {
+      expect(await server.db.query(api.tables.get, { code: tableId })).toMatchObject({ settings: { rising: true }, blinds: { small: 10, since: 1 } });
+    });
+  });
+
+  it('turns over the cards of whoever wins without a showdown, and of nobody else', async () => {
+    // Leaves half a second to decide. The other tests have no pauses at all.
+    const slow = await startServer({ pace: 0.1 });
+    onTestFinished(() => slow.stop());
+    const [host, friend] = [await person(slow), await person(slow)];
+    const tableId = await create(host.client, settings([], false));
+    await enter(friend.client, tableId);
+    await ask((ack) => host.client.emit('table:start', ack));
+    const view = await host.table.until((v) => v.hand?.turn != null);
+    const [loser, winner] = view.you.legal ? [host, friend] : [friend, host];
+    await ask((ack) => loser.client.emit('table:act', { turnId: view.hand!.turn!.id, action: { type: 'fold' } }, ack));
+    const { hand } = await winner.table.until((v) => v.you.show !== null);
+    await expect(ask((ack) => loser.client.emit('table:show', { hand: hand!.number, cards: [0, 1] }, ack))).rejects.toThrow('Too late');
+    const odd = { hand: hand!.number, cards: [2] as unknown as [0] };
+    await expect(ask((ack) => winner.client.emit('table:show', odd, ack))).rejects.toThrow('Reload');
+    await ask((ack) => winner.client.emit('table:show', { hand: hand!.number, cards: [0] }, ack));
+    const seen = await loser.table.until((v) => v.hand!.bared.length === 1);
+    const cards = seen.seats.find((seat) => seat && seat.seat !== seen.you.seat)!.hand!.cards;
+    expect(cards).toEqual([expect.any(Number), null]);
   });
 
   it('pauses and continues for everyone, and stores that', async () => {

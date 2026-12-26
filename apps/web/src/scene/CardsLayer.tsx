@@ -178,10 +178,13 @@ function cardItems(view: TableView, layout: Layout): Item[] {
     const mine = seat.seat === you.seat;
     const turn = order.indexOf(seat.seat);
     const { folded, cards } = seat.hand;
+    // Someone may turn over only one of the two. The other one then lies next to it, still face down.
+    const raised = cards.some((card) => card !== null);
     cards.forEach((card, i) => {
       const open = card !== null;
-      const spot = open ? place.shown : place.cards;
-      const offset = (i - 0.5) * spot.width * (mine ? 1.06 : open ? 0.72 : 0.46);
+      const spot = raised ? place.shown : place.cards;
+      const offset = (i - 0.5) * spot.width * (mine ? 1.06 : raised ? 0.72 : 0.46);
+      const bared = mine && hand.bared.includes(i);
       items.push({
         key: `${hand.number}-${seat.seat}-${i}`,
         hand: hand.number,
@@ -194,8 +197,8 @@ function cardItems(view: TableView, layout: Layout): Item[] {
         opens: mine ? ownCardOpens(hand, order.length, i) : null,
         shows: 0.15 + Math.min(shows.indexOf(seat.seat), 4) * PACE.showGap,
         drama: null,
-        look: mine && folded ? 'dim' : look(card),
-        lights: folded ? 0 : PACE.callWinner,
+        look: mine && folded ? 'dim' : bared ? 'best' : look(card),
+        lights: folded || bared ? 0 : PACE.callWinner,
         mine,
         // On a phone, cards that are shown can overlap. Those of a winner lie on top.
         z: (mine ? 30 : !open ? 10 : winners.has(seat.seat) ? 23 : 20) + i,

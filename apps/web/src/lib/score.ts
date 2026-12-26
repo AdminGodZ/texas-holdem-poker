@@ -58,7 +58,7 @@ export function playEvents(events: readonly StoryEvent[], view: TableView): void
       case 'result': {
         audio.stop('river-tension');
         const wait = event.result.shown.length > 0 ? PACE.callWinner : 0.4;
-        if (event.myPayout > 0) audio.play(event.myPayout >= view.settings.smallBlind * 40 ? 'win-big' : 'win-small', { delay: wait });
+        if (event.myPayout > 0) audio.play(event.myPayout >= view.blinds.small * 40 ? 'win-big' : 'win-small', { delay: wait });
         else if (event.iPlayed) audio.play('lose', { delay: wait });
         break;
       }

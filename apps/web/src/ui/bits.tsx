@@ -1,6 +1,6 @@
 import type { TableSettings } from '@poker/protocol';
 import { problems } from '@poker/protocol/messages';
-import { TURN_SECONDS } from '@poker/protocol/options';
+import { HANDS_PER_BLIND, TURN_SECONDS } from '@poker/protocol/options';
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from 'react';
 import { useText } from '../i18n/index.ts';
 import { audio } from '../lib/audio.ts';
@@ -133,6 +133,11 @@ type TurnSeconds = TableSettings['turnSeconds'];
 export function TurnTimer({ hint, value, onChange }: { hint?: string; value: TurnSeconds; onChange: (value: TurnSeconds) => void }) {
   const t = useText();
   return <Choice label={t.timer} hint={hint} options={TURN_SECONDS.map((seconds) => ({ value: seconds, label: `${seconds} s` }))} value={value} onChange={onChange} />;
+}
+
+export function RisingBlinds({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  const t = useText();
+  return <Toggle label={t.rising} hint={t.risingHint(HANDS_PER_BLIND)} checked={checked} onChange={onChange} />;
 }
 
 export function Slider({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {

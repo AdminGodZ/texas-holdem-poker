@@ -7,4 +7,5 @@ export * from './ranges.ts';
 export * from './holdings.ts';
 export * from './reads.ts';
 export * from './outcomes.ts';
+export * from './odds.ts';
 export * from './bots.ts';

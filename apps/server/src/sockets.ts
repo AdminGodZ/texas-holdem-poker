@@ -2,7 +2,7 @@ import type { Server as HttpServer } from 'node:http';
 import { setTimeout } from 'node:timers/promises';
 import {
   actSchema, addBotSchema, awaySchema, type ClientToServerEvents, createTableSchema, pauseSchema, reactSchema, removeSeatSchema,
-  type Reply, type ServerToClientEvents, tableIdSchema, turnSecondsSchema, venueSchema,
+  type Reply, risingSchema, type ServerToClientEvents, showSchema, tableIdSchema, turnSecondsSchema, venueSchema,
 } from '@poker/protocol';
 import { problems } from '@poker/protocol/messages';
 import { Server, type Socket } from 'socket.io';
@@ -105,6 +105,7 @@ export function attachSockets(server: HttpServer, accounts: Accounts, tables: Ta
         stopListening = next.enter(user, {
           state: (view) => socket.emit('table:state', view),
           reaction: (event) => socket.emit('table:reaction', event),
+          quip: (event) => socket.emit('table:quip', event),
           closed: (reason) => {
             detach();
             socket.emit('table:closed', reason);
@@ -141,6 +142,16 @@ export function attachSockets(server: HttpServer, accounts: Accounts, tables: Ta
     );
     socket.on('table:turn-seconds', (input, ack) =>
       answer(ack, () => (current().setTurnSeconds(user.id, turnSecondsSchema.parse(input).turnSeconds), {})),
+    );
+    socket.on('table:rising', (input, ack) =>
+      answer(ack, () => (current().setRising(user.id, risingSchema.parse(input).rising), {})),
+    );
+    socket.on('table:show', (input, ack) =>
+      answer(ack, () => {
+        const { hand, cards } = showSchema.parse(input);
+        current().showCards(user.id, hand, cards);
+        return {};
+      }),
     );
     socket.on('table:venue', (input, ack) =>
       answer(ack, () => (current().setVenue(user.id, venueSchema.parse(input).venue), {})),

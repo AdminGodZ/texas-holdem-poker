@@ -4,7 +4,8 @@ import { v } from 'convex/values';
 /** What `Table.snapshot()` returns. */
 export const tableState = v.object({
   id: v.string(),
-  settings: v.object({ startingChips: v.number(), smallBlind: v.number(), turnSeconds: v.number() }),
+  settings: v.object({ startingChips: v.number(), smallBlind: v.number(), turnSeconds: v.number(), rising: v.optional(v.boolean()) }),
+  blinds: v.optional(v.object({ small: v.number(), since: v.number() })),
   hostId: v.union(v.string(), v.null()),
   started: v.boolean(),
   paused: v.optional(v.boolean()),

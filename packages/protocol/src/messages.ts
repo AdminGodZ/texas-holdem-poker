@@ -22,6 +22,7 @@ export const problems = {
   players: 'You need at least two players. Add a bot or invite a friend.',
   late: 'It is not your turn any more.',
   paused: 'The game is paused.',
+  tooLate: 'Too late. The cards are already gone.',
   notSeated: 'You do not have a seat at this table.',
   notOver: 'This game is not over yet.',
   justMoved: 'The scene has only just changed. Try again in a moment.',

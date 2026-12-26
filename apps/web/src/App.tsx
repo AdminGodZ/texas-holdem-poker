@@ -67,7 +67,7 @@ export function App() {
     <MotionConfig reducedMotion={still ? 'always' : 'never'}>
       {view ? (
         <Scene view={view} layout={layout} still={still} sound={sceneSound} storm={storm} cinema={Boolean(hand?.runout && !hand.result)}>
-          <Tags view={view} layout={layout} reactions={connection.reactions} />
+          <Tags view={view} layout={layout} remarks={connection.remarks} />
         </Scene>
       ) : <Saloon still={still} />}
       <AnimatePresence>

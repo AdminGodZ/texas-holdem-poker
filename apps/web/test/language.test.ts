@@ -1,8 +1,10 @@
-import { parseCard, parseCards } from '@poker/engine';
+import { parseCard, parseCards, TEMPERS } from '@poker/engine';
+import { MOMENTS } from '@poker/protocol/options';
 import { describe, expect, it } from 'vitest';
 import { cardText, germanHand, shortText } from '../src/i18n/cards.ts';
 import { de } from '../src/i18n/de.ts';
 import { en } from '../src/i18n/en.ts';
+import { quipText } from '../src/i18n/quips.ts';
 
 describe('German cards and hands', () => {
   it.each([
@@ -44,5 +46,18 @@ describe('German cards and hands', () => {
     expect(en.win('You', true, en.chips(1250))).toBe('You win 1,250');
     expect(de.splitTwo(null, 'Mira')).toBe('Du und Mira teilt euch den Pot');
     expect(de.splitTwo('Ava', 'Mira')).toBe('Ava und Mira teilen sich den Pot');
+  });
+});
+
+describe('what bots say', () => {
+  const lines = (language: 'en' | 'de', temper: (typeof TEMPERS)[number], moment: (typeof MOMENTS)[number]) =>
+    new Set(Array.from({ length: 60 }, (_, pick) => quipText({ temper, moment, pick }, language)));
+
+  it.each(TEMPERS.flatMap((temper) => MOMENTS.map((moment) => [temper, moment] as const)))('knows the same number of lines in both languages for %s, %s', (temper, moment) => {
+    const [english, german] = [lines('en', temper, moment), lines('de', temper, moment)];
+    expect(english.size).toBeGreaterThan(1);
+    expect(german.size).toBe(english.size);
+    // They have to fit into a bubble on a phone.
+    for (const line of [...english, ...german]) expect(line.length).toBeLessThan(42);
   });
 });

@@ -4,10 +4,11 @@ import { AnimatePresence, motion } from 'motion/react';
 import { type CSSProperties, useEffect, useState } from 'react';
 import { holdingText, shortText, shownText } from '../i18n/cards.ts';
 import { useText, reactionText } from '../i18n/index.ts';
-import type { ShownReaction } from '../lib/connection.ts';
+import { quipText } from '../i18n/quips.ts';
+import type { Remark } from '../lib/connection.ts';
 import { championOf, isBeingDealt, isBetweenGames } from '../lib/story.ts';
 import { belowBet } from '../scene/chips.ts';
-import { type Layout, relativeSeat } from '../scene/layout.ts';
+import { CARD_RATIO, type Layout, relativeSeat } from '../scene/layout.ts';
 import { Portrait } from '../scene/Portrait.tsx';
 import { boardSeen, ownCardsSeen, useLater } from '../scene/rhythm.ts';
 import { Count } from './Count.tsx';
@@ -16,7 +17,7 @@ import { Count } from './Count.tsx';
 export const myTagTop = ({ console, portrait, unit }: Layout): number => console.top + (portrait ? 9 * unit : 0);
 
 /** Names, chips, moves and turn clocks of everyone at the table, plus the pot. */
-export function Tags({ view, layout, reactions }: { view: TableView; layout: Layout; reactions: ShownReaction[] }) {
+export function Tags({ view, layout, remarks }: { view: TableView; layout: Layout; remarks: Remark[] }) {
   const t = useText();
   const { hand, you } = view;
   const apart = isBetweenGames(view);
@@ -54,29 +55,68 @@ export function Tags({ view, layout, reactions }: { view: TableView; layout: Lay
         const spot = bottom ? { x: layout.width / 2, y: myTagTop(layout) } : place.tag;
         // At the top of a wide table there is only room beside the portrait. Narrow windows have no portraits.
         const beside = !layout.portrait && spot.y < layout.height * .28;
-        const reaction = reactions.find((r) => r.seat === seat.seat);
+        const remark = remarks.find((r) => r.seat === seat.seat);
+        const [across, up] = beside ? [124, 48] : [0, 105];
+        // On phones, cards that are shown lie above the name, right where the words would be.
+        const under = layout.portrait && !bottom && seat.hand?.cards.some((card) => card !== null);
+        const words = remark && ('quip' in remark ? quipText(remark.quip, t.lang) : reactionText(remark.reaction, t));
         return (
           <div key={`${seat.seat}-${seat.name}`} className="tag-place" data-bottom={bottom || undefined} style={{ left: spot.x, top: spot.y, '--from-left': `${spot.x}px`, '--from-right': `${layout.width - spot.x}px` } as CSSProperties}>
             <Tag view={view} seat={seat} hand={hand} mine={mine} apart={apart} amounts={layout.portrait} />
             <AnimatePresence>
-              {reaction && (
+              {remark && (
                 <motion.div
-                  key={reaction.id}
+                  key={remark.id}
                   className="reaction"
-                  data-words={reaction.reaction.length > 3 || undefined}
-                  style={bottom ? { bottom: place.cards.width * 1.48 } : { bottom: (layout.portrait ? 6 : beside ? 48 : 105) * layout.unit, left: beside ? 124 * layout.unit : 0 }}
+                  data-words={words!.length > 3 || undefined}
+                  data-beside={(beside && !bottom) || undefined}
+                  style={bottom ? { bottom: place.cards.width * 1.48 } : under ? { top: 46 * layout.unit } : { bottom: (layout.portrait ? 6 : up) * layout.unit, left: across * layout.unit }}
                   initial={{ opacity: 0, scale: 0.3, y: 30, x: '-50%' }}
                   animate={{ opacity: 1, scale: 1, y: 0, x: '-50%', transition: { type: 'spring', stiffness: 260, damping: 17 } }}
                   exit={{ opacity: 0, y: -34, x: '-50%', transition: { duration: 0.6 } }}
                 >
-                  {reactionText(reaction.reaction, t)}
+                  {words}
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
         );
       })}
+      {hand && <Odds key={`odds-${hand.number}`} view={view} hand={hand} layout={layout} />}
     </div>
+  );
+}
+
+/** Everyone's chances while the last cards come and nobody can bet any more. A new card is seen before it changes them. */
+function Odds({ view, hand, layout }: { view: TableView; hand: HandView; layout: Layout }) {
+  const t = useText();
+  const now = view.seats.map((seat) => seat?.hand?.odds ?? '').join();
+  // At the showdown everyone looks for the winner, and not for what might have been.
+  const shown = useLater(now, hand.result ? 0 : boardSeen(hand)).split(',').map((odds) => (odds === '' ? null : Number(odds)));
+  const most = Math.max(...shown.map((odds) => odds ?? 0));
+  return (
+    <AnimatePresence>
+      {shown.map((odds, at) => {
+        const seat = view.seats[at];
+        const place = layout.places[relativeSeat(at, view.you.seat)];
+        if (odds === null || !seat || !place) return null;
+        const mine = at === view.you.seat;
+        const { x, y, width } = place.shown;
+        // Yours are at the top of your cards, because your name covers the other end.
+        const edge = (width * CARD_RATIO) / 2;
+        return (
+          <motion.span
+            key={at} className="odds" role="img" data-most={odds === most || undefined} data-gone={odds === 0 || undefined} aria-label={t.odds(mine ? t.you : seat.name, mine, odds)}
+            style={{ left: x, top: mine ? y - edge : y + edge }}
+            initial={{ opacity: 0, scale: 0.6, x: '-50%', y: '-50%' }}
+            animate={{ opacity: 1, scale: 1, x: '-50%', y: '-50%', transition: { delay: 1.1, duration: 0.45 } }}
+            exit={{ opacity: 0, x: '-50%', y: '-50%', transition: { duration: 0.25 } }}
+          >
+            <Count value={odds} />%
+          </motion.span>
+        );
+      })}
+    </AnimatePresence>
   );
 }
 

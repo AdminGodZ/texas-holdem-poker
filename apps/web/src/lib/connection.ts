@@ -1,4 +1,4 @@
-import type { ClientToServerEvents, Reaction, Reply, ServerToClientEvents, TableView } from '@poker/protocol';
+import type { ClientToServerEvents, Quip, Reaction, Reply, ServerToClientEvents, TableView } from '@poker/protocol';
 import { problems } from '@poker/protocol/messages';
 import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
@@ -56,11 +56,8 @@ export function ask<T extends object = object>(send: (socket: GameSocket, ack: (
   });
 }
 
-export interface ShownReaction {
-  id: number;
-  seat: number;
-  reaction: Reaction;
-}
+/** Something above a player's head: a reaction someone picked, or a line from a bot. */
+export type Remark = { id: number; seat: number } & ({ reaction: Reaction } | { quip: Quip });
 
 export interface TableConnection {
   view: TableView | null;
@@ -68,10 +65,12 @@ export interface TableConnection {
   /** The latest news in words, for screen readers. */
   news: string;
   online: boolean;
-  reactions: ShownReaction[];
+  remarks: Remark[];
 }
 
 const REACTION_MS = 3200;
+/** Long enough to read a short sentence while something else is going on. */
+const QUIP_MS = 4600;
 
 /**
  * Joins a table and keeps up with it, also through lost connections.
@@ -81,7 +80,7 @@ export function useTableConnection(tableId: string | null, onClosed: (message: s
   const t = useText();
   const [state, setState] = useState<{ view: TableView; caption: CaptionEvent | null; news: StoryEvent[] } | null>(null);
   const [online, setOnline] = useState(true);
-  const [reactions, setReactions] = useState<ShownReaction[]>([]);
+  const [remarks, setRemarks] = useState<Remark[]>([]);
   const counter = useRef(0);
 
   useEffect(() => {
@@ -111,17 +110,18 @@ export function useTableConnection(tableId: string | null, onClosed: (message: s
         news: events.length ? events : (before?.news ?? []),
       }));
     };
-    const reacted = (event: { seat: number; reaction: Reaction }) => {
+    const show = (event: { seat: number } & ({ reaction: Reaction } | { quip: Quip })) => {
       const id = ++counter.current;
-      setReactions((list) => [...list.filter((r) => r.seat !== event.seat), { id, ...event }]);
-      setTimeout(() => setReactions((list) => list.filter((r) => r.id !== id)), REACTION_MS);
+      setRemarks((list) => [...list.filter((r) => r.seat !== event.seat), { id, ...event }]);
+      setTimeout(() => setRemarks((list) => list.filter((r) => r.id !== id)), 'quip' in event ? QUIP_MS : REACTION_MS);
     };
     connection.on('connect', connected);
     connection.on('disconnect', lost);
     connection.on('connect_error', lost);
     connection.on('table:state', receive);
     connection.on('table:closed', onClosed);
-    connection.on('table:reaction', reacted);
+    connection.on('table:reaction', show);
+    connection.on('table:quip', show);
     if (connection.connected) enter();
     return () => {
       connection.off('connect', connected);
@@ -129,11 +129,12 @@ export function useTableConnection(tableId: string | null, onClosed: (message: s
       connection.off('connect_error', lost);
       connection.off('table:state', receive);
       connection.off('table:closed', onClosed);
-      connection.off('table:reaction', reacted);
+      connection.off('table:reaction', show);
+      connection.off('table:quip', show);
       // The table keeps the seat, but no longer counts this person as present.
       closeSocket();
       setState(null);
-      setReactions([]);
+      setRemarks([]);
       setOnline(true);
     };
   }, [tableId, onClosed]);
@@ -148,6 +149,6 @@ export function useTableConnection(tableId: string | null, onClosed: (message: s
     caption: caption && words ? { key: caption.key, tone: caption.tone, ...words } : null,
     news: news?.length ? `${news.join('. ')}.` : '',
     online,
-    reactions,
+    remarks,
   };
 }

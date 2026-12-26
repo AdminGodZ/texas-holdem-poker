@@ -1,11 +1,18 @@
-import { type ActionLabel, BOT_LEVELS, type BotLevel, type Card, type HandResult, type LegalActions, type Street } from '@poker/engine';
+import { type ActionLabel, BOT_LEVELS, type BotLevel, type Card, type HandResult, type LegalActions, type Street, type Temper } from '@poker/engine';
 import { z } from 'zod';
 import { problems } from './messages.ts';
-import { REACTIONS, SEAT_COUNT, SMALL_BLINDS, STARTING_CHIPS, TURN_SECONDS, VENUES } from './options.ts';
+import { type MOMENTS, REACTIONS, SEAT_COUNT, SMALL_BLINDS, STARTING_CHIPS, TURN_SECONDS, VENUES } from './options.ts';
 
 export * from './options.ts';
 export type Reaction = (typeof REACTIONS)[number];
 export type Venue = (typeof VENUES)[number];
+
+/** Something a bot says. The words are up to each browser, `pick` is a random number that chooses one of several. */
+export interface Quip {
+  temper: Temper;
+  moment: (typeof MOMENTS)[number];
+  pick: number;
+}
 
 // ---------------------------------------------------------------------------
 // Accounts, sent over HTTP
@@ -52,6 +59,8 @@ export const createTableSchema = z.object({
   startingChips: oneOf(STARTING_CHIPS),
   smallBlind: oneOf(SMALL_BLINDS),
   turnSeconds: oneOf(TURN_SECONDS),
+  /** The blinds go up every few hands, so a game gets decided sooner. */
+  rising: z.boolean().default(false),
   venue: z.enum(VENUES).optional(),
   /** Deal straight away instead of waiting for friends. */
   startNow: z.boolean(),
@@ -75,7 +84,14 @@ export type Act = z.infer<typeof actSchema>;
 export const addBotSchema = z.object({ seat: z.number().int().min(0).max(SEAT_COUNT - 1), level: z.enum(BOT_LEVELS) });
 export const removeSeatSchema = z.object({ seat: z.number().int().min(0).max(SEAT_COUNT - 1) });
 export const turnSecondsSchema = createTableSchema.pick({ turnSeconds: true });
+export const risingSchema = z.object({ rising: z.boolean() });
 export const venueSchema = z.object({ venue: z.enum(VENUES) });
+export const showSchema = z.object({
+  /** The number of the hand they belong to, so a late click cannot show the cards of another one. */
+  hand: z.number().int(),
+  /** Which of your two cards. */
+  cards: z.array(z.literal([0, 1])).min(1).max(2),
+});
 export const pauseSchema = z.object({ paused: z.boolean() });
 export const awaySchema = z.object({ away: z.boolean() });
 export const reactSchema = z.object({ reaction: z.enum(REACTIONS) });
@@ -87,6 +103,7 @@ export interface SeatView {
   name: string;
   kind: 'human' | 'bot';
   level: BotLevel | null;
+  temper: Temper | null;
   isHost: boolean;
   connected: boolean;
   away: boolean;
@@ -99,6 +116,11 @@ export interface SeatView {
     lastAction: { label: ActionLabel; amount: number } | null;
     /** Empty once folded. A null card is face down. */
     cards: (Card | null)[];
+    /**
+     * How likely this hand wins, in percent. Only once nobody can bet any more and all hands are face up, and
+     * worked out from nothing but those cards and the board.
+     */
+    odds: number | null;
   } | null;
 }
 
@@ -117,6 +139,8 @@ export interface HandView {
   /** Everyone left is all in and the remaining cards are dealt face up without betting. */
   runout: boolean;
   result: HandResult | null;
+  /** Which of their two cards the winner has turned over after everyone else folded. */
+  bared: number[];
 }
 
 export interface TableView {
@@ -129,6 +153,12 @@ export interface TableView {
   /** The host stopped the game for everyone. No clock runs and nobody can act until it goes on. */
   paused: boolean;
   settings: TableSettings;
+  blinds: {
+    /** The small blind right now. The big blind is always twice as much. */
+    small: number;
+    /** After how many hands they go up, counting the current one. Null if they stay the same. */
+    upIn: number | null;
+  };
   /** Where the table stands. Anyone at the table can move it, and everyone moves along. */
   venue: Venue;
   /** Who moved it there, unless that was you or nobody has moved it yet. */
@@ -151,6 +181,8 @@ export interface TableView {
     /** Such as "Pair of nines". */
     holding: string | null;
     legal: LegalActions | null;
+    /** You won because everyone folded, and can turn over your cards for as long as this clock runs. */
+    show: { remainingMs: number; totalMs: number } | null;
   };
 }
 
@@ -174,6 +206,8 @@ export interface ClientToServerEvents {
   'table:away': (input: { away: boolean }, ack: Ack) => void;
   'table:pause': (input: z.infer<typeof pauseSchema>, ack: Ack) => void;
   'table:turn-seconds': (input: z.infer<typeof turnSecondsSchema>, ack: Ack) => void;
+  'table:rising': (input: z.infer<typeof risingSchema>, ack: Ack) => void;
+  'table:show': (input: z.infer<typeof showSchema>, ack: Ack) => void;
   'table:venue': (input: z.infer<typeof venueSchema>, ack: Ack) => void;
   'table:add-bot': (input: z.infer<typeof addBotSchema>, ack: Ack) => void;
   'table:remove-seat': (input: z.infer<typeof removeSeatSchema>, ack: Ack) => void;
@@ -184,5 +218,6 @@ export interface ClientToServerEvents {
 export interface ServerToClientEvents {
   'table:state': (view: TableView) => void;
   'table:reaction': (event: { seat: number; reaction: Reaction }) => void;
+  'table:quip': (event: { seat: number; quip: Quip }) => void;
   'table:closed': (message: string) => void;
 }

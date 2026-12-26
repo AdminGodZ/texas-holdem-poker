@@ -5,7 +5,7 @@ import { useText } from '../i18n/index.ts';
 import { ask } from '../lib/connection.ts';
 import { updateSettings, useSettings } from '../lib/settings.ts';
 import { MiniCard } from '../scene/Card.tsx';
-import { Dialog, messageOf, Problem, Slider, Toggle, TurnTimer } from './bits.tsx';
+import { Dialog, messageOf, Problem, RisingBlinds, Slider, Toggle, TurnTimer } from './bits.tsx';
 
 const SAMPLE = parseCards('As Kh Qc Jd');
 
@@ -37,24 +37,27 @@ export function SettingsDialog({ onClose, children }: { onClose: () => void; chi
   );
 }
 
-/** Lets the host change how long everyone may think, without interrupting the game. */
-export function HostTimer({ seconds }: { seconds: TableSettings['turnSeconds'] }) {
+type HostRule = Pick<TableSettings, 'turnSeconds' | 'rising'>;
+
+/** What the host can change for everyone without interrupting the game. */
+export function HostRules({ turnSeconds, rising }: HostRule) {
   const t = useText();
   // The pick shows at once. If the server does not accept it, it jumps back by itself.
-  const [shown, show] = useOptimistic(seconds);
+  const [shown, show] = useOptimistic({ turnSeconds, rising }, (now, next: Partial<HostRule>) => ({ ...now, ...next }));
   const [problem, setProblem] = useState<string | null>(null);
-  const change = (turnSeconds: TableSettings['turnSeconds']) => startTransition(async () => {
-    show(turnSeconds);
+  const change = (next: Partial<HostRule>, send: Parameters<typeof ask>[0]) => startTransition(async () => {
+    show(next);
     setProblem(null);
     try {
-      await ask((socket, ack) => socket.emit('table:turn-seconds', { turnSeconds }, ack));
+      await ask(send);
     } catch (error) {
       setProblem(messageOf(error));
     }
   });
   return (
-    <div className="host-timer">
-      <TurnTimer hint={t.timerHint} value={shown} onChange={change} />
+    <div className="host-rules">
+      <TurnTimer hint={t.timerHint} value={shown.turnSeconds} onChange={(next) => change({ turnSeconds: next }, (socket, ack) => socket.emit('table:turn-seconds', { turnSeconds: next }, ack))} />
+      <RisingBlinds checked={shown.rising} onChange={(next) => change({ rising: next }, (socket, ack) => socket.emit('table:rising', { rising: next }, ack))} />
       <Problem>{problem}</Problem>
     </div>
   );

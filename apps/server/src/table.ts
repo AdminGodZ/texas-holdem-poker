@@ -1,9 +1,11 @@
 import {
-  type Action, advance, applyAction, type BotLevel, botView, collectBets, collectedPots, createDeck, decide, describeHand,
-  Habits, type HandState, IllegalActionError, isRunout, legalActions, potTotal, type RandomInt, seededRandom, shuffle, startHand,
+  type Action, advance, applyAction, type BotLevel, botView, categoryOf, collectBets, collectedPots, createDeck, decide, describeHand,
+  evaluate, Habits, handPercentile, type HandState, IllegalActionError, isRunout, legalActions, playerAt, potTotal, type Random,
+  type RandomInt, seededRandom, shuffle, startHand, type Temper, TEMPERS, winChances,
 } from '@poker/engine';
 import {
-  MAX_WAITING, type OpenTable, type Reaction, SEAT_COUNT, SEATING_ORDER, type SeatView, type TableSettings, type TableView, type Venue,
+  HANDS_PER_BLIND, MAX_WAITING, nextBlind, type OpenTable, type Quip, type Reaction, SEAT_COUNT, SEATING_ORDER, type SeatView,
+  type TableSettings, type TableView, type Venue,
 } from '@poker/protocol';
 import { problems } from '@poker/protocol/messages';
 import { dealt, PACE } from '@poker/protocol/pace';
@@ -25,7 +27,10 @@ interface Occupant {
 
 export interface TableSnapshot {
   id: string;
-  settings: TableSettings;
+  /** Tables stored by older versions do not have rising blinds. */
+  settings: Omit<TableSettings, 'rising'> & { rising?: boolean };
+  /** The small blind right now, and the number of the hand it was first used in. Older tables do not have it. */
+  blinds?: { small: number; since: number };
   hostId: string | null;
   started: boolean;
   /** Tables stored by older versions do not have it. */
@@ -55,15 +60,23 @@ export class TableError extends Error {}
 export interface Listener {
   state: (view: TableView) => void;
   reaction: (event: { seat: number; reaction: Reaction }) => void;
+  quip: (event: { seat: number; quip: Quip }) => void;
   /** This person has no seat any more, for the given reason. Nothing else follows. */
   closed: (reason: string) => void;
 }
 
-const BOT_NAMES = [
-  'Dusty', 'Marfa', 'Juniper', 'Colt', 'Sage', 'Waylon', 'Odessa', 'Boone', 'Tex', 'Willa', 'Abilene', 'Hank', 'Pecos', 'Loretta',
-];
+/** The bots and what they are like. Whoever meets one again at another table knows what to expect. */
+const BOTS: Readonly<Record<string, Temper>> = {
+  Dusty: 'reckless', Marfa: 'bluffer', Juniper: 'patient', Colt: 'reckless', Sage: 'patient', Waylon: 'bluffer', Odessa: 'bluffer',
+  Boone: 'reckless', Tex: 'reckless', Willa: 'patient', Abilene: 'patient', Hank: 'patient', Pecos: 'reckless', Loretta: 'bluffer',
+};
+
+const temperOf = ({ kind, name }: Occupant): Temper | null => (kind === 'bot' ? (BOTS[name] ?? null) : null);
 
 const ms = (seconds: number): number => Math.round(seconds * 1000);
+
+/** Only what is certain is shown as 0 or 100. */
+const percent = (chance: number): number => (chance === 0 || chance === 1 ? chance * 100 : Math.min(99, Math.max(1, Math.round(chance * 100))));
 
 /** Pauses in milliseconds. They leave room for the cards, chips and camera to move in the browser, and for a breath after that. */
 const PAUSE = {
@@ -82,12 +95,27 @@ const PAUSE = {
   /** How long to stay on a street when everyone is all in. The wait before the river is the longest. */
   runout: { preflop: 2400, flop: 3500, turn: 5200, river: ms(PACE.riverAllIn) + 2400 },
   foldWin: 3600,
+  /** When someone wins because everyone folded, they can turn over their cards. */
+  choice: 5200,
+  /** A bot takes a moment before it does that, and then everyone has a look. */
+  hesitate: 1500,
+  bared: 3400,
   showdown: 7600,
   /** Before the table moves on for someone who left or is on a break. */
   absent: 350,
 } as const;
 
 const MISSED_TURNS_ALLOWED = 2;
+
+/** How often bots show their cards after everyone folded, in percent. Weak hands are a bluff, the others prove that it was none. */
+const SHOWS: Record<Temper, { bluff: number; proof: number }> = {
+  reckless: { bluff: 40, proof: 12 },
+  patient: { bluff: 4, proof: 40 },
+  bluffer: { bluff: 60, proof: 8 },
+};
+
+/** How often bots say something, in percent. */
+const TALKS = { showdown: 60, allIn: 55, steal: 25 } as const;
 
 /** The picture needs this long to change for everyone, so nobody can make it flicker. */
 const VENUE_REST_MS = 4000;
@@ -98,6 +126,7 @@ const HOST_GONE_MS = 60_000;
 export class Table {
   readonly id: string;
   private settings: TableSettings;
+  private blinds: { small: number; since: number };
   private readonly hooks: TableHooks;
   private readonly seats: (Occupant | null)[];
   /** People watching until a seat is free. Bots give up theirs as soon as the current hand is over. */
@@ -113,6 +142,10 @@ export class Table {
   private button: number | null;
   private handNumber: number;
   private hand: HandState | null = null;
+  /** Which of their cards the winner of this hand has turned over after everyone else folded. */
+  private bared: number[] = [];
+  /** The chances of everyone who is all in, for the board they were worked out on. */
+  private odds: { hand: number; board: number; chances: ReadonlyMap<number, number> } | null = null;
   /** What bots have noticed about how everyone plays. */
   private readonly habits = new Habits();
   private turn: { id: number; endsAt: number; totalMs: number } | null = null;
@@ -130,7 +163,8 @@ export class Table {
 
   constructor(snapshot: TableSnapshot, hooks: TableHooks) {
     this.id = snapshot.id;
-    this.settings = snapshot.settings;
+    this.settings = { ...snapshot.settings, rising: snapshot.settings.rising ?? false };
+    this.blinds = snapshot.blinds ?? { small: snapshot.settings.smallBlind, since: 1 };
     this.venue = snapshot.venue ?? 'saloon';
     this.hooks = hooks;
     this.started = snapshot.started;
@@ -322,6 +356,7 @@ export class Table {
     for (const occupant of [...this.seats, ...this.waiting]) if (occupant) occupant.stack = this.settings.startingChips;
     this.gone.clear();
     this.handNumber = 0;
+    this.blinds = { small: this.settings.smallBlind, since: 1 };
     this.button = null;
     this.save();
     this.changed();
@@ -362,6 +397,16 @@ export class Table {
     this.publish();
   }
 
+  /** From now on the blinds go up every few hands, or they stay where they are by now. */
+  setRising(byUserId: string, rising: boolean): void {
+    this.requireHost(byUserId);
+    if (rising === this.settings.rising) return;
+    this.settings = { ...this.settings, rising };
+    this.blinds.since = Math.max(1, this.handNumber);
+    this.save();
+    this.publish();
+  }
+
   /** Takes the whole table to another place. Everyone may do that, also while they wait for a seat. */
   setVenue(byUserId: string, venue: Venue): void {
     const by = this.find(byUserId);
@@ -374,6 +419,32 @@ export class Table {
     this.publish();
   }
 
+  /**
+   * Whoever won because everyone else folded may turn over one or both of their cards. Nobody else can do that
+   * for them, and it is over as soon as the next hand begins.
+   */
+  showCards(userId: string, handNumber: number, cards: readonly number[]): void {
+    if (this.pausedAt !== null) throw new TableError(problems.paused);
+    const seat = this.loneWinner;
+    if (seat === null || this.seats[seat]?.id !== userId || handNumber !== this.handNumber || !this.next) throw new TableError(problems.tooLate);
+    this.bare(cards);
+  }
+
+  /** Turns over cards of the winner and gives everyone time to look at them. */
+  private bare(cards: readonly number[]): void {
+    const fresh = [...new Set(cards)].filter((card) => !this.bared.includes(card));
+    if (fresh.length === 0 || !this.next) return;
+    this.bared = [...this.bared, ...fresh];
+    this.after(Math.max(this.next.at - this.now(), PAUSE.bared * this.hooks.pace), this.next.step);
+    this.publish();
+  }
+
+  /** The seat that won the last hand because everyone else folded. Their cards are still their secret. */
+  private get loneWinner(): number | null {
+    const result = this.hand?.result;
+    return result?.shown.length === 0 ? (result.payouts[0]?.seat ?? null) : null;
+  }
+
   react(userId: string, reaction: Reaction): void {
     const seat = this.seats.findIndex((o) => o?.id === userId);
     if (seat < 0) throw new TableError(problems.sit);
@@ -384,6 +455,28 @@ export class Table {
     for (const listeners of this.listeners.values()) {
       for (const listener of listeners) listener.reaction({ seat, reaction });
     }
+  }
+
+  /** Lets a bot say something that suits what it is like. */
+  private say(seat: number, moment: Quip['moment'], delay: number): void {
+    const bot = this.seats[seat];
+    const temper = bot && temperOf(bot);
+    if (!temper) return;
+    const quip = { temper, moment, pick: this.hooks.randomInt(1000) };
+    setTimeout(() => {
+      // It may have been sent away in the meantime.
+      if (this.closed || this.seats[seat] !== bot) return;
+      for (const listeners of this.listeners.values()) for (const listener of listeners) listener.quip({ seat, quip });
+    }, delay * this.hooks.pace);
+  }
+
+  private chance(percent: number): boolean {
+    return this.hooks.randomInt(100) < percent;
+  }
+
+  /** Good enough for anything but the shuffle, and much faster. */
+  private quickRandom(): Random {
+    return seededRandom(this.hooks.randomInt(2 ** 32));
   }
 
   setAway(userId: string, away: boolean): void {
@@ -433,7 +526,7 @@ export class Table {
       this.timer = null;
       this.next = null;
       if (!this.closed) next.step();
-    }, next.at - this.now());
+    }, Math.max(0, next.at - this.now()));
   }
 
   private pause(ms: number, step: () => void): void {
@@ -459,6 +552,7 @@ export class Table {
   private nextHand(): void {
     this.hand = null;
     this.turn = null;
+    this.bared = [];
     this.tidy();
     this.save();
 
@@ -473,11 +567,14 @@ export class Table {
     const last = this.button ?? this.hooks.randomInt(SEAT_COUNT);
     this.button = (ready.find((p) => p.seat > last) ?? ready[0])!.seat;
     this.handNumber++;
+    if (this.settings.rising && this.handNumber >= this.blinds.since + HANDS_PER_BLIND) {
+      this.blinds = { small: nextBlind(this.blinds.small), since: this.handNumber };
+    }
     this.hand = startHand({
       seats: ready,
       button: this.button,
-      smallBlind: this.settings.smallBlind,
-      bigBlind: this.settings.smallBlind * 2,
+      smallBlind: this.blinds.small,
+      bigBlind: this.blinds.small * 2,
       deck: shuffle(createDeck(), this.hooks.randomInt),
     });
     this.publish();
@@ -510,10 +607,14 @@ export class Table {
     this.turn = { id: ++this.lastTurnId, endsAt: this.now() + totalMs, totalMs };
     this.publish();
     if (occupant.kind === 'bot') {
-      // Simulating deals takes thousands of random numbers. Unlike the shuffle, they do not have to be unpredictable.
       const view = botView(hand, (seat) => this.habits.of(this.seats[seat]?.id));
-      const action = decide(view, occupant.level!, seededRandom(this.hooks.randomInt(2 ** 32)));
-      this.pause(this.thinkingTime(hand, action), () => this.act(action));
+      const action = decide(view, occupant.level!, this.quickRandom(), temperOf(occupant));
+      this.pause(this.thinkingTime(hand, action), () => {
+        this.act(action);
+        // What it says is the same with aces and with nothing, so it gives nothing away.
+        const allIn = this.hand?.players.find((p) => p.seat === hand.toAct)?.lastAction?.label === 'all in';
+        if (allIn && this.chance(TALKS.allIn)) this.say(hand.toAct!, 'allIn', 500);
+      });
       return;
     }
     this.waitFor(occupant, this.turn.endsAt);
@@ -577,9 +678,34 @@ export class Table {
       if (occupant.leaving) this.gone.set(occupant.id, player.stack);
     }
     this.save();
+    const winner = this.loneWinner === null ? null : this.seats[this.loneWinner];
+    const asked = winner?.kind === 'human' && !winner.leaving && !winner.away && this.listeners.has(winner.id);
+    this.pause(winner === null ? PAUSE.showdown : asked ? PAUSE.choice : PAUSE.foldWin, () => this.nextHand());
     this.publish();
-    this.botReacts(hand);
-    this.pause(hand.result?.shown.length ? PAUSE.showdown : PAUSE.foldWin, () => this.nextHand());
+    if (winner === null) this.botReacts(hand);
+    else if (winner?.kind === 'bot') this.botShows(hand, this.loneWinner!);
+  }
+
+  /** After taking a pot worth talking about, some bots cannot keep to themselves how they did it. */
+  private botShows(hand: HandState, seat: number): void {
+    const bot = this.seats[seat];
+    const temper = bot && temperOf(bot);
+    const won = hand.result!.payouts[0]!.amount;
+    if (!temper || won < hand.bigBlind * 6) return;
+    const { hole } = playerAt(hand, seat);
+    const weak = hand.board.length === 0
+      ? handPercentile(hole) > 0.5
+      : categoryOf(evaluate([...hole, ...hand.board])) === categoryOf(evaluate(hand.board));
+    const moment = weak ? 'bluff' : 'proof';
+    if (!this.chance(SHOWS[temper][moment])) {
+      if (this.chance(TALKS.steal)) this.say(seat, 'steal', 1200);
+      return;
+    }
+    this.pause(PAUSE.hesitate, () => {
+      this.pause(PAUSE.bared, () => this.nextHand());
+      this.bare([0, 1]);
+      this.say(seat, moment, 700);
+    });
   }
 
   /** Adds a hand to the results of the people in it. Has to run before their stacks are updated. */
@@ -595,16 +721,18 @@ export class Table {
   /** After a big showdown, a bot at the table sometimes has something to say about it. */
   private botReacts(hand: HandState): void {
     const won = hand.result?.payouts.reduce((sum, p) => sum + p.amount, 0) ?? 0;
-    if (!hand.result?.shown.length || won < hand.bigBlind * 20 || this.hooks.randomInt(100) >= 45) return;
+    if (!hand.result?.shown.length || won < hand.bigBlind * 20 || !this.chance(TALKS.showdown)) return;
     const bots = hand.players.flatMap(({ seat }) => (this.seats[seat]?.kind === 'bot' && !this.seats[seat].leaving ? [seat] : []));
     const seat = bots[this.hooks.randomInt(Math.max(1, bots.length))];
     if (seat === undefined) return;
     const player = hand.players.find((p) => p.seat === seat);
     const wonIt = hand.result.payouts.some((p) => p.seat === seat);
     const lostIt = !wonIt && player !== undefined && !player.folded;
+    const delay = ms(PACE.payWinner) + 1200;
+    if (this.chance(65)) { this.say(seat, wonIt ? 'win' : lostIt ? 'lose' : 'watch', delay); return; }
     const options: Reaction[] = wonIt ? ['😎', '🔥', '😂'] : lostIt ? ['😭', 'So close', '😮'] : ['👏', 'Nice hand', '😮'];
     const reaction = options[this.hooks.randomInt(options.length)]!;
-    setTimeout(() => this.showReaction(seat, reaction), (ms(PACE.payWinner) + 1200) * this.hooks.pace);
+    setTimeout(() => this.showReaction(seat, reaction), delay * this.hooks.pace);
   }
 
   // --- What people see ------------------------------------------------------
@@ -629,6 +757,22 @@ export class Table {
     return left.length < seated.length && (left.length < 2 || left.every((o) => o.kind === 'bot'));
   }
 
+  /**
+   * Everyone's chances once nobody can bet any more and all hands are face up. They come from nothing but the cards
+   * that everyone sees by then, and nobody can do anything with them. With the last card on the table there is
+   * nothing left to guess.
+   */
+  private chances(hand: HandState): ReadonlyMap<number, number> | null {
+    const board = hand.board.length;
+    if (!isRunout(hand) || board === 5) return null;
+    if (this.odds?.hand !== this.handNumber || this.odds.board !== board) {
+      const open = hand.players.filter((p) => !p.folded);
+      const chances = winChances(open.map((p) => p.hole), hand.board, this.quickRandom());
+      this.odds = { hand: this.handNumber, board, chances: new Map(open.map((p, i) => [p.seat, percent(chances[i]!)])) };
+    }
+    return this.odds.chances;
+  }
+
   /** Builds the table as one person sees it. Cards they may not see are never included. */
   private viewFor(userId: string): TableView {
     const { hand } = this;
@@ -637,16 +781,22 @@ export class Table {
     const me = hand?.players.find((p) => p.seat === seat);
     const faceUp = hand ? isRunout(hand) || Boolean(hand.result?.shown.length) : false;
     const pots = hand && hand.phase !== 'complete' ? collectedPots(hand) : [];
+    const odds = hand && this.chances(hand);
+    const lone = this.loneWinner;
+    const choosing = lone !== null && lone === seat && !occupant?.away && this.bared.length < 2 && this.next;
+    const remainingMs = choosing ? Math.max(0, choosing.at - this.now()) : 0;
 
     const seats = this.seats.map((o, at): SeatView | null => {
       if (!o) return null;
       const player = hand?.players.find((p) => p.seat === at);
       const visible = at === seat || (faceUp && !player?.folded);
+      const cards = player?.hole.map((card, i) => (visible || (at === lone && this.bared.includes(i)) ? card : null));
       return {
         seat: at,
         name: o.name,
         kind: o.kind,
         level: o.level,
+        temper: temperOf(o),
         isHost: o.id === this.hostId,
         connected: o.kind === 'bot' || this.listeners.has(o.id),
         away: o.away || o.leaving,
@@ -657,7 +807,8 @@ export class Table {
               folded: player.folded,
               allIn: player.allIn,
               lastAction: player.lastAction,
-              cards: player.folded && at !== seat ? [] : visible ? [...player.hole] : [null, null],
+              cards: player.folded && at !== seat ? [] : cards!,
+              odds: odds?.get(at) ?? null,
             }
           : null,
       };
@@ -668,6 +819,10 @@ export class Table {
       phase: this.phase,
       paused: this.pausedAt !== null,
       settings: this.settings,
+      blinds: {
+        small: this.blinds.small,
+        upIn: this.settings.rising ? this.blinds.since + HANDS_PER_BLIND - Math.max(1, this.handNumber) : null,
+      },
       venue: this.venue,
       movedBy: this.lastMove && this.lastMove.by !== userId ? this.lastMove.name : null,
       seats,
@@ -687,6 +842,7 @@ export class Table {
         },
         runout: isRunout(hand),
         result: hand.result,
+        bared: this.bared,
       },
       watching: this.waiting.length,
       you: {
@@ -698,6 +854,7 @@ export class Table {
         out: occupant?.stack === 0 && (!me || hand?.phase === 'complete'),
         holding: me && hand && !me.folded ? describeHand(me.hole, hand.board) : null,
         legal: hand && this.turn && hand.toAct === seat ? legalActions(hand) : null,
+        show: choosing ? { remainingMs, totalMs: Math.max(remainingMs, PAUSE.choice * this.hooks.pace) } : null,
       },
     };
   }
@@ -728,6 +885,7 @@ export class Table {
     return {
       id: this.id,
       settings: this.settings,
+      blinds: { ...this.blinds },
       venue: this.venue,
       hostId: this.absentHostId ?? this.hostId,
       started: this.started,
@@ -774,11 +932,15 @@ export class Table {
 
   private bot(level: BotLevel): Occupant {
     const taken = new Set(this.seats.map((o) => o?.name));
-    const free = BOT_NAMES.filter((name) => !taken.has(name));
+    const free = Object.keys(BOTS).filter((name) => !taken.has(name));
     // A bot that lost and was sent away should not seem to walk back in with new chips.
     const strangers = free.filter((name) => !this.gone.has(`bot:${name}`));
     const names = strangers.length > 0 ? strangers : free;
-    const name = names[this.hooks.randomInt(names.length)]!;
+    // Different characters make a better evening, so the rarest kind at this table comes first.
+    const seated = (temper: Temper): number => this.seats.filter((o) => o && temperOf(o) === temper).length;
+    const fewest = Math.min(...TEMPERS.filter((temper) => names.some((name) => BOTS[name] === temper)).map(seated));
+    const wanted = names.filter((name) => seated(BOTS[name]!) === fewest);
+    const name = wanted[this.hooks.randomInt(wanted.length)]!;
     return {
       id: `bot:${name}`, name, kind: 'bot', level,
       stack: this.settings.startingChips, away: false, missedTurns: 0, leaving: false,
