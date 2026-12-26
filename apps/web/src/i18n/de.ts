@@ -143,7 +143,7 @@ export const de: typeof en = {
   collection: 'Sammlung',
   collectionHint: 'Du bekommst Gold für jede Hand, die du gewinnst. Am meisten bringen große Pots, Rauswürfe und Erfolge.',
   goldAmount: (amount) => `${number.format(amount)} Gold`,
-  yourLook: 'Dein Aussehen',
+  yourLook: 'Dein Look',
   tabs: { mask: 'Figuren', back: 'Kartenrücken', cloth: 'Tische', feats: 'Erfolge' },
   itemHint: {
     mask: 'So sehen dich alle am Tisch.',
