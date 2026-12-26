@@ -1,11 +1,12 @@
 import { parseCards } from '@poker/engine';
-import type { TableSettings } from '@poker/protocol';
+import type { Account, TableSettings } from '@poker/protocol';
 import { type ReactNode, startTransition, useOptimistic, useState } from 'react';
 import { useText } from '../i18n/index.ts';
 import { ask } from '../lib/connection.ts';
 import { updateSettings, useSettings } from '../lib/settings.ts';
 import { MiniCard } from '../scene/Card.tsx';
-import { Dialog, messageOf, Problem, RisingBlinds, Slider, Toggle, TurnTimer } from './bits.tsx';
+import { Portrait } from '../scene/Portrait.tsx';
+import { Button, Dialog, Gold, messageOf, Problem, RisingBlinds, Slider, Toggle, TurnTimer } from './bits.tsx';
 
 const SAMPLE = parseCards('As Kh Qc Jd');
 
@@ -34,6 +35,18 @@ export function SettingsDialog({ onClose, children }: { onClose: () => void; chi
         onChange={(on) => updateSettings({ motion: on ? 'calm' : 'full' })}
       />
     </Dialog>
+  );
+}
+
+/** The way to the collection for someone who is already playing. */
+export function YourLook({ account, onOpen }: { account: Account; onOpen: () => void }) {
+  const t = useText();
+  return (
+    <div className="your-look">
+      <Portrait mask={account.look.mask} />
+      <span><strong>{t.yourLook}</strong><Gold amount={account.gold} /></span>
+      <Button look="line" onClick={onOpen}>{t.collection}</Button>
+    </div>
   );
 }
 

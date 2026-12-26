@@ -1,15 +1,16 @@
 import {
-  type Action, advance, applyAction, type BotLevel, botView, categoryOf, collectBets, collectedPots, createDeck, decide, describeHand,
-  evaluate, Habits, handPercentile, type HandState, IllegalActionError, isRunout, legalActions, playerAt, potTotal, type Random,
-  type RandomInt, seededRandom, shuffle, startHand, type Temper, TEMPERS, winChances,
+  type Action, advance, applyAction, type BotLevel, botView, collectBets, collectedPots, createDeck, decide, describeHand, Habits,
+  type HandState, IllegalActionError, isRunout, legalActions, playerAt, potTotal, type Random, type RandomInt, seededRandom, shuffle,
+  startHand, type Temper, winChances,
 } from '@poker/engine';
 import {
-  HANDS_PER_BLIND, MAX_WAITING, nextBlind, type OpenTable, type Quip, type Reaction, SEAT_COUNT, SEATING_ORDER, type SeatView,
-  type TableSettings, type TableView, type Venue,
+  BOT_NAMES, type BotName, BOTS, type Earned, type Feat, HANDS_PER_BLIND, LAST_STANDING, type Look, lookOf, MAX_WAITING, nextBlind, nextBot,
+  type OpenTable, type Quip, type Reaction, SEAT_COUNT, SEATING_ORDER, type SeatView, type TableSettings, type TableView, type Venue,
 } from '@poker/protocol';
 import { problems } from '@poker/protocol/messages';
 import { dealt, PACE } from '@poker/protocol/pace';
 import type { HandRecord, User } from './accounts.ts';
+import { isBluff, rewardFor } from './rewards.ts';
 
 interface Occupant {
   /** The account id for people, a made-up id for bots. */
@@ -17,6 +18,7 @@ interface Occupant {
   name: string;
   kind: 'human' | 'bot';
   level: BotLevel | null;
+  look: Look;
   /** Chips between hands. During a hand the hand itself holds the live number. */
   stack: number;
   away: boolean;
@@ -38,7 +40,7 @@ export interface TableSnapshot {
   venue?: Venue;
   button: number | null;
   handNumber: number;
-  seats: (Pick<Occupant, 'id' | 'name' | 'kind' | 'level' | 'stack' | 'away'> | null)[];
+  seats: (Pick<Occupant, 'id' | 'name' | 'kind' | 'level' | 'stack' | 'away'> & { look?: Partial<Record<keyof Look, string>> } | null)[];
   /** Chips of everyone who left, by id. Tables stored by older versions do not have it. */
   gone?: Record<string, number>;
 }
@@ -49,6 +51,8 @@ export interface TableHooks {
   pace: number;
   save: (snapshot: TableSnapshot) => void;
   handFinished: (records: HandRecord[]) => void;
+  /** Someone did something worth celebrating outside of the cards that were played. */
+  feat: (userId: string, feat: Feat) => void;
   /** Called once the last person has left. */
   empty: () => void;
 }
@@ -61,17 +65,15 @@ export interface Listener {
   state: (view: TableView) => void;
   reaction: (event: { seat: number; reaction: Reaction }) => void;
   quip: (event: { seat: number; quip: Quip }) => void;
+  earned: (earned: Earned) => void;
   /** This person has no seat any more, for the given reason. Nothing else follows. */
   closed: (reason: string) => void;
 }
 
-/** The bots and what they are like. Whoever meets one again at another table knows what to expect. */
-const BOTS: Readonly<Record<string, Temper>> = {
-  Dusty: 'reckless', Marfa: 'bluffer', Juniper: 'patient', Colt: 'reckless', Sage: 'patient', Waylon: 'bluffer', Odessa: 'bluffer',
-  Boone: 'reckless', Tex: 'reckless', Willa: 'patient', Abilene: 'patient', Hank: 'patient', Pecos: 'reckless', Loretta: 'bluffer',
-};
-
-const temperOf = ({ kind, name }: Occupant): Temper | null => (kind === 'bot' ? (BOTS[name] ?? null) : null);
+/** A stored table can have a bot that is not in the list any more. */
+const botOf = (name: string) => (Object.hasOwn(BOTS, name) ? BOTS[name as BotName] : null);
+const temperOf = ({ kind, name }: Occupant): Temper | null => (kind === 'bot' ? (botOf(name)?.temper ?? null) : null);
+const botLook = (name: string): Look => lookOf(name, { mask: botOf(name)?.mask });
 
 const ms = (seconds: number): number => Math.round(seconds * 1000);
 
@@ -146,6 +148,8 @@ export class Table {
   private bared: number[] = [];
   /** The chances of everyone who is all in, for the board they were worked out on. */
   private odds: { hand: number; board: number; chances: ReadonlyMap<number, number> } | null = null;
+  /** The worst chance everyone had in this hand while they were all in. */
+  private readonly worst = new Map<number, number>();
   /** What bots have noticed about how everyone plays. */
   private readonly habits = new Habits();
   private turn: { id: number; endsAt: number; totalMs: number } | null = null;
@@ -171,14 +175,16 @@ export class Table {
     this.pausedAt = snapshot.paused ? Date.now() : null;
     this.button = snapshot.button;
     this.handNumber = snapshot.handNumber;
-    this.seats = snapshot.seats.map((s) => s && { ...s, missedTurns: 0, leaving: false });
+    this.seats = snapshot.seats.map((s) => s && { ...s, look: s.kind === 'bot' ? botLook(s.name) : lookOf(s.id, s.look), missedTurns: 0, leaving: false });
     this.gone = new Map(Object.entries(snapshot.gone ?? {}));
     // Whoever was only waiting for a seat is not stored, and a table without a host could never go on.
     const people = snapshot.seats.flatMap((s) => (s?.kind === 'human' ? [s.id] : []));
     this.hostId = people.find((id) => id === snapshot.hostId) ?? people[0] ?? null;
   }
 
-  static create(id: string, host: User, settings: TableSettings, bots: readonly BotLevel[], hooks: TableHooks, venue: Venue = 'saloon'): Table {
+  static create(
+    id: string, host: User, settings: TableSettings, bots: readonly BotLevel[], hooks: TableHooks, venue: Venue = 'saloon', names: readonly BotName[] = [],
+  ): Table {
     const table = new Table(
       {
         id, settings, venue, hostId: null, started: false, button: null, handNumber: 0,
@@ -191,7 +197,7 @@ export class Table {
     // Seat opponents in pairs. With an odd count one sits directly opposite the host.
     const order = bots.length % 2 === 1 ? SEATING_ORDER.slice(1) : [3, 5, 1, 7, 2, 6];
     bots.forEach((level, i) => {
-      table.seats[order[i]!] = table.bot(level);
+      table.seats[order[i]!] = table.bot(level, names[i]);
     });
     table.save();
     return table;
@@ -255,6 +261,7 @@ export class Table {
     const present = this.find(user.id);
     if (present) {
       present.leaving = false;
+      present.look = lookOf(user.id, user.look);
       this.gone.delete(user.id);
       return;
     }
@@ -428,6 +435,8 @@ export class Table {
     const seat = this.loneWinner;
     if (seat === null || this.seats[seat]?.id !== userId || handNumber !== this.handNumber || !this.next) throw new TableError(problems.tooLate);
     this.bare(cards);
+    const { hand } = this;
+    if (hand && this.bared.length === 2 && isBluff(playerAt(hand, seat).hole, hand.board)) this.hooks.feat(userId, 'bluff');
   }
 
   /** Turns over cards of the winner and gives everyone time to look at them. */
@@ -449,6 +458,20 @@ export class Table {
     const seat = this.seats.findIndex((o) => o?.id === userId);
     if (seat < 0) throw new TableError(problems.sit);
     this.showReaction(seat, reaction);
+  }
+
+  /** Shows someone in what they have just put on. */
+  dress(user: User): void {
+    const occupant = this.find(user.id);
+    if (!occupant) return;
+    occupant.look = lookOf(user.id, user.look);
+    this.save();
+    this.publish();
+  }
+
+  /** Tells someone what they got for a hand, in every window they have open here. */
+  tellEarned(userId: string, earned: Earned): void {
+    for (const listener of this.listeners.get(userId) ?? []) listener.earned(earned);
   }
 
   private showReaction(seat: number, reaction: Reaction): void {
@@ -553,6 +576,7 @@ export class Table {
     this.hand = null;
     this.turn = null;
     this.bared = [];
+    this.worst.clear();
     this.tidy();
     this.save();
 
@@ -693,10 +717,7 @@ export class Table {
     const won = hand.result!.payouts[0]!.amount;
     if (!temper || won < hand.bigBlind * 6) return;
     const { hole } = playerAt(hand, seat);
-    const weak = hand.board.length === 0
-      ? handPercentile(hole) > 0.5
-      : categoryOf(evaluate([...hole, ...hand.board])) === categoryOf(evaluate(hand.board));
-    const moment = weak ? 'bluff' : 'proof';
+    const moment = isBluff(hole, hand.board) ? 'bluff' : 'proof';
     if (!this.chance(SHOWS[temper][moment])) {
       if (this.chance(TALKS.steal)) this.say(seat, 'steal', 1200);
       return;
@@ -714,8 +735,21 @@ export class Table {
       const occupant = this.seats[seat];
       if (occupant?.kind !== 'human') return [];
       const payout = hand.result?.payouts.find((p) => p.seat === seat)?.amount ?? 0;
-      return [{ userId: occupant.id, won: payout > 0, payout, net: stack - occupant.stack }];
+      const { gold, feats } = rewardFor(hand, seat, this.worst.get(seat) ?? null);
+      const beaten = this.beatenBy(hand, seat);
+      if (beaten >= LAST_STANDING) feats.push('lastStanding');
+      if (beaten >= SEAT_COUNT - 1) feats.push('fullTable');
+      return [{ userId: occupant.id, won: payout > 0, payout, net: stack - occupant.stack, gold, feats }];
     }));
+  }
+
+  /** How many others have lost everything by the end of this hand, if that makes this player the winner of the game. */
+  private beatenBy(hand: HandState, winner: number): number {
+    const others = this.seats.flatMap((o, seat) => (o && !o.leaving && seat !== winner ? [hand.players.find((p) => p.seat === seat)?.stack ?? o.stack] : []));
+    const left = [...others, ...this.waiting.map((o) => o.stack)].some((stack) => stack > 0);
+    if (left || !hand.result || playerAt(hand, winner).stack === 0) return 0;
+    // Whoever went home after losing everything counts as well, but not those who left with chips.
+    return others.length + [...this.gone.values()].filter((stack) => stack === 0).length;
   }
 
   /** After a big showdown, a bot at the table sometimes has something to say about it. */
@@ -769,6 +803,7 @@ export class Table {
       const open = hand.players.filter((p) => !p.folded);
       const chances = winChances(open.map((p) => p.hole), hand.board, this.quickRandom());
       this.odds = { hand: this.handNumber, board, chances: new Map(open.map((p, i) => [p.seat, percent(chances[i]!)])) };
+      for (const [seat, chance] of this.odds.chances) this.worst.set(seat, Math.min(chance, this.worst.get(seat) ?? 100));
     }
     return this.odds.chances;
   }
@@ -797,6 +832,8 @@ export class Table {
         kind: o.kind,
         level: o.level,
         temper: temperOf(o),
+        mask: o.look.mask,
+        back: o.look.back,
         isHost: o.id === this.hostId,
         connected: o.kind === 'bot' || this.listeners.has(o.id),
         away: o.away || o.leaving,
@@ -824,6 +861,7 @@ export class Table {
         upIn: this.settings.rising ? this.blinds.since + HANDS_PER_BLIND - Math.max(1, this.handNumber) : null,
       },
       venue: this.venue,
+      cloth: this.find(this.absentHostId ?? this.hostId ?? '')?.look.cloth ?? 'scene',
       movedBy: this.lastMove && this.lastMove.by !== userId ? this.lastMove.name : null,
       seats,
       hand: hand && {
@@ -894,7 +932,12 @@ export class Table {
       handNumber: this.handNumber,
       seats: this.seats.map((o) =>
         // Whoever only missed their turns is back as soon as they connect again.
-        o && !o.leaving ? { id: o.id, name: o.name, kind: o.kind, level: o.level, stack: o.stack, away: o.away && o.missedTurns === 0 } : null,
+        o && !o.leaving
+          ? {
+              id: o.id, name: o.name, kind: o.kind, level: o.level, stack: o.stack, away: o.away && o.missedTurns === 0,
+              ...(o.kind === 'human' && { look: { ...o.look } }),
+            }
+          : null,
       ),
       gone: Object.fromEntries([...this.gone, ...this.waiting.map((o) => [o.id, o.stack] as const)]),
     };
@@ -925,24 +968,20 @@ export class Table {
 
   private person(user: User): Occupant {
     return {
-      id: user.id, name: user.username, kind: 'human', level: null, stack: this.settings.startingChips,
+      id: user.id, name: user.username, kind: 'human', level: null, look: lookOf(user.id, user.look), stack: this.settings.startingChips,
       away: false, missedTurns: 0, leaving: false,
     };
   }
 
-  private bot(level: BotLevel): Occupant {
-    const taken = new Set(this.seats.map((o) => o?.name));
-    const free = Object.keys(BOTS).filter((name) => !taken.has(name));
+  /** @param wanted Who it should be. If they already sit here, somebody else comes. */
+  private bot(level: BotLevel, wanted?: BotName): Occupant {
+    const seated = this.seats.flatMap((o) => (o?.kind === 'bot' ? [o.name as BotName] : []));
+    const free = BOT_NAMES.filter((name) => !seated.includes(name));
     // A bot that lost and was sent away should not seem to walk back in with new chips.
     const strangers = free.filter((name) => !this.gone.has(`bot:${name}`));
-    const names = strangers.length > 0 ? strangers : free;
-    // Different characters make a better evening, so the rarest kind at this table comes first.
-    const seated = (temper: Temper): number => this.seats.filter((o) => o && temperOf(o) === temper).length;
-    const fewest = Math.min(...TEMPERS.filter((temper) => names.some((name) => BOTS[name] === temper)).map(seated));
-    const wanted = names.filter((name) => seated(BOTS[name]!) === fewest);
-    const name = wanted[this.hooks.randomInt(wanted.length)]!;
+    const name = wanted && free.includes(wanted) ? wanted : nextBot(strangers.length > 0 ? strangers : free, seated, this.hooks.randomInt);
     return {
-      id: `bot:${name}`, name, kind: 'bot', level,
+      id: `bot:${name}`, name, kind: 'bot', level, look: botLook(name),
       stack: this.settings.startingChips, away: false, missedTurns: 0, leaving: false,
     };
   }

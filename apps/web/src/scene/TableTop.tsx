@@ -1,9 +1,11 @@
 import type { Venue } from '@poker/protocol';
+import type { Cloth } from '@poker/protocol/collection';
 import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { EMBLEMS } from './emblems.ts';
 import { CARD_RATIO, type Layout } from './layout.ts';
 import { drawRail } from './rail.ts';
-import { LOOKS, type Look, pictureOf, prepare } from './venues.ts';
+import { type Look, pictureOf, prepare } from './venues.ts';
+import { dressed } from './wardrobe.ts';
 
 /** How much the table stands out from the floor: the height of its side, as a share of the rail. */
 const SIDE = 0.62;
@@ -110,7 +112,7 @@ function drawTable(context: CanvasRenderingContext2D, layout: Layout, look: Look
 function middle(cloth: CanvasRenderingContext2D, wide: number, high: number): void {
   cloth.beginPath();
   cloth.ellipse(0, 0, wide * 0.376, high * 0.376, 0, 0, Math.PI * 2);
-  cloth.rect(wide * -0.46, high * -0.06, wide * 0.92, high * 0.12);
+  cloth.rect(wide * -0.45, high * -0.06, wide * 0.9, high * 0.12);
 }
 
 /**
@@ -161,43 +163,58 @@ function drawThread(context: CanvasRenderingContext2D, { table: { x, y, rx, ry }
   context.restore();
 }
 
+/** Leaves the old cloth on the table for a moment, and it fades away above the new one. */
+function liftOff(table: HTMLCanvasElement): void {
+  const old = table.cloneNode() as HTMLCanvasElement;
+  old.getContext('2d')?.drawImage(table, 0, 0);
+  old.classList.add('table-old');
+  old.addEventListener('animationend', () => old.remove());
+  table.after(old);
+}
+
 /** The table itself. The playing surface and the rail share the same ellipse as the seats. */
-export const TableTop = memo(function TableTop({ venue, layout, empty }: { venue: Venue; layout: Layout; empty: boolean }) {
+export const TableTop = memo(function TableTop({ venue, cloth, layout, empty, still }: { venue: Venue; cloth: Cloth; layout: Layout; empty: boolean; still: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const look = LOOKS[venue];
-  const [ready, setReady] = useState(() => pictureOf(look.thread) !== null);
-  const drawn = useRef<{ layout: Layout; empty: boolean }>(null);
+  const wanted = dressed(venue, cloth);
+  // Another cloth only comes onto the table once its picture is there.
+  const [look, setLook] = useState(wanted);
+  const [ready, setReady] = useState(() => pictureOf(wanted.thread) !== null);
+  const drawn = useRef<{ look: Look; layout: Layout; empty: boolean; ready: boolean }>(null);
 
   useLayoutEffect(() => {
-    if (ready) return;
+    if (ready && look === wanted) return;
     let current = true;
-    void prepare(venue).then(() => {
-      if (current) setReady(true);
+    void prepare(wanted).then(() => {
+      if (!current) return;
+      setLook(wanted);
+      setReady(true);
     });
     return () => {
       current = false;
     };
-  }, [venue, ready]);
+  }, [wanted, look, ready]);
 
   useLayoutEffect(() => {
     const element = canvas.current;
     const context = element?.getContext('2d');
     if (!element || !context) return;
     const draw = () => {
+      if (!still && drawn.current?.ready && drawn.current.look !== look) liftOff(element);
       // The fine lines of the rail need more than one dot per pixel, unless the window is huge.
       const ratio = Math.min(2, Math.max(window.devicePixelRatio || 1, 3840 / layout.width));
       element.width = layout.width * ratio;
       element.height = layout.height * ratio;
       drawTable(context, layout, look, EMBLEMS[venue], empty, ratio);
-      drawn.current = { layout, empty };
+      drawn.current = { look, layout, empty, ready };
     };
     // While someone drags the window, the last picture stretches along. It is drawn again once the window rests.
-    if (drawn.current && drawn.current.layout !== layout && drawn.current.empty === empty) {
+    const last = drawn.current;
+    if (last && last.layout !== layout && last.empty === empty && last.look === look && last.ready === ready) {
       const rest = setTimeout(draw, REST_MS);
       return () => clearTimeout(rest);
     }
     draw();
-  }, [venue, look, layout, empty, ready]);
+  }, [venue, look, layout, empty, ready, still]);
 
   return <canvas ref={canvas} className="table-top" style={{ width: layout.width, height: layout.height }} aria-hidden />;
 });

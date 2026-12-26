@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import type { CreateTable, OpenTable } from '@poker/protocol';
+import type { CreateTable, Earned, OpenTable } from '@poker/protocol';
 import { problems } from '@poker/protocol/messages';
 import { api } from '../convex/_generated/api.js';
 import type { Accounts, User } from './accounts.ts';
@@ -40,9 +40,9 @@ export class Tables {
       id = Array.from({ length: ID_LENGTH }, () => ID_ALPHABET[randomInt(ID_ALPHABET.length)]).join('');
     } while (this.live.has(id));
 
-    const { bots, startNow, venue, ...settings } = input;
+    const { bots, names, startNow, venue, ...settings } = input;
     if (startNow && bots.length === 0) throw new TableError(problems.noBot);
-    const table = Table.create(id, host, settings, bots, this.hooks(id), venue);
+    const table = Table.create(id, host, settings, bots, this.hooks(id), venue, names);
     if (startNow) table.start(host.id);
     this.live.set(id, table);
     return table;
@@ -80,12 +80,22 @@ export class Tables {
       randomInt: (max) => randomInt(max),
       pace: this.pace,
       save: (state) => this.write(id, () => this.db.mutation(api.tables.save, { code: id, state })),
-      handFinished: (records) => this.write(id, () => this.accounts.recordHands(records)),
+      handFinished: (records) => this.write(id, async () => this.tellEarned(id, await this.accounts.recordHands(records))),
+      feat: (userId, feat) => this.write(id, async () => this.tellEarned(id, await this.accounts.recordFeat(userId, feat))),
       empty: () => {
         this.live.delete(id);
         this.write(id, () => this.db.mutation(api.tables.remove, { code: id }));
       },
     };
+  }
+
+  private tellEarned(id: string, earned: ReadonlyMap<string, Earned>): void {
+    for (const [userId, reward] of earned) this.live.get(id)?.tellEarned(userId, reward);
+  }
+
+  /** Someone put on something else, and everyone at their tables should see it. */
+  dress(user: User): void {
+    for (const table of this.live.values()) table.dress(user);
   }
 
   /** Resolves once everything that happened at a table so far is in the database. */

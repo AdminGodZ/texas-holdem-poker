@@ -6,7 +6,7 @@
   overflow: hidden auto;
   overscroll-behavior: contain;
 }
-.home-corner, .profile {
+.home-corner, .home-you {
   position: fixed;
   z-index: 3;
   top: clamp(14px, 2.8vh, 36px);
@@ -15,8 +15,12 @@
   gap: .68em;
 }
 .home-corner { right: 2vw; }
+.home-you { left: 2vw; }
 .profile {
-  left: 2vw;
+  display: flex;
+  align-items: center;
+  gap: .68em;
+  min-height: 54px;
   padding: 5px 18px 5px 5px;
   background: rgb(22 16 14 / 0.84);
   border: 1px solid var(--brass);
@@ -26,6 +30,7 @@
   cursor: pointer;
 }
 .profile .icon { rotate: -90deg; font-size: .75em; color: var(--gold); }
+.purse { gap: .8em; padding: 5px 20px; }
 .profile:hover { border-color: var(--gold); }
 /* The screen owns the centerline. Zooming an individual panel leaves it in place. */
 .home-page {
@@ -140,13 +145,13 @@
 /* A phone held sideways has room for the logo and the buttons, but not for a greeting as well. */
 @media (max-height: 460px) and (min-aspect-ratio: 1/1) {
   .home { --sign: min(38vw, 50vh); }
-  .home-corner, .profile { top: 8px; }
+  .home-corner, .home-you { top: 8px; }
   .profile { padding-block: 3px; }
   .home-column[data-page='menu'] { padding-top: 62px; }
   .home-intro { height: 10px; margin: 0; visibility: hidden; }
 }
 @media (min-width: 1700px) and (min-height: 940px) {
-  .home-column:not([data-page='menu']), .home-corner, .profile { zoom: 1.2; }
+  .home-column:not([data-page='menu']), .home-corner, .home-you { zoom: 1.2; }
 }
 @media (max-aspect-ratio: 1/1) {
   .home { --centre: 50vw; --sign: min(70vw, 58vh); background: #03131bb3; }
@@ -154,8 +159,12 @@
 }
 /* On a phone your picture is enough next to the other buttons. The greeting has your name. */
 @media (max-width: 560px) {
-  .profile { padding: 4px; }
-  .profile > :is(span:last-of-type, .icon) { display: none; }
+  .profile:not(.purse) { padding: 4px; }
+  .profile:not(.purse) > :is(span:last-of-type, .icon), .purse > span:first-child { display: none; }
+  .profile { min-height: 50px; }
+  .purse { padding: 4px 14px; }
+  /* The gold needs the room. The language is in the settings as well. */
+  .home:has(.home-you) .language { display: none; }
 }
 
 /* Opponents are picked by face: everyone up to the one you point at sits down. */
@@ -172,6 +181,7 @@
 .faces input:focus-visible + * { outline: 2.5px solid #ffd890; outline-offset: 2px; }
 .faces .nobody { display: grid; place-items: center; width: 100%; max-width: 58px; aspect-ratio: 1; border: 1.5px dashed #e9b76566; border-radius: 50%; color: var(--muted); transition: border-color .25s, color .25s; }
 .faces input:checked + .nobody { border-color: var(--gold); color: var(--gold); }
+.faces > p { margin: 10px 0 0; min-height: 2.8em; color: var(--muted); font-size: 15px; line-height: 1.35; text-wrap: pretty; }
 .rules { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 .rules > p { display: flex; align-items: center; justify-content: space-between; gap: 16px; color: var(--muted); font-size: 15px; line-height: 1.35; }
 .rules > p .button { min-height: 36px; padding: 0 14px; font-size: 15px; }

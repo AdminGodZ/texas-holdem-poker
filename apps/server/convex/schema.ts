@@ -1,6 +1,9 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 
+/** What someone picked out of the collection. The game server knows what these names mean. */
+export const look = v.object({ mask: v.optional(v.string()), back: v.optional(v.string()), cloth: v.optional(v.string()) });
+
 /** What `Table.snapshot()` returns. */
 export const tableState = v.object({
   id: v.string(),
@@ -22,6 +25,7 @@ export const tableState = v.object({
         level: v.union(v.literal('easy'), v.literal('medium'), v.literal('hard'), v.null()),
         stack: v.number(),
         away: v.boolean(),
+        look: v.optional(look),
       }),
     ),
   ),
@@ -38,6 +42,11 @@ export default defineSchema({
     handsWon: v.number(),
     biggestPot: v.number(),
     netChips: v.number(),
+    /** Play money for looks. Missing until something is earned or bought, and then it starts with a present. */
+    gold: v.optional(v.number()),
+    owned: v.optional(v.array(v.string())),
+    feats: v.optional(v.array(v.string())),
+    look: v.optional(look),
   }).index('by_username_key', ['usernameKey']),
 
   sessions: defineTable({

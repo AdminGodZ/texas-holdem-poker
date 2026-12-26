@@ -1,8 +1,10 @@
 import { type ActionLabel, BOT_LEVELS, type BotLevel, type Card, type HandResult, type LegalActions, type Street, type Temper } from '@poker/engine';
 import { z } from 'zod';
+import { type Back, BOT_NAMES, type Cloth, type Feat, type Kind, KINDS, type Look, type Mask, wayTo } from './collection.ts';
 import { problems } from './messages.ts';
 import { type MOMENTS, REACTIONS, SEAT_COUNT, SMALL_BLINDS, STARTING_CHIPS, TURN_SECONDS, VENUES } from './options.ts';
 
+export * from './collection.ts';
 export * from './options.ts';
 export type Reaction = (typeof REACTIONS)[number];
 export type Venue = (typeof VENUES)[number];
@@ -46,6 +48,27 @@ export interface Account {
   username: string;
   createdAt: string;
   stats: PlayerStats;
+  gold: number;
+  /** What was bought, by `keyOf`. */
+  owned: string[];
+  feats: Feat[];
+  look: Look;
+}
+
+/** One thing out of the collection, to buy it or to put it on. */
+export const pickSchema = z
+  .object({ kind: z.enum(KINDS as [Kind, ...Kind[]]), item: z.string().max(40) })
+  .refine(({ kind, item }) => wayTo(kind, item) !== null, problems.invalidInput);
+export type CollectionPick = z.infer<typeof pickSchema>;
+
+/** What a hand was worth apart from chips, sent only to the person who earned it. */
+export interface Earned {
+  /** Everything together, also what comes with the feats. */
+  gold: number;
+  /** All the gold they have now. */
+  total: number;
+  /** Only those they had not done before. */
+  feats: Feat[];
 }
 
 // ---------------------------------------------------------------------------
@@ -56,6 +79,8 @@ const oneOf = <const T extends readonly [number, ...number[]]>(values: T) => z.l
 
 export const createTableSchema = z.object({
   bots: z.array(z.enum(BOT_LEVELS)).max(SEAT_COUNT - 1),
+  /** Who they are, in the same order. Without a name, the server picks somebody. */
+  names: z.array(z.enum(BOT_NAMES)).max(SEAT_COUNT - 1).optional(),
   startingChips: oneOf(STARTING_CHIPS),
   smallBlind: oneOf(SMALL_BLINDS),
   turnSeconds: oneOf(TURN_SECONDS),
@@ -96,7 +121,7 @@ export const pauseSchema = z.object({ paused: z.boolean() });
 export const awaySchema = z.object({ away: z.boolean() });
 export const reactSchema = z.object({ reaction: z.enum(REACTIONS) });
 
-export type TableSettings = Omit<CreateTable, 'bots' | 'startNow' | 'venue'>;
+export type TableSettings = Omit<CreateTable, 'bots' | 'names' | 'startNow' | 'venue'>;
 
 export interface SeatView {
   seat: number;
@@ -104,6 +129,9 @@ export interface SeatView {
   kind: 'human' | 'bot';
   level: BotLevel | null;
   temper: Temper | null;
+  mask: Mask;
+  /** The backs of this player's cards. */
+  back: Back;
   isHost: boolean;
   connected: boolean;
   away: boolean;
@@ -161,6 +189,8 @@ export interface TableView {
   };
   /** Where the table stands. Anyone at the table can move it, and everyone moves along. */
   venue: Venue;
+  /** What lies on the table. It belongs to the host. */
+  cloth: Cloth;
   /** Who moved it there, unless that was you or nobody has moved it yet. */
   movedBy: string | null;
   seats: (SeatView | null)[];
@@ -220,4 +250,6 @@ export interface ServerToClientEvents {
   'table:reaction': (event: { seat: number; reaction: Reaction }) => void;
   'table:quip': (event: { seat: number; quip: Quip }) => void;
   'table:closed': (message: string) => void;
+  /** You earned gold with the hand that just ended. */
+  earned: (earned: Earned) => void;
 }

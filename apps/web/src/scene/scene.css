@@ -40,6 +40,8 @@
 .scene[data-storm] .table-zoom { transform: scale(1.014); transition-duration: 4s; }
 .table-top, .chips, .cards-layer { isolation: isolate; top: 0; left: 0; }
 .table-top { display: block; }
+.table-old { animation: cloth-off .9s ease-in-out forwards; }
+@keyframes cloth-off { to { opacity: 0; } }
 /* A lamp above the table. It is one soft blot of light that is only ever moved, never redrawn. */
 .lamp { inset: 0; mix-blend-mode: soft-light; }
 .lamp > div {
@@ -67,8 +69,7 @@
   border-radius: 50%;
   /* Set into the frame, with the light of the lamps falling in from above. */
   box-shadow: inset 0 0 0 1.5px #0b0705, inset 0 3px 6px #0007, inset 0 -8px 14px #0006;
-  background: url('./art/players.webp') no-repeat;
-  background-size: 400% 200%;
+  background: #0b0705 center / cover no-repeat;
 }
 
 /* Cards */
@@ -162,6 +163,8 @@
 }
 .card-reverse { transform: rotateY(180deg); }
 .card-side svg { display: block; width: 100%; height: 100%; }
+/* Painted backs lie on the same paper as the printed ones, with the same margin all around. */
+.card-painted { display: block; width: 100%; height: 100%; padding: 4%; border-radius: 10% / 7.1%; }
 .card-rank { font: 830 54px 'Hanken Grotesk Variable', sans-serif; }
 .suit-spades, .suit-clubs { fill: #101b26; color: #101b26; }
 .suit-hearts, .suit-diamonds { fill: #cf2340; color: #cf2340; }

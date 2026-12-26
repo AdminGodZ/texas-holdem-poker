@@ -9,7 +9,8 @@ import { ask, closeSocket } from '../lib/connection.ts';
 import { navigate, readTableCode, tablePath } from '../lib/route.ts';
 import { updateSettings, useSettings } from '../lib/settings.ts';
 import { Portrait } from '../scene/Portrait.tsx';
-import { Button, Field, Icon, IconButton, type IconName, messageOf, Problem } from './bits.tsx';
+import { Button, Field, Gold, Icon, IconButton, type IconName, messageOf, Problem } from './bits.tsx';
+import { CollectionDialog } from './Collection.tsx';
 import { RankingsDialog } from './Rankings.tsx';
 import { LanguageSwitch, SettingsDialog } from './Settings.tsx';
 import { TableSetup } from './TableSetup.tsx';
@@ -31,7 +32,7 @@ export function Home({ account, onAccount, invited, notice, onRetry }: Props) {
   const t = useText();
   const { muted } = useSettings();
   const [page, setPage] = useState<Page>('menu');
-  const [dialog, setDialog] = useState<'settings' | 'rankings' | null>(null);
+  const [dialog, setDialog] = useState<'settings' | 'rankings' | 'collection' | null>(null);
   const go = (next: Page) => {
     audio.play('ui-open');
     setPage(next);
@@ -56,7 +57,7 @@ export function Home({ account, onAccount, invited, notice, onRetry }: Props) {
     }
   } else if (page === 'bots' || page === 'friends') content = <TableSetup key={page} friends={page === 'friends'} onBack={back} />;
   else if (page === 'join') content = <JoinTable onBack={back} />;
-  else if (page === 'account') content = <AccountPanel account={account} onAccount={onAccount} onBack={back} />;
+  else if (page === 'account') content = <AccountPanel account={account} onAccount={onAccount} onBack={back} onCollection={() => setDialog('collection')} />;
   else content = <MainMenu account={account} go={go} />;
 
   return (
@@ -78,9 +79,14 @@ export function Home({ account, onAccount, invited, notice, onRetry }: Props) {
             exit={{ opacity: 0, transition: { duration: 0.12, ease: 'easeIn' } }}
           >
             {account && page === 'menu' && (
-              <button type="button" aria-label={`${t.account}, ${account.username}`} className="profile" onClick={() => go('account')}>
-                <Portrait seat={0} /><span>{account.username}</span><Icon name="back" />
-              </button>
+              <div className="home-you">
+                <button type="button" aria-label={`${t.account}, ${account.username}`} className="profile" onClick={() => go('account')}>
+                  <Portrait mask={account.look.mask} /><span>{account.username}</span><Icon name="back" />
+                </button>
+                <button type="button" aria-label={`${t.collection}, ${t.goldAmount(account.gold)}`} className="profile purse" onClick={() => setDialog('collection')}>
+                  <span>{t.collection}</span><Gold amount={account.gold} />
+                </button>
+              </div>
             )}
             <div className="home-column" data-page={page}>
               <Wordmark />
@@ -92,6 +98,7 @@ export function Home({ account, onAccount, invited, notice, onRetry }: Props) {
         )}
       </AnimatePresence>
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
+      {dialog === 'collection' && account && <CollectionDialog account={account} onAccount={onAccount} onClose={() => setDialog(null)} />}
       {dialog === 'rankings' && <RankingsDialog onClose={() => setDialog(null)} />}
     </motion.main>
   );
@@ -218,7 +225,12 @@ function JoinTable({ onBack }: { onBack: () => void }) {
   );
 }
 
-function AccountPanel({ account, onAccount, onBack }: { account: Account; onAccount: (account: Account | null) => void; onBack: () => void }) {
+function AccountPanel({ account, onAccount, onBack, onCollection }: {
+  account: Account;
+  onAccount: (account: Account | null) => void;
+  onBack: () => void;
+  onCollection: () => void;
+}) {
   const t = useText();
   const [changing, setChanging] = useState(false);
   const [changed, setChanged] = useState(false);
@@ -244,7 +256,13 @@ function AccountPanel({ account, onAccount, onBack }: { account: Account; onAcco
 
   return (
     <div className="panel">
-      <h2>{account.username}</h2>
+      <div className="account-head">
+        <Portrait mask={account.look.mask} />
+        <div>
+          <h2>{account.username}</h2>
+          <div className="account-gold"><Gold amount={account.gold} /><Button look="line" onClick={onCollection}>{t.collection}</Button></div>
+        </div>
+      </div>
       <dl className="stats">
         <div><dt>{t.handsPlayed}</dt><dd>{t.chips(stats.handsPlayed)}</dd></div>
         <div><dt>{t.handsWon}</dt><dd>{t.chips(stats.handsWon)}{share}</dd></div>

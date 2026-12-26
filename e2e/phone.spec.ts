@@ -55,7 +55,7 @@ test('leaves every button and name in sight on the home screen and before the fi
     await page.setViewportSize(size);
     const name = `${size.width} x ${size.height}`;
     await expect.poll(() => overlaps(page, '.profile', '.home-corner > *, .wordmark, .menu button'), name).toEqual([]);
-    for (const button of await page.locator('.menu button, .profile, .home-corner button').all()) await expect(button, name).toBeInViewport({ ratio: 1 });
+    for (const button of await page.locator('.menu button, .profile, .home-corner button:visible').all()) await expect(button, name).toBeInViewport({ ratio: 1 });
   }
   await page.getByRole('button', { name: /^Play with friends/ }).click();
   await page.getByRole('radio', { name: '7', exact: true }).check({ force: true });

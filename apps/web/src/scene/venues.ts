@@ -105,8 +105,7 @@ function fetchPicture(url: string): Promise<unknown> {
 }
 
 /** Resolves once all pictures of a place can be shown without a gap, or cannot be loaded at all. */
-export function prepare(venue: Venue): Promise<unknown> {
-  const { room, outside, weave, thread } = LOOKS[venue];
+export function prepare({ room, outside, weave, thread }: Look): Promise<unknown> {
   return Promise.all([room, weave.picture, thread, ...outside.map((layer) => layer.picture)].map(fetchPicture));
 }
 

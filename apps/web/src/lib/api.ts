@@ -1,4 +1,5 @@
 import type { Account } from '@poker/protocol';
+import type { Kind } from '@poker/protocol/collection';
 import { problems } from '@poker/protocol/messages';
 
 /** A message that can be shown to the player as it is. */
@@ -23,4 +24,7 @@ export const login = async (username: string, password: string): Promise<Account
   (await request<{ account: Account }>('/api/login', { username, password })).account;
 export const changePassword = async (current: string, next: string): Promise<Account> =>
   (await request<{ account: Account }>('/api/password', { current, next })).account;
+/** Buys something with gold and puts it on, or puts on something you already have. */
+export const pick = async (how: 'buy' | 'wear', kind: Kind, item: string): Promise<Account> =>
+  (await request<{ account: Account }>(`/api/collection/${how}`, { kind, item })).account;
 export const logout = (): Promise<unknown> => request('/api/logout', {});

@@ -170,7 +170,7 @@ function Tag({ view, seat, hand, mine, apart, amounts }: TagProps) {
       data-out={seat.hand?.folded || status ? true : undefined}
       data-won={won !== undefined || championOf(view)?.seat === seat.seat || undefined}
     >
-      {(!mine || apart) && <Portrait seat={seat.seat} />}
+      {(!mine || apart) && <Portrait mask={seat.mask} />}
       {acting && !mine && <Ring key={`ring-${clock}`} still={still} remaining={acting.remainingMs} total={acting.totalMs} />}
       {acting && mine ? (
         <span className="move" data-tone="turn">{t.turn} <Seconds key={clock} still={still} remaining={acting.remainingMs} /></span>

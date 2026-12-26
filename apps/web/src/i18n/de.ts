@@ -139,6 +139,28 @@ export const de: typeof en = {
     lodge: { name: 'Nordlicht-Lodge', about: 'Schnee unter dem Polarlicht' },
   },
 
+  // Collection
+  collection: 'Sammlung',
+  collectionHint: 'Du bekommst Gold für jede Hand, die du gewinnst. Am meisten bringen große Pots, Rauswürfe und Erfolge.',
+  goldAmount: (amount) => `${number.format(amount)} Gold`,
+  yourLook: 'Dein Aussehen',
+  tabs: { mask: 'Figuren', back: 'Kartenrücken', cloth: 'Tische', feats: 'Erfolge' },
+  itemHint: {
+    mask: 'So sehen dich alle am Tisch.',
+    back: 'Für deine zwei Karten, damit alle sehen, wem sie gehören.',
+    cloth: 'Liegt auf jedem Tisch, an dem du Gastgeber bist.',
+  },
+  inUse: 'In Gebrauch',
+  use: 'Benutzen',
+  buy: (price) => `Für ${price} kaufen`,
+  tooPoor: (missing) => `Dir fehlen noch ${missing}.`,
+  comesWith: (feat) => `Gibt es für „${feat}“`,
+  locked: 'Gehört dir noch nicht',
+  done: 'Geschafft',
+  progress: (count, of) => `${number.format(count)} von ${number.format(of)}`,
+  newItem: (kind, name) => `${{ mask: 'Neue Figur', back: 'Neuer Kartenrücken', cloth: 'Neuer Tisch' }[kind]}: ${name}`,
+  versus: (names) => `Gegen ${new Intl.ListFormat('de').format(names)}`,
+
   // At the table
   table: 'Tisch',
   pokerTable: 'Pokertisch',

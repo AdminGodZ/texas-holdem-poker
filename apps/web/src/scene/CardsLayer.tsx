@@ -1,5 +1,6 @@
 import { byLeftOf, type Card, type Suit, suitOf } from '@poker/engine';
 import type { TableView } from '@poker/protocol';
+import type { Back } from '@poker/protocol/collection';
 import { dealGap, dealStart, PACE } from '@poker/protocol/pace';
 import { AnimatePresence, motion, type Transition, useIsPresent } from 'motion/react';
 import { type CSSProperties, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -16,6 +17,7 @@ interface Item {
   hand: number;
   card: Card | null;
   at: Point;
+  back: Back;
   /** Size of the card once it can be read. */
   width: number;
   /** Cards that nobody may see are drawn smaller. */
@@ -189,6 +191,7 @@ function cardItems(view: TableView, layout: Layout): Item[] {
         key: `${hand.number}-${seat.seat}-${i}`,
         hand: hand.number,
         card,
+        back: seat.back,
         at: { x: spot.x + offset, y: spot.y + (mine && folded ? 16 * layout.unit : 0) },
         width: place.shown.width,
         scale: spot.width / place.shown.width,
@@ -214,6 +217,7 @@ function cardItems(view: TableView, layout: Layout): Item[] {
       key: `${hand.number}-board-${i}`,
       hand: hand.number,
       card,
+      back: 'scene',
       at: spot,
       width: spot.width,
       scale: 1,
@@ -313,7 +317,7 @@ function TableCard({ item, layout, dealt: isNew, still }: TableCardProps) {
           transition={still ? NONE : !present ? { ...TURN, duration: 0.4 } : revealed ? { ...TURN, delay: shows } : TURN}
         >
           <div className="card-side">{card !== null && <CardFace card={card} />}</div>
-          <div className="card-side card-reverse"><CardBack /></div>
+          <div className="card-side card-reverse"><CardBack back={item.back} /></div>
         </motion.div>
       </div>
     </motion.div>

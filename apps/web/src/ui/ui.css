@@ -1,5 +1,6 @@
 @import './home.css';
 @import './themes.css';
+@import './collection.css';
 
 /*
  * Every place dresses the page in its own colours, see themes.css. These are the ones of the saloon. They come from the
@@ -299,6 +300,7 @@ input[type='range']::-moz-range-thumb {
   overscroll-behavior: contain;
 }
 .dialog[data-wide] { width: min(640px, calc(100vw - 24px)); }
+.dialog[data-wide='gallery'] { width: min(960px, calc(100vw - 24px)); }
 .dialog::backdrop { background: rgb(4 2 1 / 0.66); backdrop-filter: blur(6px); animation: appear-in-place 0.35s; }
 .dialog[open] { animation: rise 0.45s cubic-bezier(0.16, 0.7, 0.2, 1); }
 @keyframes rise { from { opacity: 0; transform: translateY(18px) scale(0.985); } }
@@ -887,6 +889,7 @@ input[type='range']::-moz-range-thumb {
 /* The end of a game. It waits until the last cards have been swept up. */
 .finale { width: min(560px, 46vw); animation: finale .9s 1.4s cubic-bezier(.16, .7, .2, 1) both; }
 @keyframes finale { from { visibility: hidden; opacity: 0; scale: .95; } }
+.finale > .portrait { width: clamp(84px, calc(var(--unit) * 128px), 170px); margin: 0 auto 10px; padding: 4px; }
 .finale h2 { overflow-wrap: anywhere; color: var(--pale); font-size: clamp(38px, calc(var(--unit) * 46px), 62px); letter-spacing: -.015em; text-shadow: 0 2px 18px var(--shade); }
 .finale > p { margin: 10px 0 0; font-size: 19px; }
 .finale .panel-actions { justify-content: center; margin: 22px 0 12px; }

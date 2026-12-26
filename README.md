@@ -13,6 +13,8 @@ Texas Hold'em in the browser, with friends, bots or both. Free, with play money.
 - Whoever wins because everyone folded can turn over one card, both or none
 - Everyone's chances once all hands are open and nobody can bet any more. The server works them out from the visible cards only, so they help nobody
 - Side pots, all-in run-outs, reactions, moves picked in advance, keyboard control
+- 27 masked characters to pick from, painted card backs for your own two cards, and embroidered tables for everyone who sits down with you
+- Gold for every hand you win, more for big pots and for knocking someone out. It buys things for the collection and never touches the game. The rarest pieces cannot be bought, they come with feats such as a bluff, four of a kind or a royal flush
 - Four scenes to play in: the saloon, a night train in the rain, a riverboat at sunset and a lodge under the northern lights. Each has its own table, cards, colours and weather. Anyone at the table can pick one, and everyone goes there together
 - An unhurried deal, card by card, with a lamp that shines on whoever has to decide
 - The fourth board card spins in a beam of light. The last one is held up in the dark and smashed down so hard that the wind of it lifts every other card off the table
@@ -113,14 +115,14 @@ The service has these settings, besides the variables above:
 | Folder | What it does |
 | --- | --- |
 | `packages/engine` | The rules: cards, hand values, pots, betting rounds and the bots. No network, no clock |
-| `packages/protocol` | Messages between browser and server, with checks for everything a browser sends. `pace.ts` holds the timing of the deal, so both agree on how long everything takes |
+| `packages/protocol` | Messages between browser and server, with checks for everything a browser sends. `collection.ts` lists everything there is to earn and what it costs. `pace.ts` holds the timing of the deal, so both agree on how long everything takes |
 | `apps/server` | Accounts, tables and turn clocks (Fastify, Socket.IO) |
 | `apps/server/convex` | The database: what is stored and the functions that read and change it (Convex) |
 | `apps/web` | The website (React, Vite). `src/scene` draws the picture, `src/ui` holds menus and buttons |
 | `tools/sound` | The recordings and scripts behind every sound in `apps/web/public/sounds` |
 | `e2e` | Browser tests |
 
-The server decides everything. A browser only ever receives the cards its player may see.
+The server decides everything. A browser only ever receives the cards its player may see, and gold is counted and spent on the server alone.
 
 ## Keys
 

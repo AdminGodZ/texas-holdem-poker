@@ -1,7 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
 import { setTimeout } from 'node:timers/promises';
 import {
-  actSchema, addBotSchema, awaySchema, type ClientToServerEvents, createTableSchema, pauseSchema, reactSchema, removeSeatSchema,
+  type Account, actSchema, addBotSchema, awaySchema, type ClientToServerEvents, createTableSchema, pauseSchema, reactSchema, removeSeatSchema,
   type Reply, risingSchema, type ServerToClientEvents, showSchema, tableIdSchema, turnSecondsSchema, venueSchema,
 } from '@poker/protocol';
 import { problems } from '@poker/protocol/messages';
@@ -106,6 +106,7 @@ export function attachSockets(server: HttpServer, accounts: Accounts, tables: Ta
           state: (view) => socket.emit('table:state', view),
           reaction: (event) => socket.emit('table:reaction', event),
           quip: (event) => socket.emit('table:quip', event),
+          earned: (earned) => socket.emit('earned', earned),
           closed: (reason) => {
             detach();
             socket.emit('table:closed', reason);
@@ -184,6 +185,11 @@ export function attachSockets(server: HttpServer, accounts: Accounts, tables: Ta
   });
 
   return {
+    /** Every open connection of this person, and every table they sit at, gets their new look. */
+    dress: (userId: string, { username, look }: Pick<Account, 'username' | 'look'>) => {
+      for (const { data } of io.sockets.sockets.values()) if (data.user.id === userId) data.user.look = look;
+      tables.dress({ id: userId, username, look });
+    },
     disconnectUser: (userId: string) => io.in(`user:${userId}`).disconnectSockets(true),
     close: async () => {
       io.disconnectSockets(true);

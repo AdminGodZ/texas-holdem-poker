@@ -1,7 +1,9 @@
 import { parseCard, parseCards, TEMPERS } from '@poker/engine';
+import { type Feat, FEATS, itemsOf, KINDS } from '@poker/protocol/collection';
 import { MOMENTS } from '@poker/protocol/options';
 import { describe, expect, it } from 'vitest';
 import { cardText, germanHand, shortText } from '../src/i18n/cards.ts';
+import { featText, itemName } from '../src/i18n/collection.ts';
 import { de } from '../src/i18n/de.ts';
 import { en } from '../src/i18n/en.ts';
 import { quipText } from '../src/i18n/quips.ts';
@@ -59,5 +61,19 @@ describe('what bots say', () => {
     expect(german.size).toBe(english.size);
     // They have to fit into a bubble on a phone.
     for (const line of [...english, ...german]) expect(line.length).toBeLessThan(42);
+  });
+});
+
+describe('the collection', () => {
+  it.each(['en', 'de'] as const)('has a name of its own for everything in %s', (language) => {
+    for (const kind of KINDS) {
+      const names = itemsOf(kind).map((item) => itemName(kind, item, language));
+      expect(new Set(names).size).toBe(names.length);
+      // It stands in one line next to the picture.
+      for (const name of names) expect(name.length).toBeLessThan(22);
+    }
+    const feats = (Object.keys(FEATS) as Feat[]).map((feat) => featText(feat, language));
+    expect(new Set(feats.map(({ name }) => name)).size).toBe(feats.length);
+    for (const { how } of feats) expect(how).toMatch(/\.$/);
   });
 });
