@@ -14,7 +14,7 @@
 .dialog .defs { position: absolute; width: 0; height: 0; }
 .dialog header > .gold { margin: 0 10px 0 auto; font-size: 20px; }
 
-.tabs { display: flex; gap: 3px; margin-top: 14px; padding: 3px; border: 1px solid color-mix(in srgb, var(--cream) 13%, transparent); border-radius: 12px; background: rgb(0 0 0 / .36); }
+.tabs { display: flex; gap: 3px; margin-top: 14px; padding: 3px; border: 1px solid color-mix(in srgb, var(--cream) 13%, transparent); border-radius: 12px; background: var(--well); }
 .tabs button { flex: 1 1 auto; min-height: 40px; padding: 0 8px; border: 0; border-radius: 9px; background: none; color: var(--muted); cursor: pointer; transition: background .2s, color .2s; touch-action: manipulation; }
 .tabs button:hover { color: var(--cream); }
 .tabs [aria-selected='true'], .tabs [aria-selected='true']:hover { background: var(--gold-face); color: var(--gold-ink); font-weight: 700; }
@@ -59,7 +59,7 @@
 .piece-table img { width: 86%; height: 80%; mix-blend-mode: screen; }
 
 .feats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0 0; padding-bottom: 26px; }
-.feats li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 13px; min-height: 76px; padding: 11px 15px 11px 12px; border: 1px solid color-mix(in srgb, var(--cream) 12%, transparent); border-radius: 13px; background: rgb(0 0 0 / .24); }
+.feats li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 13px; min-height: 76px; padding: 11px 15px 11px 12px; border: 1px solid color-mix(in srgb, var(--cream) 12%, transparent); border-radius: 13px; background: color-mix(in srgb, var(--well) 65%, transparent); }
 .feats li[data-done] { border-color: color-mix(in srgb, var(--gold) 60%, transparent); background: color-mix(in srgb, var(--gold) 9%, transparent); }
 .feats strong { display: block; font: 640 20px/1.15 var(--display); }
 .feats small { display: block; margin-top: 2px; color: var(--muted); font-size: 14px; line-height: 1.3; }
@@ -75,12 +75,6 @@
 .your-look > span:nth-child(2) { flex: 1; }
 .your-look .portrait { width: 52px; }
 .your-look strong { display: block; font-weight: 640; }
-.account-head { display: flex; align-items: center; gap: 15px; }
-.account-head > div { flex: 1; min-width: 0; }
-.account-head h2 { overflow-wrap: anywhere; }
-.account-gold { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; margin-top: 8px; font-size: 18px; }
-.account-gold .button { min-height: 40px; padding: 0 16px; font-size: 16px; }
-.account-head .portrait { flex: none; width: 92px; padding: 3.5px; }
 
 /* What the last hand was worth. It rises from your cards and never catches a click. */
 .rewards {
@@ -120,8 +114,6 @@
   [data-kind='back'] > .pieces { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
   .feats { grid-template-columns: minmax(0, 1fr); }
   .tabs button { padding: 0 5px; font-size: 14.5px; }
-  .account-head .portrait { width: 72px; }
-  .account-head h2 { font-size: 27px; }
   .rewards[data-feats] { top: 66px; right: 0; left: 0; gap: 10px; padding: 11px 15px; }
   .rewards > div { grid-template-columns: 50px minmax(0, 1fr) auto; }
   .rewards .trophy, .rewards .trophy .portrait { width: 50px; }

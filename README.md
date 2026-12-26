@@ -13,7 +13,7 @@ Texas Hold'em in the browser, with friends, bots or both. Free, with play money.
 - Whoever wins because everyone folded can turn over one card, both or none
 - Everyone's chances once all hands are open and nobody can bet any more. The server works them out from the visible cards only, so they help nobody
 - Side pots, all-in run-outs, reactions, moves picked in advance, keyboard control
-- 27 masked characters to pick from, painted card backs for your own two cards, and embroidered tables for everyone who sits down with you
+- Your poker face: 27 masked characters. You pick one of nine before you even have an account, and the whole start page takes on its colour. The others come with gold and feats, and so do painted card backs for your own two cards and embroidered tables for everyone who sits down with you
 - Gold for every hand you win, more for big pots and for knocking someone out. It buys things for the collection and never touches the game. The rarest pieces cannot be bought, they come with feats such as a bluff, four of a kind or a royal flush
 - Four scenes to play in: the saloon, a night train in the rain, a riverboat at sunset and a lodge under the northern lights. Each has its own table, cards, colours and weather. Anyone at the table can pick one, and everyone goes there together
 - An unhurried deal, card by card, with a lamp that shines on whoever has to decide
@@ -22,7 +22,7 @@ Texas Hold'em in the browser, with friends, bots or both. Free, with play money.
 
 Made for desktop browsers. Tested in Chromium, Firefox and WebKit, the engine of Safari.
 
-Use **EN** or **DE** on the home screen, or switch languages in **Settings** during a hand. Each browser remembers its own choice. Quiet piano, bass and pedal steel continue from the home screen through every hand. Music starts at 15%. Set it to zero to silence the score and thunder while keeping cards, chips, reminders and the big moments, which follow the Effects slider.
+Use **EN** or **DE** on the start page, or switch languages in **Settings** during a hand. Each browser remembers its own choice. Quiet piano, bass and pedal steel continue from the start page through every hand. Music starts at 15%. Set it to zero to silence the score and thunder while keeping cards, chips, reminders and the big moments, which follow the Effects slider.
 
 ## Run it
 

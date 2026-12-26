@@ -10,7 +10,7 @@ import { CardDefs } from './Card.tsx';
 import { type CardSound, CardsLayer } from './CardsLayer.tsx';
 import { type ChipSound, ChipTable } from './chips.ts';
 import { perform } from './drama.ts';
-import { fireflies, type Honour, HONOURS } from './honours.ts';
+import { HONOURS } from './honours.ts';
 import { type Layout, type Point, relativeSeat } from './layout.ts';
 import { Painting } from './Painting.tsx';
 import { type Drama, useLater } from './rhythm.ts';
@@ -33,18 +33,6 @@ interface Props {
   /** Draws name tags and buttons on top of the table, in the same coordinates. */
   children?: ReactNode;
 }
-
-/** The title screen has no running table, hidden players or dealing animations. */
-export function Saloon({ still }: { still: boolean }) {
-  return (
-    <div className="scene saloon" data-still={still || undefined} aria-hidden>
-      <div className="key-art" />
-      {!still && <Painting className="honour" painter={fireflies} state={NOBODY} sharp={1.5} />}
-    </div>
-  );
-}
-
-const NOBODY: Honour = { goal: null };
 
 /** Remounted for every place, because each celebrates in its own way. */
 const Celebration = ({ venue, goal }: { venue: Venue; goal: Point }) => <Painting className="honour" painter={HONOURS[venue]} state={{ goal }} sharp={1.5} />;

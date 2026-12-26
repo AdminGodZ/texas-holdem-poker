@@ -5,6 +5,9 @@ export const PASSWORD = 'dusty saloon 42';
 let counter = 0;
 export const newName = (): string => `p${Date.now().toString(36)}${(counter++).toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`.slice(0, 16);
 
+/** Only people with an account have this button, and it carries their name. */
+export const signedInAs = (page: Page, name: string) => page.getByRole('button', { name: `Your account, ${name}`, exact: true });
+
 export async function fillSignUp(page: Page, name = newName()): Promise<string> {
   await page.getByRole('button', { name: /^Create an account/ }).click();
   await page.getByLabel('Username').fill(name);
@@ -16,7 +19,7 @@ export async function fillSignUp(page: Page, name = newName()): Promise<string> 
 export async function signUp(page: Page): Promise<string> {
   await page.goto('/');
   const name = await fillSignUp(page);
-  await expect(page.getByText(`Good to see you, ${name}.`)).toBeVisible();
+  await expect(signedInAs(page, name)).toBeVisible();
   return name;
 }
 

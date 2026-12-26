@@ -9,7 +9,7 @@ import { navigate, useTableId } from './lib/route.ts';
 import { sceneSound } from './lib/score.ts';
 import { texts } from './i18n/index.ts';
 import { useSettings } from './lib/settings.ts';
-import { Saloon, Scene } from './scene/Scene.tsx';
+import { Scene } from './scene/Scene.tsx';
 import { useLayout } from './scene/useLayout.ts';
 import { Home } from './ui/Home.tsx';
 import { TableScreen } from './ui/TableScreen.tsx';
@@ -66,24 +66,21 @@ export function App() {
   const still = settings.motion === 'calm';
   return (
     <MotionConfig reducedMotion={still ? 'always' : 'never'}>
-      {view ? (
+      {view && (
         <Scene view={view} layout={layout} still={still} sound={sceneSound} storm={storm} cinema={Boolean(hand?.runout && !hand.result)}>
           <Tags view={view} layout={layout} remarks={connection.remarks} />
         </Scene>
-      ) : <Saloon still={still} />}
+      )}
       <AnimatePresence>
         {view && account ? (
           <TableScreen key="table" view={view} layout={layout} connection={connection} account={account} onAccount={setAccount} />
         ) : (
-          (!tableId || !account) && (
-            <Home
-              key="home" account={account} onAccount={setAccount} invited={tableId !== null} notice={notice}
-              onRetry={unreachable ? load : null}
-            />
-          )
+          <Home
+            key="home" account={account} onAccount={setAccount} invited={tableId !== null} connecting={tableId !== null && Boolean(account)}
+            notice={notice} onRetry={unreachable ? load : null}
+          />
         )}
       </AnimatePresence>
-      {tableId && account && !view && <p className="notice connecting" role="status">{t.connecting}</p>}
     </MotionConfig>
   );
 }

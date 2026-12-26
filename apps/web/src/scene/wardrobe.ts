@@ -13,9 +13,12 @@ const byName = (files: Record<string, string>): Map<string, string> =>
 const MASKS = byName(import.meta.glob<string>('./art/masks/*.webp', { eager: true, import: 'default' }));
 /** The same faces, big enough to fill a window. */
 const FACES = byName(import.meta.glob<string>('./art/faces/*.webp', { eager: true, import: 'default' }));
+/** The same people from head to belt, cut out, with two cards in their hand. */
+const FIGURES = byName(import.meta.glob<string>('./art/figures/*.webp', { eager: true, import: 'default' }));
 const BACKS = byName(import.meta.glob<string>('./art/backs/*.webp', { eager: true, import: 'default' }));
 
 export const maskPicture = (mask: Mask, large: boolean): string => (large ? FACES : MASKS).get(mask) ?? '';
+export const figurePicture = (mask: Mask): string => FIGURES.get(mask) ?? '';
 export const backPicture = (back: Exclude<Back, 'scene'>): string => BACKS.get(back) ?? '';
 
 type Drapes = Pick<Look, 'cloth' | 'thread' | 'stitch' | 'weave'>;

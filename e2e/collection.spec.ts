@@ -2,7 +2,6 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { fillSignUp, signUp, startBotGame, watchErrors } from './helpers.ts';
 
 const collection = (page: Page) => page.getByRole('button', { name: /^Collection/ });
-const wears = (page: Page, mask: string) => page.locator(`.portrait > [style*="/${mask}-"]`);
 /** What the only other person at the table looks like. */
 const other = (page: Page, mask: string) => page.locator(`.tag:not([data-mine]) > .portrait > [style*="/${mask}-"]`);
 
@@ -35,7 +34,7 @@ test('buys a character with gold, and a friend sees it at the table', async ({ p
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(collection(page)).toHaveAccessibleName('Collection, 0 gold');
   await page.reload();
-  await expect(wears(page, 'bone')).toHaveCount(1);
+  await expect(page.locator('.figure img[src*="/bone-"]')).toBeVisible();
 
   await page.getByRole('button', { name: /^Play with friends/ }).click();
   await page.getByRole('button', { name: 'Open the table' }).click();
@@ -69,6 +68,7 @@ test('puts a card back on your own two cards only', async ({ page, context }) =>
 });
 
 test('earns gold at the table and says what for', async ({ page, context }) => {
+  test.setTimeout(110_000); // Winning a pot can take a few games.
   const errors = watchErrors(context);
   await signUp(page);
   await startBotGame(page, 1);
@@ -87,7 +87,7 @@ test('earns gold at the table and says what for', async ({ page, context }) => {
     if (await again.isVisible()) await again.click({ timeout: 500 });
     else if (await move.isVisible() && await move.isEnabled()) await move.click({ timeout: 500 });
     expect((await seen()).length).toBeGreaterThan(0);
-  }).toPass({ timeout: 40_000, intervals: [120] });
+  }).toPass({ timeout: 90_000, intervals: [120] });
   expect((await seen())[0]).toContain('First pot');
 
   await page.getByRole('button', { name: 'Settings' }).click();
@@ -108,7 +108,7 @@ test('fits the collection on every phone', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Collection' });
   for (const size of [{ width: 390, height: 780 }, { width: 320, height: 568 }, { width: 844, height: 390 }]) {
     await page.setViewportSize(size);
-    for (const tab of ['Characters', 'Card backs', 'Tables', 'Feats']) {
+    for (const tab of ['Faces', 'Card backs', 'Tables', 'Feats']) {
       await dialog.getByRole('tab', { name: tab }).click();
       const wide = await dialog.evaluate((box) => [...box.querySelectorAll('*')].filter((one) => one.scrollWidth > one.clientWidth + 1 && getComputedStyle(one).overflowX !== 'visible').map((one) => one.className));
       expect(wide, `${tab} at ${size.width} x ${size.height}`).toEqual([]);

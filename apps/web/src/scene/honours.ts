@@ -10,7 +10,7 @@ export interface Honour {
 const CALM_MS = 1000 / 30;
 
 /** Motes of light in the saloon. They fly to whoever wins the pot and circle around them. */
-export const fireflies: Painter<Honour> = () => {
+const fireflies: Painter<Honour> = () => {
   const sprite = glow([[0, 'rgb(255 250 225)'], [0.1, 'rgb(255 220 130 / .95)'], [0.3, 'rgb(255 180 70 / .32)'], [1, 'rgb(255 160 50 / 0)']]);
   let flies: { x: number; y: number; vx: number; vy: number; phase: number; size: number; called: boolean }[] | null = null;
 

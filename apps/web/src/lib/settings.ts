@@ -1,5 +1,6 @@
 import type { BotLevel } from '@poker/engine';
 import type { CreateTable, Venue } from '@poker/protocol';
+import type { Mask } from '@poker/protocol/collection';
 import { useSyncExternalStore } from 'react';
 
 export type Language = 'en' | 'de';
@@ -24,6 +25,8 @@ export interface Settings {
   table?: Partial<TableChoice>;
   /** The scene picked last. The next new table stands there. */
   venue?: Venue;
+  /** The face on the start page: the one you play with, or the one you picked before you had an account. */
+  face?: Mask;
 }
 
 const KEY = 'poker-settings';

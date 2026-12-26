@@ -212,7 +212,7 @@ export function TableScreen({ view, layout, connection, account, onAccount }: {
           <p className="dialog-intro">
             {t.giveUp} {alone ? t.lastPlayer : seated && !you.out && view.phase !== 'lobby' && t.leaveHand}
           </p>
-          <div className="panel-actions">
+          <div className="actions">
             <Button look="ember" onClick={() => void leave()}>{t.leave}</Button>
             <Button look="quiet" onClick={close}>{t.stay}</Button>
           </div>
@@ -257,7 +257,7 @@ function Finale({ view, onRestart, onLeave }: { view: TableView; onRestart: () =
       {champion && <Portrait large mask={champion.mask} />}
       <h2>{title}</h2>
       {detail && <p>{detail}</p>}
-      <div className="panel-actions">
+      <div className="actions">
         {you.isHost && <Button look="ember" onClick={onRestart}>{t.newGame}</Button>}
         <Button look="quiet" onClick={onLeave}>{t.leaveTable}</Button>
       </div>

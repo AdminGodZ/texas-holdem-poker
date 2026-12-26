@@ -2,14 +2,14 @@ import { BOT_LEVELS, type BotLevel } from '@poker/engine';
 import type { CreateTable } from '@poker/protocol';
 import { BOT_NAMES, type BotName, BOTS, nextBot } from '@poker/protocol/collection';
 import { SEAT_COUNT, SMALL_BLINDS, STARTING_CHIPS, TURN_SECONDS, VENUES } from '@poker/protocol/options';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useText } from '../i18n/index.ts';
 import { audio } from '../lib/audio.ts';
 import { ask } from '../lib/connection.ts';
 import { navigate, tablePath } from '../lib/route.ts';
 import { getSettings, type TableChoice, updateSettings } from '../lib/settings.ts';
-import { Portrait } from '../scene/Portrait.tsx';
-import { Button, Choice, messageOf, Problem, RisingBlinds, TurnTimer } from './bits.tsx';
+import { maskPicture } from '../scene/wardrobe.ts';
+import { Button, Choice, Dialog, messageOf, Problem, RisingBlinds, TurnTimer } from './bits.tsx';
 
 const MIX: BotLevel[] = ['medium', 'easy', 'hard', 'medium', 'easy', 'hard', 'medium'];
 const SKILLS = [...BOT_LEVELS, 'mixed'] as const;
@@ -36,7 +36,7 @@ function lineUp(): BotName[] {
 }
 
 /** Choices for a new table. With bots only it starts right away, with friends it opens a lobby first. */
-export function TableSetup({ friends, onBack }: { friends: boolean; onBack: () => void }) {
+export function TableSetup({ friends = false, onBack }: { friends?: boolean; onBack: () => void }) {
   const t = useText();
   const [choice, setChoice] = useState(lastChoice);
   const [rivals] = useState(lineUp);
@@ -65,33 +65,26 @@ export function TableSetup({ friends, onBack }: { friends: boolean; onBack: () =
   };
 
   return (
-    <div className="panel">
-      <h2>{friends ? t.friends : t.bots}</h2>
-      {friends && <p className="panel-intro">{t.friendsHint}</p>}
+    <div className="setup">
       <Faces label={friends ? t.botsAtTable : t.opponents} rivals={rivals} nobody={friends} value={count} onChange={setCount} />
-      {count > 0 && (
-        <Choice label={t.difficulty} options={SKILLS.map((value) => ({ value, label: t.levels[value] }))} value={skill} onChange={(next) => change({ skill: next })} />
-      )}
-      <div className="rules">
-        {changing ? (
-          <>
-            <Choice label={t.starting} options={STARTING_CHIPS.map((value) => ({ value, label: t.chips(value) }))} value={startingChips} onChange={(next) => change({ startingChips: next })} />
-            <Choice label={t.blinds} options={SMALL_BLINDS.map((value) => ({ value, label: t.blindPair(value) }))} value={smallBlind} onChange={(next) => change({ smallBlind: next })} />
-            <TurnTimer value={turnSeconds} onChange={(next) => change({ turnSeconds: next })} />
-          </>
-        ) : (
-          <p>
-            {t.rulesSummary(t.chips(startingChips), t.blindPair(smallBlind), turnSeconds)}
-            <Button look="line" aria-label={t.changeRules} onClick={() => setChanging(true)}>{t.change}</Button>
-          </p>
-        )}
-        <RisingBlinds checked={rising} onChange={(next) => change({ rising: next })} />
-      </div>
+      <Choice label={t.difficulty} options={SKILLS.map((value) => ({ value, label: t.levels[value] }))} value={skill} onChange={(next) => change({ skill: next })} />
+      <p className="rules">
+        {t.rulesSummary(t.chips(startingChips), t.blindPair(smallBlind).replaceAll(' ', '\u00a0'), turnSeconds, rising)}
+        <button type="button" className="link" aria-label={t.changeRules} onClick={() => setChanging(true)}>{t.change}</button>
+      </p>
       <Problem>{problem}</Problem>
-      <div className="panel-actions">
+      <div className="actions">
         <Button look="ember" disabled={busy} onClick={() => void open()}>{friends ? t.open : t.start}</Button>
         <Button look="quiet" onClick={onBack}>{t.back}</Button>
       </div>
+      {changing && (
+        <Dialog title={t.rules} onClose={() => setChanging(false)}>
+          <Choice label={t.starting} options={STARTING_CHIPS.map((value) => ({ value, label: t.chips(value) }))} value={startingChips} onChange={(next) => change({ startingChips: next })} />
+          <Choice label={t.blinds} options={SMALL_BLINDS.map((value) => ({ value, label: t.blindPair(value) }))} value={smallBlind} onChange={(next) => change({ smallBlind: next })} />
+          <TurnTimer value={turnSeconds} onChange={(next) => change({ turnSeconds: next })} />
+          <RisingBlinds checked={rising} onChange={(next) => change({ rising: next })} />
+        </Dialog>
+      )}
     </div>
   );
 }
@@ -106,11 +99,14 @@ function Faces({ label, rivals, nobody, value, onChange }: {
 }) {
   const t = useText();
   const name = useId();
+  const row = useRef<HTMLDivElement>(null);
+  // The button that led here is gone, so the keyboard goes on from the first choice.
+  useEffect(() => row.current?.querySelector<HTMLInputElement>(':checked')?.focus({ preventScroll: true }), []);
   const counts = Array.from({ length: SEAT_COUNT - (nobody ? 0 : 1) }, (_, i) => i + (nobody ? 0 : 1));
   return (
     <fieldset className="faces">
       <legend>{label} <span aria-hidden>{value}</span></legend>
-      <div>
+      <div ref={row}>
         {counts.map((count) => (
           <label key={count} data-in={count > 0 && count <= value ? true : undefined}>
             <input
@@ -120,11 +116,11 @@ function Faces({ label, rivals, nobody, value, onChange }: {
                 onChange(count);
               }}
             />
-            {count === 0 ? <span className="nobody" aria-hidden>0</span> : <Portrait mask={BOTS[rivals[count - 1]!].mask} />}
+            {count === 0 ? <span aria-hidden>0</span> : <img src={maskPicture(BOTS[rivals[count - 1]!].mask, false)} alt="" />}
           </label>
         ))}
       </div>
-      {value > 0 && <p>{t.versus(rivals.slice(0, value))}</p>}
+      <p>{value > 0 ? t.versus(rivals.slice(0, value)) : t.noBots}</p>
     </fieldset>
   );
 }

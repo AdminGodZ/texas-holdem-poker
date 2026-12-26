@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fillSignUp, PASSWORD, signUp } from './helpers.ts';
+import { fillSignUp, PASSWORD, signedInAs, signUp, watchErrors } from './helpers.ts';
 
 test('creates an account, signs out and signs back in', async ({ page }) => {
   const name = await signUp(page);
@@ -15,10 +15,10 @@ test('creates an account, signs out and signs back in', async ({ page }) => {
 
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByText(`Good to see you, ${name}.`)).toBeVisible();
+  await expect(signedInAs(page, name)).toBeVisible();
 
   await page.reload();
-  await expect(page.getByText(`Good to see you, ${name}.`)).toBeVisible();
+  await expect(signedInAs(page, name)).toBeVisible();
 });
 
 test('refuses a username that is taken', async ({ page, browser }) => {
@@ -28,6 +28,36 @@ test('refuses a username that is taken', async ({ page, browser }) => {
   await fillSignUp(other, name);
   await expect(other.getByRole('alert')).toContainText('taken');
   await other.context().close();
+});
+
+test('an account starts with the face you picked, and another one is one click away', async ({ page, context }) => {
+  const errors = watchErrors(context);
+  const faces = page.getByRole('radiogroup', { name: 'Change your face' }).getByRole('radio');
+  const figure = (mask: string) => page.locator(`.figure img[src*="/${mask}-"]`);
+  await page.goto('/');
+  await expect(faces).toHaveCount(9);
+  await expect(figure('wolf')).toBeVisible();
+  await page.getByRole('radio', { name: 'Oni' }).check();
+  await expect(figure('oni')).toBeVisible();
+  await expect(figure('wolf')).toHaveCount(0);
+  await expect(page.locator('.face-name')).toHaveText('Oni');
+  const name = await fillSignUp(page);
+  await expect(signedInAs(page, name)).toBeVisible();
+  await expect(figure('oni')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Change your face' }).click();
+  await expect(faces).toHaveCount(9);
+  await expect(page.getByRole('radio', { name: 'Oni' })).toBeChecked();
+  const worn = page.waitForResponse('**/api/collection/wear');
+  await page.getByRole('radio', { name: 'Skull' }).check();
+  await expect(figure('skull')).toBeVisible();
+  await worn;
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('button', { name: 'Play with bots' })).toBeVisible();
+  await page.reload();
+  await expect(signedInAs(page, name)).toBeVisible();
+  await expect(figure('skull')).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 test('changes the password', async ({ page }) => {
@@ -44,7 +74,7 @@ test('changes the password', async ({ page }) => {
   await page.getByLabel('Username').fill(name);
   await page.getByLabel('Password').fill('a brand new one');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByText(`Good to see you, ${name}.`)).toBeVisible();
+  await expect(signedInAs(page, name)).toBeVisible();
 });
 
 test('signs out other devices at once when the password changes', async ({ page, browser }) => {
@@ -69,7 +99,6 @@ test('signs out other devices at once when the password changes', async ({ page,
 
 test('says so when a table does not exist', async ({ page }) => {
   await signUp(page);
-  await page.getByRole('button', { name: /^Join a table/ }).click();
   await page.getByLabel('Table code or link').fill('nope');
   await page.getByRole('button', { name: 'Take a seat' }).click();
   await expect(page.getByRole('alert')).toContainText('not a table code');
