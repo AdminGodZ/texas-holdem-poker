@@ -1,5 +1,6 @@
 import { BOT_LEVELS, type BotLevel } from '@poker/engine';
 import type { TableView } from '@poker/protocol';
+import { HANDS_PER_BLIND } from '@poker/protocol/options';
 import { useRef, useState } from 'react';
 import { useText } from '../i18n/index.ts';
 import { Portrait } from '../scene/Portrait.tsx';
@@ -65,6 +66,7 @@ export function PlayersDialog({ view, onClose, onAddBot, onRemove }: { view: Tab
               <small>
                 {[
                   seat.level ? t.botLevel[seat.level] : seat.isHost ? t.host : t.player,
+                  seat.temper && t.tempers[seat.temper],
                   seat.connected ? (seat.away ? t.away.toLowerCase() : null) : t.disconnected.toLowerCase(),
                 ].filter(Boolean).join(', ')}
               </small>
@@ -79,7 +81,8 @@ export function PlayersDialog({ view, onClose, onAddBot, onRemove }: { view: Tab
       <h3>{t.inviteFriends}</h3>
       <Invite tableId={view.id} />
       <p className="dialog-intro">
-        {t.summary(view.settings.smallBlind, t.chips(view.settings.startingChips), view.settings.turnSeconds)}
+        {t.summary(t.blindPair(view.blinds.small), t.chips(view.settings.startingChips), view.settings.turnSeconds)}
+        {view.blinds.upIn !== null && ` ${t.blindsRise(HANDS_PER_BLIND)}`}
       </p>
     </Dialog>
   );

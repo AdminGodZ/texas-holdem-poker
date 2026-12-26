@@ -1,6 +1,6 @@
-import type { HandResult } from '@poker/engine';
+import type { Card, HandResult } from '@poker/engine';
 import type { HandView, SeatView, TableView } from '@poker/protocol';
-import { shownText } from '../i18n/cards.ts';
+import { cardText, heldText, shownText } from '../i18n/cards.ts';
 import type { Text } from '../i18n/index.ts';
 
 /** A title across the table for the moments that matter. */
@@ -8,6 +8,8 @@ export interface Caption {
   key: string;
   text: string;
   detail?: string | undefined;
+  /** The detail is about cards that are only being turned over now. */
+  late?: boolean | undefined;
   /** Who just lost everything. */
   out?: string | undefined;
   tone: 'win' | 'allIn';
@@ -35,7 +37,9 @@ export type StoryEvent =
   | { kind: 'action'; seat: SeatView; mine: boolean }
   | { kind: 'myTurn' }
   | { kind: 'riverSoon' }
-  | { kind: 'result'; result: HandResult; iPlayed: boolean; myPayout: number };
+  | { kind: 'result'; result: HandResult; iPlayed: boolean; myPayout: number }
+  /** The winner turns over cards that nobody had to see. */
+  | { kind: 'bared'; seat: SeatView; mine: boolean; cards: Card[] };
 
 /** Cards are being dealt right now and nobody has acted yet. */
 export const isBeingDealt = (hand: HandView, seats: TableView['seats']): boolean =>
@@ -77,11 +81,17 @@ export function eventsBetween(before: TableView | null, now: TableView): StoryEv
       myPayout: hand.result.payouts.find((p) => p.seat === you.seat)?.amount ?? 0,
     });
   }
+  const known = newHand ? [] : (before.hand?.bared ?? []);
+  const winner = before && now.seats[hand.result?.payouts[0]?.seat ?? -1];
+  if (winner && hand.bared.length > known.length) {
+    const cards = hand.bared.filter((i) => !known.includes(i)).flatMap((i) => winner.hand?.cards[i] ?? []);
+    events.push({ kind: 'bared', seat: winner, mine: winner.seat === you.seat, cards });
+  }
   return events;
 }
 
 /** The event in words, for the title on the table and for screen readers. */
-export function describe(event: StoryEvent, view: TableView, t: Text): Pick<Caption, 'text' | 'detail' | 'out'> | null {
+export function describe(event: StoryEvent, view: TableView, t: Text): Omit<Caption, 'key' | 'tone'> | null {
   if (event.kind === 'action') {
     const { label, amount } = event.seat.hand?.lastAction ?? { label: 'check', amount: 0 };
     const who = event.mine ? t.you : event.seat.name;
@@ -98,7 +108,11 @@ export function describe(event: StoryEvent, view: TableView, t: Text): Pick<Capt
     const [first, second] = best;
     if (!first) return null;
     const winner = shown.find((s) => s.seat === first.seat);
-    const detail = winner && shownText(winner, t.lang);
+    // You know what you had. The others learn it when you turn over both cards.
+    const bared = view.hand?.bared.length === 2 && !mine(first.seat) ? view.seats[first.seat]?.hand?.cards : undefined;
+    const [a, b] = bared ?? [];
+    const late = a != null && b != null;
+    const detail = late ? heldText([a, b], view.hand!.board, t.lang) : winner && shownText(winner, t.lang);
     const lost = view.seats.filter((seat) => seat?.hand && seat.stack === 0) as SeatView[];
     const others = lost.filter((seat) => !mine(seat.seat));
     const out = lost.length ? t.knockedOut(others.map((seat) => seat.name), others.length < lost.length) : undefined;
@@ -108,8 +122,9 @@ export function describe(event: StoryEvent, view: TableView, t: Text): Pick<Capt
       return { text: t.splitTwo(other(first.seat), other(second.seat)), detail, out };
     }
     if (even) return { text: t.splitMany(best.length), detail, out };
-    return { text: t.win(nameOf(first.seat), mine(first.seat), t.chips(first.amount)), detail, out };
+    return { text: t.win(nameOf(first.seat), mine(first.seat), t.chips(first.amount)), detail, late, out };
   }
+  if (event.kind === 'bared') return { text: t.shows(event.mine ? t.you : event.seat.name, event.mine, event.cards.map((card) => cardText(card, t.lang).name)) };
   if (event.kind === 'myTurn') return { text: t.yourMove };
   return null;
 }

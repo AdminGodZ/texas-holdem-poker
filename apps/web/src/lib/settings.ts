@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
 export type Language = 'en' | 'de';
 
 /** The choices for a new table. */
-export interface TableChoice extends Pick<CreateTable, 'startingChips' | 'smallBlind' | 'turnSeconds'> {
+export interface TableChoice extends Pick<CreateTable, 'startingChips' | 'smallBlind' | 'turnSeconds' | 'rising'> {
   opponents: number;
   skill: BotLevel | 'mixed';
 }

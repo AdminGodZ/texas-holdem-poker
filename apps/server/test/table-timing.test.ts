@@ -139,7 +139,7 @@ describe('turn timer', () => {
   it('stops the dealer and the bots as well, and plays on exactly where it was', async () => {
     const play = async (breaks: boolean) => {
       const { hooks } = setup();
-      const table = Table.create('aaaaaa', ann, settings, ['easy', 'medium', 'hard'], hooks);
+      const table = Table.create('aaaaaa', ann, { ...settings, startingChips: 10000 }, ['easy', 'medium', 'hard'], hooks);
       let view = {} as TableView;
       const seen: string[] = [];
       table.enter(ann, onState((v) => {

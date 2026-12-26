@@ -1,6 +1,6 @@
 import type { Action, BotLevel } from '@poker/engine';
 import type { Reaction, TableView, Venue } from '@poker/protocol';
-import { REACTIONS, SEATING_ORDER } from '@poker/protocol/options';
+import { HANDS_PER_BLIND, REACTIONS, SEATING_ORDER } from '@poker/protocol/options';
 import { PACE } from '@poker/protocol/pace';
 import { AnimatePresence, motion } from 'motion/react';
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
@@ -17,7 +17,7 @@ import { Controls, Paused } from './Controls.tsx';
 import { AddBots, type HostActions, Invite, PlayersDialog } from './Players.tsx';
 import { RankingsDialog } from './Rankings.tsx';
 import { SceneDialog } from './SceneDialog.tsx';
-import { HostTimer, SettingsDialog } from './Settings.tsx';
+import { HostRules, SettingsDialog } from './Settings.tsx';
 import { myTagTop } from './Tags.tsx';
 
 const NOTICE_MS = 4200;
@@ -29,6 +29,7 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
   const [open, setOpen] = useState<'settings' | 'scene' | 'rankings' | 'players' | 'leave' | null>(null);
   const [notice, showNotice] = useNotice(NOTICE_MS);
   const [newTimer, showNewTimer] = useNotice<number>(NOTICE_MS);
+  const [newBlinds, showNewBlinds] = useNotice<{ small: number; rising: boolean; up: boolean }>(NOTICE_MS);
   const [moved, showMoved] = useNotice<{ name: string; venue: Venue }>(NOTICE_MS);
   const { you } = view;
 
@@ -82,6 +83,17 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
     showNewTimer(turnSeconds);
   }, [turnSeconds, showNewTimer]);
 
+  const { small } = view.blinds;
+  const rising = view.blinds.upIn !== null;
+  const knownBlinds = useRef({ small, rising });
+  useEffect(() => {
+    const before = knownBlinds.current;
+    knownBlinds.current = { small, rising };
+    const up = small > before.small;
+    if (up) audio.play('chips-raise', { delay: 0.2 });
+    if (up || rising !== before.rising) showNewBlinds({ small, rising, up });
+  }, [small, rising, showNewBlinds]);
+
   const { venue, movedBy } = view;
   const knownVenue = useRef(venue);
   useEffect(() => {
@@ -96,14 +108,18 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
   };
 
   const problem = !connection.online ? t.lost : notice && t.error(notice);
-  const message = problem ?? (moved && t.moved(moved.name, moved.venue)) ?? (newTimer && t.newTimer(newTimer));
+  const blindNews = newBlinds && (newBlinds.up ? t.blindsUp(t.blindPair(newBlinds.small)) : newBlinds.rising ? t.blindsRise(HANDS_PER_BLIND) : t.blindsStay(t.blindPair(newBlinds.small)));
+  const message = problem ?? (moved && t.moved(moved.name, moved.venue)) ?? (newTimer && t.newTimer(newTimer)) ?? blindNews;
 
   const close = () => setOpen(null);
   const mine = you.seat === null ? undefined : view.seats[you.seat]?.hand;
   const myCards = mine && !mine.folded ? [...mine.cards.filter((card) => card !== null), ...(view.hand?.board ?? [])] : undefined;
   const seated = you.seat !== null;
+  const result = view.hand?.result;
+  const unseen = result?.shown.length === 0 && result.payouts[0]?.seat === you.seat;
   // At the end of a hand, phones have cards all over the middle of the table, and nothing to decide in the panel below.
-  const below = (layout.portrait || layout.height <= 520) && connection.caption?.tone === 'win' && !you.away && Boolean(mine);
+  // Unless you won because everyone folded, since then you can show your cards there.
+  const below = !unseen && (layout.portrait || layout.height <= 520) && connection.caption?.tone === 'win' && !you.away && Boolean(mine);
   const panel = layout.console.top + 62 * layout.unit;
   const pause = you.isHost && !view.paused && !isBetweenGames(view) && <IconButton icon="pause" label={t.pause} onClick={() => setPaused(true)} />;
   const alone = you.isHost && view.watching === 0 && !view.seats.some((seat) => seat?.kind === 'human' && seat.seat !== you.seat);
@@ -119,7 +135,7 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
       <div className="bar">
         <IconButton icon="back" label={t.leaveTable} onClick={() => setOpen('leave')} />
         <div className="table-code">
-          <span>{t.blinds} {view.settings.smallBlind} / {view.settings.smallBlind * 2}</span>
+          <span>{t.blinds} {t.blindPair(small)}{view.blinds.upIn !== null && !isBetweenGames(view) && <small>{t.blindsIn(view.blinds.upIn)}</small>}</span>
           <span>{t.table} <b>{view.id}</b></span>
         </div>
         {view.hand && (
@@ -155,6 +171,7 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
         <Controls
           view={view} onAct={act}
           onBack={() => tell((socket, ack) => socket.emit('table:away', { away: false }, ack))}
+          onShow={(cards) => tell((socket, ack) => socket.emit('table:show', { hand: view.hand?.number ?? 0, cards }, ack))}
         />
       )}
 
@@ -169,7 +186,7 @@ export function TableScreen({ view, layout, connection }: { view: TableView; lay
         )}
       </AnimatePresence>
 
-      {open === 'settings' && <SettingsDialog onClose={close}>{you.isHost && <HostTimer seconds={turnSeconds} />}</SettingsDialog>}
+      {open === 'settings' && <SettingsDialog onClose={close}>{you.isHost && <HostRules turnSeconds={turnSeconds} rising={rising} />}</SettingsDialog>}
       {open === 'scene' && <SceneDialog venue={venue} onPick={move} onClose={close} />}
       {open === 'rankings' && <RankingsDialog cards={myCards} onClose={close} />}
       {open === 'players' && <PlayersDialog view={view} onClose={close} {...host} />}
@@ -255,7 +272,7 @@ function Title({ caption, top, pot }: { caption: Caption | null; top: number; po
         >
           <strong>{caption.text}</strong>
           {passing && <span>{t.pot} {t.chips(pot)}</span>}
-          {caption.detail && <span>{caption.detail}</span>}
+          {caption.detail && <span data-late={caption.late ? true : undefined}>{caption.detail}</span>}
           {caption.out && <span className="knocked-out">{caption.out}</span>}
         </motion.div>
       )}

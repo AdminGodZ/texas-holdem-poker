@@ -1,10 +1,12 @@
-import type { Action } from '@poker/engine';
+import type { Action, Card } from '@poker/engine';
 import type { TableView } from '@poker/protocol';
 import { AnimatePresence, motion } from 'motion/react';
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState, type WheelEvent } from 'react';
+import { cardText } from '../i18n/cards.ts';
 import { type Text, useText } from '../i18n/index.ts';
 import { audio } from '../lib/audio.ts';
 import { isBeingDealt, isDecided } from '../lib/story.ts';
+import { MiniCard } from '../scene/Card.tsx';
 import { Button, Icon } from './bits.tsx';
 import { Clock } from './Tags.tsx';
 
@@ -15,6 +17,7 @@ interface Props {
   view: TableView;
   onAct: (turnId: number, action: Action) => Promise<void>;
   onBack: () => void;
+  onShow: (cards: (0 | 1)[]) => void;
 }
 
 /** The highest bet anyone has in front of them right now. */
@@ -35,7 +38,7 @@ function waitingFor(view: TableView, t: Text): string {
 }
 
 /** Everything you can do at this moment, always in the same row right below your cards. */
-export function Controls({ view, onAct, onBack }: Props) {
+export function Controls({ view, onAct, onBack, onShow }: Props) {
   const t = useText();
   const { hand, you } = view;
   const me = you.seat === null ? null : view.seats[you.seat];
@@ -53,6 +56,7 @@ export function Controls({ view, onAct, onBack }: Props) {
   }
   if (view.phase === 'waiting') return <Note title={t.waiting}>{t.waitingHint}</Note>;
   if (!hand || !me?.hand) return hand ? <Note title={t.next}>{t.nextHint}</Note> : null;
+  if (you.show) return <Show view={view} clock={you.show} mine={me.hand.cards} bared={hand.bared} onShow={onShow} />;
   if (hand.result || hand.runout || me.hand.folded || me.hand.allIn) return <Quiet text={waitingFor(view, t)} />;
   if (you.legal && hand.turn) {
     return <Turn key={hand.turn.id} view={view} legal={you.legal} turn={hand.turn} plan={current} onAct={onAct} />;
@@ -73,6 +77,27 @@ export function Controls({ view, onAct, onBack }: Props) {
       <p>{waitingFor(view, t)}</p>
       <PlanBox label={t.checkFold} checked={current?.kind === 'check or fold'} onChange={(on) => choose({ kind: 'check or fold' }, on)} />
       <PlanBox label={toCall > 0 ? `${t.call} ${t.chips(toCall)}` : t.check} checked={secondOn} onChange={(on) => choose(second, on)} />
+    </div>
+  );
+}
+
+/** Everyone folded and the pot is yours. What you had stays your secret unless you turn it over. */
+function Show({ view, clock, mine, bared, onShow }: { view: TableView; clock: { remainingMs: number; totalMs: number }; mine: (Card | null)[]; bared: number[]; onShow: Props['onShow'] }) {
+  const t = useText();
+  const hidden = ([0, 1] as const).filter((i) => !bared.includes(i));
+  return (
+    <div className="controls show" role="group" aria-label={t.showTitle}>
+      <Clock key={`${bared.length}-${view.paused}`} still={view.paused} remaining={clock.remainingMs} total={clock.totalMs} />
+      <div>
+        <strong>{t.showTitle}</strong>
+        <p>{hidden.length === 2 ? t.showHint : t.showMore}</p>
+      </div>
+      {hidden.map((i) => mine[i] != null && (
+        <button key={i} type="button" className="show-card" aria-label={t.showCard(cardText(mine[i], t.lang).name)} onClick={() => onShow([i])}>
+          <MiniCard card={mine[i]} />
+        </button>
+      ))}
+      {hidden.length === 2 && <Button look="line" onClick={() => onShow([...hidden])}>{t.showBoth}</Button>}
     </div>
   );
 }
@@ -136,7 +161,7 @@ function Turn({ view, legal, turn, plan, onAct }: { view: TableView; legal: Lega
   const [sent, setSent] = useState(false);
   /** A move picked in advance. It is dropped as soon as anything is sent, so it can never be sent on top. */
   const [planned, setPlanned] = useState(() => resolve(plan, legal));
-  const step = view.settings.smallBlind;
+  const step = view.blinds.small;
   const bet = highestBet(view);
   const pot = view.hand?.pot ?? 0;
   const allIn = to === raise?.max;

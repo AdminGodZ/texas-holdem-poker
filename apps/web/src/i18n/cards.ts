@@ -1,4 +1,4 @@
-import { type Card, cardName, Category, categoryOf, evaluate, rankLabel, rankOf, scoreRanks, type ShownHand, suitOf } from '@poker/engine';
+import { type Card, cardName, Category, categoryOf, describeHand, evaluate, rankLabel, rankOf, scoreRanks, type ShownHand, suitOf } from '@poker/engine';
 import type { TableView } from '@poker/protocol';
 import type { Language } from '../lib/settings.ts';
 
@@ -47,8 +47,13 @@ export function shortText(shown: ShownHand, language: Language): string {
 export function holdingText({ hand, seats, you }: TableView, language: Language): string | null {
   if (language === 'en' || !hand || you.seat === null || !you.holding) return you.holding;
   const [a, b] = seats[you.seat]?.hand?.cards ?? [];
-  if (a == null || b == null) return null;
-  if (hand.board.length >= 3) return germanHand([a, b, ...hand.board]);
+  return a == null || b == null ? null : heldText([a, b], hand.board, language);
+}
+
+/** What two cards are worth together with the board. */
+export function heldText([a, b]: readonly [Card, Card], board: readonly Card[], language: Language): string {
+  if (language === 'en') return describeHand([a, b], board);
+  if (board.length >= 3) return germanHand([a, b, ...board]);
   const high = Math.max(rankOf(a), rankOf(b));
   const low = Math.min(rankOf(a), rankOf(b));
   if (high === low) return `Ein Paar ${plurals[high]!}`;

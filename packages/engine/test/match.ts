@@ -1,10 +1,14 @@
 import {
   type Action, advance, applyAction, type BotLevel, type BotView, botView, createDeck, decide, Habits, type HandState, seededRandom, shuffle,
-  startHand,
+  startHand, type Temper,
 } from '../src/index.ts';
 import { call, check, raise } from './helpers.ts';
 
-export type Player = BotLevel | ((view: BotView) => Action);
+export interface Character {
+  level: BotLevel;
+  temper: Temper;
+}
+export type Player = BotLevel | Character | ((view: BotView) => Action);
 
 export const neverFolds: Player = ({ legal }) => (legal.canCheck ? check : call);
 export const alwaysRaises: Player = (view) => {
@@ -36,7 +40,8 @@ export function winRates(players: Player[], deals: number, seed: number): number
         }
         const player = players[whoIn(hand.toAct!)]!;
         const view = botView(hand, (seat) => habits.of(nameIn(seat)));
-        hand = applyAction(hand, typeof player === 'string' ? decide(view, player, random) : player(view));
+        hand = applyAction(hand, typeof player === 'function' ? player(view)
+          : typeof player === 'string' ? decide(view, player, random) : decide(view, player.level, random, player.temper));
       }
       habits.learn(hand, nameIn);
       for (const { seat, stack } of hand.players) won[whoIn(seat)]! += stack - 2000;

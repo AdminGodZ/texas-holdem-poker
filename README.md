@@ -4,10 +4,14 @@ Texas Hold'em in the browser, with friends, bots or both. Free, with play money.
 
 - Up to 8 players at a table, and 17 more who wait for a free seat
 - Friends join with a link, bots in three strengths fill the other seats. Hard ones notice how you play and adjust
+- Every bot has a character: some are reckless, some patient, some bluff a lot. They say what they think, and what they say never gives away their cards
 - Accounts with a unique username and a password, no email needed
 - Whoever loses all their chips is out, bots and people alike. The last one with chips wins the game, and the host can start a new one
 - The host can pause the game for everyone. Dealer, bots and all clocks stop, and later carry on exactly where they were
 - The host can change the turn timer at any time, also during a hand. More time counts right away, less time from the next move on
+- Rising blinds if the host wants them. They go up every five hands, so a game gets decided sooner
+- Whoever wins because everyone folded can turn over one card, both or none
+- Everyone's chances once all hands are open and nobody can bet any more. The server works them out from the visible cards only, so they help nobody
 - Side pots, all-in run-outs, reactions, moves picked in advance, keyboard control
 - Four scenes to play in: the saloon, a night train in the rain, a riverboat at sunset and a lodge under the northern lights. Each has its own table, cards, colours and weather. Anyone at the table can pick one, and everyone goes there together
 - An unhurried deal, card by card, with a lamp that shines on whoever has to decide

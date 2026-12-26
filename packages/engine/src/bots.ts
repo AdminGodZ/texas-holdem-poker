@@ -9,6 +9,10 @@ import { atTable, Boards, defendShare, foldShare, narrow, placesOf, type Tendenc
 export const BOT_LEVELS = ['easy', 'medium', 'hard'] as const;
 export type BotLevel = (typeof BOT_LEVELS)[number];
 
+/** What kind of player a bot is. The level says how well it plays, this says how it likes to play. */
+export const TEMPERS = ['reckless', 'patient', 'bluffer'] as const;
+export type Temper = (typeof TEMPERS)[number];
+
 export interface SeenPlayer {
   seat: number;
   stack: number;
@@ -92,13 +96,34 @@ const STYLES: Record<BotLevel, Style> = {
   hard: { deals: 1000, trust: 1, learns: true, wobble: 0.03, curiosity: 0.05, nerve: 0, liveliness: 0.2 },
 };
 
+/** What a temper adds to the style of a level. */
+interface Quirk extends Pick<Style, 'curiosity' | 'nerve' | 'liveliness'> {
+  /** Extra appeal of betting with next to nothing, as a share of the pot. */
+  bluff: number;
+  /** Extra appeal of raising before the flop, in big blinds. */
+  push: number;
+  /** Bets are this much bigger. */
+  size: number;
+}
+
+const QUIRKS: Record<Temper, Quirk> = {
+  reckless: { curiosity: 0.02, nerve: 0.1, liveliness: 0.12, bluff: 0.06, push: 0.55, size: 1.25 },
+  patient: { curiosity: -0.05, nerve: -0.03, liveliness: -0.25, bluff: -0.1, push: 0, size: 1 },
+  bluffer: { curiosity: -0.02, nerve: 0.02, liveliness: 0.05, bluff: 0.32, push: 0.15, size: 1.05 },
+};
+const NO_QUIRK: Quirk = { curiosity: 0, nerve: 0, liveliness: 0, bluff: 0, push: 0, size: 1 };
+/** Good players have their habits under better control. */
+const CONTROL: Record<BotLevel, number> = { easy: 1, medium: 1, hard: 0.6 };
+
 interface Opponent extends Rival {
   seat: number;
   who: Tendencies;
 }
 
-export function decide(view: BotView, level: BotLevel, random: Random): Action {
+export function decide(view: BotView, level: BotLevel, random: Random, temper: Temper | null = null): Action {
   const style = STYLES[level];
+  const quirk = temper ? QUIRKS[temper] : NO_QUIRK;
+  const much = CONTROL[level];
   const { legal, me, pot } = view;
   const opponents = readOpponents(view, style);
   const plan = (cost: number, to: number): Plan => ({
@@ -106,7 +131,7 @@ export function decide(view: BotView, level: BotLevel, random: Random): Action {
   });
   const options: { action: Exclude<Action, { type: 'fold' }>; plan: Plan }[] = [
     { action: { type: legal.canCheck ? 'check' : 'call' }, plan: plan(legal.callAmount, view.currentBet) },
-    ...raiseSizes(view, random).map((to) => ({ action: { type: 'raise' as const, to }, plan: plan(to - me.bet, to) })),
+    ...raiseSizes(view, random, 1 + (quirk.size - 1) * much).map((to) => ({ action: { type: 'raise' as const, to }, plan: plan(to - me.bet, to) })),
   ];
 
   const dead = view.others.reduce((sum, o) => sum + (o.folded ? o.total : 0), 0);
@@ -116,7 +141,10 @@ export function decide(view: BotView, level: BotLevel, random: Random): Action {
 
   const later = laterBetting(view, equity);
   const hunch = () => (random() - 0.5) * 2 * style.wobble;
-  const lean = { check: 0, call: style.curiosity, raise: style.nerve };
+  // Lying works best with nothing to lose and few people to convince.
+  const bluff = (quirk.bluff * Math.max(0, 1 - 2.5 * equity)) / opponents.length;
+  const lean = { check: 0, call: style.curiosity + quirk.curiosity * much, raise: style.nerve + (quirk.nerve + bluff) * much };
+  const liveliness = style.liveliness + quirk.liveliness * much;
   const mood = { stay: hunch(), raise: hunch() };
   let best: Action = { type: 'fold' };
   let most = legal.canCheck ? -Infinity : 0;
@@ -124,7 +152,7 @@ export function decide(view: BotView, level: BotLevel, random: Random): Action {
     const kind = action.type;
     const noMoreBetting = cost >= me.stack || opponents.every((o) => o.stack === 0);
     const appeal = lean[kind] + (kind === 'raise' ? mood.raise : mood.stay) + (random() - 0.5) * 0.04;
-    const fun = view.street === 'preflop' && kind !== 'check' ? style.liveliness * view.bigBlind : 0;
+    const fun = view.street === 'preflop' && kind !== 'check' ? (liveliness + (kind === 'raise' ? quirk.push * much : 0)) * view.bigBlind : 0;
     const value = returns[i]! * (noMoreBetting ? 1 : later) - cost + pot * appeal + fun;
     if (value > most) {
       most = value;
@@ -167,9 +195,9 @@ function foldChance(view: BotView, { seat, stack, bet, who }: Opponent, to: numb
 }
 
 /** A few raises worth thinking about, as total bets. Empty if raising is not possible. */
-function raiseSizes(view: BotView, random: Random): number[] {
+function raiseSizes(view: BotView, random: Random, bigger: number): number[] {
   const { legal: { raise, callAmount }, currentBet, bigBlind, raises } = view;
-  const between = (low: number, high: number): number => low + random() * (high - low);
+  const between = (low: number, high: number): number => (low + random() * (high - low)) * bigger;
   const potAfterCall = view.pot + callAmount;
   const targets: number[] = [];
   if (view.street === 'preflop') {

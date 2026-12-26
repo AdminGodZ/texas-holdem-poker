@@ -8,7 +8,7 @@ import { ask } from '../lib/connection.ts';
 import { navigate, tablePath } from '../lib/route.ts';
 import { getSettings, type TableChoice, updateSettings } from '../lib/settings.ts';
 import { Portrait } from '../scene/Portrait.tsx';
-import { Button, Choice, messageOf, Problem, TurnTimer } from './bits.tsx';
+import { Button, Choice, messageOf, Problem, RisingBlinds, TurnTimer } from './bits.tsx';
 
 const MIX: BotLevel[] = ['medium', 'easy', 'hard', 'medium', 'easy', 'hard', 'medium'];
 const SKILLS = [...BOT_LEVELS, 'mixed'] as const;
@@ -23,6 +23,7 @@ function lastChoice(): TableChoice {
     startingChips: from(STARTING_CHIPS, table?.startingChips, 1000),
     smallBlind: from(SMALL_BLINDS, table?.smallBlind, 5),
     turnSeconds: from(TURN_SECONDS, table?.turnSeconds, 30),
+    rising: table?.rising === true,
   };
 }
 
@@ -34,7 +35,7 @@ export function TableSetup({ friends, onBack }: { friends: boolean; onBack: () =
   const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const { skill, startingChips, smallBlind, turnSeconds } = choice;
+  const { skill, startingChips, smallBlind, turnSeconds, rising } = choice;
   const change = (next: Partial<TableChoice>) => setChoice({ ...choice, ...next });
 
   const open = async () => {
@@ -45,7 +46,7 @@ export function TableSetup({ friends, onBack }: { friends: boolean; onBack: () =
     const bots = Array.from({ length: count }, (_, i) => (skill === 'mixed' ? (MIX[i]!) : skill));
     try {
       const { tableId } = await ask<{ tableId: string }>((socket, ack) =>
-        socket.emit('table:create', { bots, startingChips, smallBlind, turnSeconds, venue, startNow: !friends } satisfies CreateTable, ack),
+        socket.emit('table:create', { bots, startingChips, smallBlind, turnSeconds, rising, venue, startNow: !friends } satisfies CreateTable, ack),
       );
       navigate(tablePath(tableId));
     } catch (error) {
@@ -66,15 +67,16 @@ export function TableSetup({ friends, onBack }: { friends: boolean; onBack: () =
         {changing ? (
           <>
             <Choice label={t.starting} options={STARTING_CHIPS.map((value) => ({ value, label: t.chips(value) }))} value={startingChips} onChange={(next) => change({ startingChips: next })} />
-            <Choice label={t.blinds} options={SMALL_BLINDS.map((value) => ({ value, label: `${value} / ${value * 2}` }))} value={smallBlind} onChange={(next) => change({ smallBlind: next })} />
+            <Choice label={t.blinds} options={SMALL_BLINDS.map((value) => ({ value, label: t.blindPair(value) }))} value={smallBlind} onChange={(next) => change({ smallBlind: next })} />
             <TurnTimer value={turnSeconds} onChange={(next) => change({ turnSeconds: next })} />
           </>
         ) : (
           <p>
-            {t.rulesSummary(t.chips(startingChips), smallBlind, turnSeconds)}
+            {t.rulesSummary(t.chips(startingChips), t.blindPair(smallBlind), turnSeconds)}
             <Button look="line" aria-label={t.changeRules} onClick={() => setChanging(true)}>{t.change}</Button>
           </p>
         )}
+        <RisingBlinds checked={rising} onChange={(next) => change({ rising: next })} />
       </div>
       <Problem>{problem}</Problem>
       <div className="panel-actions">
