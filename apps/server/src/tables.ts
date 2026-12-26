@@ -40,9 +40,9 @@ export class Tables {
       id = Array.from({ length: ID_LENGTH }, () => ID_ALPHABET[randomInt(ID_ALPHABET.length)]).join('');
     } while (this.live.has(id));
 
-    const { bots, startNow, ...settings } = input;
+    const { bots, startNow, venue, ...settings } = input;
     if (startNow && bots.length === 0) throw new TableError(problems.noBot);
-    const table = Table.create(id, host, settings, bots, this.hooks(id));
+    const table = Table.create(id, host, settings, bots, this.hooks(id), venue);
     if (startNow) table.start(host.id);
     this.live.set(id, table);
     return table;

@@ -1,3 +1,5 @@
+import type { Venue } from '@poker/protocol';
+
 const number = new Intl.NumberFormat('en-US');
 
 export const en = {
@@ -29,6 +31,7 @@ export const en = {
   allChips: (amount: string) => `All ${amount} chips are yours.`,
   waitingForHost: (name?: string) => `All clocks have stopped. ${name ?? 'The host'} can continue the game.`,
   newTimer: (seconds: number) => `Everyone now has ${seconds} seconds per move.`,
+  moved: (name: string, venue: Venue) => `${name} took everyone ${{ saloon: 'to the saloon', train: 'onto the night train', riverboat: 'aboard the riverboat', lodge: 'to the northern lodge' }[venue]}.`,
   newGameHint: (amount: string) => `Everyone starts again with ${amount} chips.`,
   waitingForGame: (name?: string) => `Waiting for ${name ?? 'the host'} to start a new game.`,
   summary: (blind: number, stack: string, seconds: number) =>
@@ -114,6 +117,16 @@ export const en = {
   local: 'Local game. Open the link in another browser on this computer to join.',
   share: 'Share this link to invite friends to your table.',
   deal: 'Deal the cards',
+
+  // Places
+  scene: 'Scene',
+  sceneHint: 'Pick where you play. It changes for everyone at this table.',
+  venues: {
+    saloon: { name: 'Saloon', about: 'Desert moon and fireflies' },
+    train: { name: 'Night train', about: 'Through the mountains in the rain' },
+    riverboat: { name: 'Riverboat', about: 'Sunset on the bayou' },
+    lodge: { name: 'Northern lodge', about: 'Snow under the northern lights' },
+  },
 
   // At the table
   table: 'Table',

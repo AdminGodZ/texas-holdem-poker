@@ -29,22 +29,7 @@
   .key-art { background-position: 58% 50%; }
   .key-art::after { background: linear-gradient(90deg, #020b11eb, #020b119c 39%, transparent 64%); }
 }
-.saloon .fireflies { opacity: .64; }
-.room {
-  inset: 0;
-  background: linear-gradient(#02091266, transparent 20%, #02080d80 55%, #030b11 90%), url('./art/room.webp') center top / 100% 100%;
-  /* The room sets the mood, but the lamps and the moon must not outshine the cards. */
-  filter: brightness(.68) saturate(.8);
-  transition: filter 1.4s;
-}
-.scene[data-turn] .room { filter: brightness(.5) saturate(.72); transition-duration: .9s; }
-.sky-canvas {
-  left: 35%;
-  width: 30%;
-  height: 24%;
-  mask-image: radial-gradient(ellipse, black 32%, transparent 71%);
-}
-.scene[data-storm] .room { filter: brightness(.36) saturate(.55) hue-rotate(15deg); }
+.saloon .honour { opacity: .64; }
 .table-zoom {
   inset: 0;
   transform-origin: 50% 48%;
@@ -54,12 +39,13 @@
 @keyframes take-seat { from { opacity: 0; transform: translateY(5%) scale(.94); } }
 .scene[data-storm] .table-zoom { transform: scale(1.014); transition-duration: 4s; }
 .table-top, .chips, .cards-layer { isolation: isolate; top: 0; left: 0; }
+.table-top { display: block; }
 /* A lamp above the table. It is one soft blot of light that is only ever moved, never redrawn. */
 .lamp { inset: 0; mix-blend-mode: soft-light; }
 .lamp > div {
   position: absolute;
   border-radius: 50%;
-  background: radial-gradient(closest-side, #ffe2a8, #ffcf85cc 28%, #ffb85a66 58%, transparent);
+  background: radial-gradient(closest-side, var(--lamp), color-mix(in srgb, var(--lamp-edge) 80%, transparent) 28%, color-mix(in srgb, var(--lamp-edge) 40%, transparent) 58%, transparent);
   transition: transform 1.1s cubic-bezier(.45,.05,.15,1);
   will-change: transform;
 }
@@ -67,19 +53,22 @@
   display: block;
   width: 42px;
   aspect-ratio: 1;
-  padding: 2px;
+  padding: 2.5px;
   border-radius: 50%;
-  background: linear-gradient(140deg, #c99a58, #6b4524 45%, #a87a41);
-  box-shadow: 0 0 0 2px #120b06, 0 4px 12px #000b;
+  --bright: color-mix(in srgb, var(--metal) 72%, #fff);
+  --dull: color-mix(in srgb, var(--metal) 42%, #000);
+  background: conic-gradient(from 20deg, var(--dull), var(--metal) 14%, var(--dull) 32%, var(--metal) 52%, var(--dull) 66%, var(--bright) 82%, var(--metal) 90%, var(--dull));
+  box-shadow: 0 0 0 1.5px #0b0705, 0 4px 12px #000b;
 }
 .portrait > span {
   display: block;
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 2px #0d110f, inset 0 -6px 10px #0006;
+  /* Set into the frame, with the light of the lamps falling in from above. */
+  box-shadow: inset 0 0 0 1.5px #0b0705, inset 0 3px 6px #0007, inset 0 -8px 14px #0006;
   background: url('./art/players.webp') no-repeat;
-  background-size: 300% 300%;
+  background-size: 400% 200%;
 }
 
 /* Cards */
@@ -128,15 +117,15 @@
   width: calc(var(--card) * 5.4);
   height: calc(var(--above) + var(--card) * 1.5);
   margin-right: calc(var(--card) * -2.7);
-  background: conic-gradient(from 180deg at 50% calc(var(--card) * -1.6), #ffc86a8c, #ffb84a4d 7deg, #ffa8361f 13deg, transparent 19deg 341deg, #ffa8361f 347deg, #ffb84a4d 353deg, #ffc86a8c);
+  background: conic-gradient(from 180deg at 50% calc(var(--card) * -1.6), color-mix(in srgb, var(--beam) 55%, transparent), color-mix(in srgb, var(--beam) 30%, transparent) 7deg, color-mix(in srgb, var(--beam-edge) 12%, transparent) 13deg, transparent 19deg 341deg, color-mix(in srgb, var(--beam-edge) 12%, transparent) 347deg, color-mix(in srgb, var(--beam) 30%, transparent) 353deg, color-mix(in srgb, var(--beam) 55%, transparent));
   mask-image: linear-gradient(#0008, #000 26%, #000c 58%, #0004 80%, transparent 96%);
   filter: blur(calc(var(--card) * .07));
 }
 .card-aura {
   inset: -75% -95%;
-  background: radial-gradient(closest-side, #fff0c4e6 18%, #ffd27ab3 36%, #ffb04a59 56%, #ff9a3017 80%, transparent);
+  background: radial-gradient(closest-side, color-mix(in srgb, color-mix(in srgb, var(--beam) 35%, #fff) 90%, transparent) 18%, color-mix(in srgb, var(--beam) 70%, transparent) 36%, color-mix(in srgb, var(--beam-edge) 35%, transparent) 56%, color-mix(in srgb, var(--beam-edge) 9%, transparent) 80%, transparent);
 }
-.table-card[data-drama='river'] .card-aura { background: radial-gradient(closest-side, #ffdca0e6 20%, #ffa446a6 40%, #f0702859 60%, #d8501a1f 82%, transparent); }
+.table-card[data-drama='river'] .card-aura { background: radial-gradient(closest-side, color-mix(in srgb, color-mix(in srgb, var(--beam) 65%, #fff) 90%, transparent) 20%, color-mix(in srgb, var(--beam-edge) 65%, transparent) 40%, color-mix(in srgb, var(--blow) 35%, transparent) 60%, color-mix(in srgb, var(--blow) 12%, transparent) 82%, transparent); }
 /* Four times as large as on the table, see CLOSE_UP in drama.ts. */
 .card-lights > .card-held {
   inset: -150%;
@@ -179,7 +168,7 @@
 [data-deck='four'] .suit-clubs { fill: #177a4c; color: #177a4c; }
 [data-deck='four'] .suit-diamonds { fill: #1f5fc4; color: #1f5fc4; }
 .table-card[data-look='dim'] .card-side { filter: brightness(0.46) saturate(0.6); }
-.table-card[data-look='best'] .card-side { box-shadow: 0 0 0 2px #f5c267, 0 0 1.4em rgb(255 180 90 / 0.55), 0 0.5em 1.1em rgb(5 2 20 / 0.5); }
+.table-card[data-look='best'] .card-side { box-shadow: 0 0 0 2px var(--gold), 0 0 1.4em color-mix(in srgb, var(--glow) 55%, transparent), 0 0.5em 1.1em rgb(5 2 20 / 0.5); }
 
 
 .dealer-button {
@@ -201,13 +190,13 @@
 .blast-air { z-index: 2; }
 .impact-flash {
   inset: 0;
-  background: radial-gradient(52vmax at var(--at, 50% 45%), #fffc, #fff3d6b3 10%, #ffe0a68c 24%, #ffc56e45 46%, #ffb04a12 74%, transparent);
+  background: radial-gradient(52vmax at var(--at, 50% 45%), #fffc, color-mix(in srgb, color-mix(in srgb, var(--beam) 25%, #fff) 70%, transparent) 10%, color-mix(in srgb, color-mix(in srgb, var(--beam) 70%, #fff) 55%, transparent) 24%, color-mix(in srgb, var(--beam) 27%, transparent) 46%, color-mix(in srgb, var(--beam-edge) 7%, transparent) 74%, transparent);
   mix-blend-mode: screen;
   opacity: 0;
   pointer-events: none;
 }
 /* Lens */
-.fireflies { inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.honour { inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .flash {
   inset: 0;
   background: radial-gradient(120% 70% at 50% 26%, #e9e0ff, #a996ff 60%, transparent);

@@ -1,5 +1,5 @@
 import type { BotLevel } from '@poker/engine';
-import type { CreateTable } from '@poker/protocol';
+import type { CreateTable, Venue } from '@poker/protocol';
 import { useSyncExternalStore } from 'react';
 
 export type Language = 'en' | 'de';
@@ -22,6 +22,8 @@ export interface Settings {
   motion: 'full' | 'calm';
   /** What the last table was opened with. */
   table?: Partial<TableChoice>;
+  /** The scene picked last. The next new table stands there. */
+  venue?: Venue;
 }
 
 const KEY = 'poker-settings';

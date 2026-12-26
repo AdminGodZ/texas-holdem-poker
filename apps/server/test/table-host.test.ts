@@ -77,6 +77,42 @@ describe('the host', () => {
   });
 });
 
+describe('the scene', () => {
+  it('can be changed by anyone at the table, also while they wait for a seat, and changes for everyone', async () => {
+    const table = stored([...Array.from({ length: 8 }, (_, i) => seat({ id: `p${i}`, username: `Player${i}` }))], { hostId: 'p0' });
+    const host = watch(table, { id: 'p0', username: 'Player0' });
+    const waiting = watch(table, eve);
+    expect(host.latest().venue).toBe('saloon');
+    expect(waiting.latest().you.seat).toBeNull();
+
+    table.setVenue('eve', 'train');
+    // Whoever did it does not need to be told.
+    expect(host.latest()).toMatchObject({ venue: 'train', movedBy: 'Eve' });
+    expect(waiting.latest()).toMatchObject({ venue: 'train', movedBy: null });
+    expect(() => { table.setVenue('nobody', 'lodge'); }).toThrow('You do not have a seat');
+
+    // It needs a moment to change on every screen.
+    expect(() => { table.setVenue('p0', 'lodge'); }).toThrow('only just changed');
+    table.setVenue('p0', 'train');
+    expect(host.latest().movedBy).toBe('Eve');
+    await vi.advanceTimersByTimeAsync(4000);
+    table.setVenue('p0', 'lodge');
+    expect(waiting.latest()).toMatchObject({ venue: 'lodge', movedBy: 'Player0' });
+  });
+
+  it('is still the same after a server restart', () => {
+    const table = stored([seat(ann)]);
+    watch(table, ann);
+    table.setVenue('ann', 'riverboat');
+    expect(watch(new Table(table.snapshot(), setup().hooks), ann).latest()).toMatchObject({ venue: 'riverboat', movedBy: null });
+  });
+
+  it('can be picked for a new table', () => {
+    const table = Table.create('aaaaaa', ann, settings, [], setup().hooks, 'lodge');
+    expect(watch(table, ann).latest().venue).toBe('lodge');
+  });
+});
+
 describe('a server restart', () => {
   it('keeps the chips of people who are waiting for a seat', () => {
     const people = Array.from({ length: 8 }, (_, i) => seat({ id: `p${i}`, username: `Player${i}` }));

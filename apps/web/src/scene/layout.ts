@@ -65,7 +65,7 @@ const consoleWidth = (width: number, unit: number): number => {
  */
 function wide(width: number, height: number): Layout {
   const unit = clamp(Math.min(width / 1440, height / 810), 0.5, 1.6);
-  const rail = 34 * unit;
+  const rail = 43 * unit;
   const rx = Math.min(width * .375, height * .76);
   const ry = Math.min(height * .262, rx * .54);
   const table = { x: width / 2, y: height * .468, rx, ry, rail };
@@ -127,7 +127,7 @@ function wide(width: number, height: number): Layout {
 
 function tall(width: number, height: number): Layout {
   const unit = clamp(Math.min(width / 390, height / 780), 0.72, 1.7);
-  const rail = 15 * unit;
+  const rail = 18 * unit;
   // The buttons are never smaller than a finger, no matter how small the table gets.
   const bottom = 192 + 88 * unit;
   const top = 128 * unit;

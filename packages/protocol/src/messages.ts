@@ -24,6 +24,7 @@ export const problems = {
   paused: 'The game is paused.',
   notSeated: 'You do not have a seat at this table.',
   notOver: 'This game is not over yet.',
+  justMoved: 'The scene has only just changed. Try again in a moment.',
   sit: 'Take a seat first.',
   host: 'Only the host can do that.',
   tooMany: 'You are already at five tables. Leave one first.',

@@ -1,83 +1,203 @@
-import { memo } from 'react';
+import type { Venue } from '@poker/protocol';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
+import { EMBLEMS } from './emblems.ts';
 import { CARD_RATIO, type Layout } from './layout.ts';
-import { SUIT_PATHS } from './suits.ts';
+import { drawRail } from './rail.ts';
+import { LOOKS, type Look, pictureOf, prepare } from './venues.ts';
 
-/** The playing surface and the rail share the same ellipse as the seat layout. */
-export const TableTop = memo(function TableTop({ layout, empty }: { layout: Layout; empty: boolean }) {
-  const { width, height, unit, board } = layout;
-  const { x, y, rx, ry, rail } = layout.table;
-  const ring = (grow: number, down = 0) => ({ cx: x, cy: y + down, rx: rx + grow, ry: ry + grow });
-  // Gold thread, sewn into the cloth.
-  const thread = { fill: 'none', stroke: '#e9b765', strokeWidth: 1.3 * unit, strokeLinecap: 'round' } as const;
-  return (
-    <svg className="table-top" width={width} height={height} aria-hidden>
-      <defs>
-        <radialGradient id="felt" cx=".5" cy=".44" r=".58">
-          <stop stopColor="#135441" />
-          <stop offset=".4" stopColor="#0c4335" />
-          <stop offset=".74" stopColor="#062b24" />
-          <stop offset="1" stopColor="#021512" />
-        </radialGradient>
-        <linearGradient id="leather" x2="0.1" y2="1">
-          <stop stopColor="#5a2d20" />
-          <stop offset=".05" stopColor="#301610" />
-          <stop offset=".34" stopColor="#22100d" />
-          <stop offset=".78" stopColor="#100a0a" />
-          <stop offset=".93" stopColor="#2f1811" />
-          <stop offset="1" stopColor="#1c0f0d" />
-        </linearGradient>
-        <linearGradient id="wood" x2=".08" y2="1">
-          <stop stopColor="#b9733b" />
-          <stop offset=".1" stopColor="#6d2f1a" />
-          <stop offset=".4" stopColor="#34130d" />
-          <stop offset=".75" stopColor="#4d2216" />
-          <stop offset="1" stopColor="#954824" />
-        </linearGradient>
-        <linearGradient id="brass" x2="1" y2=".3">
-          <stop stopColor="#6c3b13" />
-          <stop offset=".11" stopColor="#ffda85" />
-          <stop offset=".27" stopColor="#955727" />
-          <stop offset=".49" stopColor="#ffdc8e" />
-          <stop offset=".7" stopColor="#995725" />
-          <stop offset=".9" stopColor="#ffdd8b" />
-          <stop offset="1" stopColor="#995725" />
-        </linearGradient>
-        <filter id="nap">
-          <feTurbulence type="fractalNoise" baseFrequency=".66" numOctaves="3" stitchTiles="stitch" />
-          <feColorMatrix type="saturate" values="0" />
-        </filter>
-        <pattern id="texture" width="156" height="156" patternUnits="userSpaceOnUse">
-          <rect width="156" height="156" filter="url(#nap)" />
-        </pattern>
-        <radialGradient id="ground-shadow">
-          <stop offset=".76" stopColor="#000" stopOpacity=".94" />
-          <stop offset="1" stopColor="#000" stopOpacity="0" />
-        </radialGradient>
-        {/* The rail stands higher than the cloth and throws a shadow on it. */}
-        <radialGradient id="rail-shadow">
-          <stop offset=".86" stopColor="#000" stopOpacity="0" />
-          <stop offset="1" stopColor="#000" stopOpacity=".5" />
-        </radialGradient>
-      </defs>
-      <ellipse {...ring(rail * 3, rail * 1.2)} fill="url(#ground-shadow)" />
-      <ellipse {...ring(rail, rail * .42)} fill="#0d0706" />
-      <ellipse {...ring(rail)} fill="url(#leather)" stroke="url(#brass)" strokeOpacity=".5" strokeWidth={1.4 * unit} />
-      <ellipse {...ring(rail * .4)} fill="url(#wood)" stroke="#100b0a" strokeWidth={4 * unit} />
-      <ellipse {...ring(rail * .1)} fill="#150805" />
-      <ellipse {...ring(0)} fill="url(#felt)" stroke="url(#brass)" strokeOpacity=".7" strokeWidth={1.8 * unit} />
-      <ellipse {...ring(rail)} fill="url(#texture)" opacity=".34" style={{ mixBlendMode: 'soft-light' }} />
-      <ellipse {...ring(0)} fill="url(#rail-shadow)" />
-      <ellipse cx={x} cy={y} rx={rx * .735} ry={ry * .67} {...thread} strokeDasharray={`${5 * unit} ${4 * unit}`} opacity={empty ? 0 : .3} />
-      {!empty && board.map((pos) => (
-        <g key={pos.x} opacity=".34">
-          <rect
-            x={pos.x - pos.width / 2 + 2 * unit} y={pos.y - (pos.width * CARD_RATIO) / 2 + 2 * unit}
-            width={pos.width - 4 * unit} height={pos.width * CARD_RATIO - 4 * unit} rx={pos.width * .08}
-            {...thread} strokeDasharray={`${5 * unit} ${4 * unit}`}
-          />
-          <path d={SUIT_PATHS.spades} fill="#e9b765" opacity=".5" transform={`translate(${pos.x - pos.width * .13} ${pos.y - pos.width * .13}) scale(${pos.width * .0026})`} />
-        </g>
-      ))}
-    </svg>
-  );
+/** How much the table stands out from the floor: the height of its side, as a share of the rail. */
+const SIDE = 0.62;
+/** The window has to keep its size this long before the table is drawn again. */
+const REST_MS = 120;
+
+function oval(context: CanvasRenderingContext2D, { x, y, rx, ry }: Layout['table'], grow = 0, down = 0): void {
+  context.beginPath();
+  context.ellipse(x, y + down, rx + grow, ry + grow, 0, 0, Math.PI * 2);
+}
+
+/** A round light or shadow that is squeezed to the shape of the table. */
+function pool(context: CanvasRenderingContext2D, { x, y, rx, ry }: Layout['table'], stops: readonly (readonly [number, string])[], reach: number, down = 0): void {
+  context.save();
+  context.translate(x, y + down);
+  context.scale(1, ry / rx);
+  const light = context.createRadialGradient(0, 0, 0, 0, 0, rx * reach);
+  for (const [at, colour] of stops) light.addColorStop(at, colour);
+  context.fillStyle = light;
+  context.fillRect(-rx * 2, -rx * 2, rx * 4, rx * 4);
+  context.restore();
+}
+
+function drawTable(context: CanvasRenderingContext2D, layout: Layout, look: Look, emblem: string, empty: boolean, ratio: number): void {
+  const { table, unit, board, portrait, width, height } = layout;
+  const { x, y, rx, ry, rail } = table;
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.clearRect(0, 0, width, height);
+
+  // It stands in the dark and has a side of polished wood.
+  pool(context, { ...table, rx: rx + rail, ry: ry + rail }, [[0, '#000'], [0.8, 'rgb(0 0 0 / .95)'], [1, 'rgb(0 0 0 / 0)']], 1.2, rail * 1.1);
+  const side = context.createLinearGradient(x - rx - rail, 0, x + rx + rail, 0);
+  const [dark, wood] = look.rail.wood;
+  for (const [at, colour] of [[0, dark], [0.2, wood], [0.36, dark], [0.5, wood], [0.64, dark], [0.8, wood], [1, dark]] as const) side.addColorStop(at, colour);
+  oval(context, table, rail, rail * SIDE);
+  context.fillStyle = side;
+  context.fill();
+  context.fillStyle = 'rgb(0 0 0 / .5)';
+  context.fill();
+  context.lineWidth = Math.max(1, 1.6 * unit);
+  context.strokeStyle = look.rail.metal[1];
+  context.globalAlpha = 0.34;
+  context.stroke();
+  context.globalAlpha = 1;
+  oval(context, table, rail, rail * 0.14);
+  context.fillStyle = 'rgb(0 0 0 / .72)';
+  context.fill();
+
+  // The cloth: dyed, woven and embroidered.
+  context.save();
+  oval(context, table, 1);
+  context.clip();
+  context.save();
+  context.translate(x, y - ry * 0.1);
+  context.scale(1, ry / rx);
+  const dye = context.createRadialGradient(0, 0, 0, 0, 0, rx * 1.16);
+  [0, 0.4, 0.74, 1].forEach((at, i) => dye.addColorStop(at, look.cloth[i]!));
+  context.fillStyle = dye;
+  context.fillRect(-rx * 2, -rx * 2, rx * 4, rx * 4);
+  context.restore();
+  const weave = pictureOf(look.weave.picture);
+  if (weave) {
+    const pattern = context.createPattern(weave, 'repeat')!;
+    // The middle of a figure lies in the middle of the table.
+    const size = (look.weave.size * unit * (portrait ? 0.62 : 1)) / weave.width;
+    pattern.setTransform(new DOMMatrix([size, 0, 0, size, x, y]));
+    context.globalCompositeOperation = 'soft-light';
+    context.globalAlpha = 0.62;
+    context.fillStyle = pattern;
+    context.fillRect(x - rx - 1, y - ry - 1, rx * 2 + 2, ry * 2 + 2);
+    context.globalAlpha = 1;
+    context.globalCompositeOperation = 'source-over';
+  }
+  const thread = pictureOf(look.thread);
+  if (thread) drawThread(context, layout, thread, empty);
+
+  if (!empty) {
+    for (const slot of board) {
+      const [wide, high] = [slot.width - 4 * unit, slot.width * CARD_RATIO - 4 * unit];
+      context.beginPath();
+      context.roundRect(slot.x - wide / 2, slot.y - high / 2, wide, high, slot.width * 0.08);
+      // The cloth is pressed in a little where the cards belong.
+      context.fillStyle = 'rgb(0 0 0 / .2)';
+      context.fill();
+      context.strokeStyle = look.stitch;
+      context.lineWidth = 1.2 * unit;
+      context.lineCap = 'round';
+      context.setLineDash([5 * unit, 4 * unit]);
+      context.globalAlpha = 0.5;
+      context.stroke();
+      context.setLineDash([]);
+    }
+    context.globalAlpha = 1;
+  }
+  // The rail stands higher than the cloth and throws a shadow on it, more on the side of the lamps.
+  pool(context, table, [[0.8, 'rgb(0 0 0 / 0)'], [0.93, 'rgb(0 0 0 / .2)'], [1, 'rgb(0 0 0 / .62)']], 1.004, 0);
+  pool(context, table, [[0.86, 'rgb(0 0 0 / 0)'], [1, 'rgb(0 0 0 / .4)']], 1.02, rail * 0.24);
+  context.restore();
+
+  drawRail(context, layout, { ...look.rail, emblem }, ratio);
+}
+
+/** The part of the embroidery inside its border: an oval, and the ends of the ornament that reach out of it sideways. */
+function middle(cloth: CanvasRenderingContext2D, wide: number, high: number): void {
+  cloth.beginPath();
+  cloth.ellipse(0, 0, wide * 0.376, high * 0.376, 0, 0, Math.PI * 2);
+  cloth.rect(wide * -0.46, high * -0.06, wide * 0.92, high * 0.12);
+}
+
+/**
+ * Gold on black, so only the threads add their light. The border follows the table and the crest in the middle keeps its
+ * own shape. On a phone the oval stands upright and only the border fits.
+ */
+function drawThread(context: CanvasRenderingContext2D, { table: { x, y, rx, ry }, unit, portrait, pot }: Layout, thread: HTMLImageElement, empty: boolean): void {
+  const layer = document.createElement('canvas');
+  const [wide, high] = portrait ? [ry * 2 * 0.86, rx * 2 * 0.84] : [rx * 2 * 0.83, ry * 2 * 0.79];
+  const sharp = Math.min(2, thread.width / wide);
+  layer.width = Math.ceil(wide * sharp);
+  layer.height = Math.ceil(high * sharp);
+  const cloth = layer.getContext('2d')!;
+  cloth.scale(sharp, sharp);
+  cloth.translate(wide / 2, high / 2);
+  cloth.globalAlpha = 0.9;
+  cloth.drawImage(thread, -wide / 2, -high / 2, wide, high);
+  cloth.globalAlpha = 1;
+  middle(cloth, wide, high);
+  cloth.fillStyle = '#000';
+  cloth.fill();
+  if (!empty && !portrait) {
+    const size = Math.min(wide / thread.width, high / thread.height);
+    const [across, down] = [thread.width * size, thread.height * size];
+    middle(cloth, across, down);
+    cloth.clip();
+    // It steps back behind the cards and words in the middle, the border keeps its shine.
+    cloth.globalAlpha = 0.42;
+    cloth.drawImage(thread, -across / 2, -down / 2, across, down);
+  }
+  context.save();
+  context.translate(x, y);
+  if (portrait) context.rotate(Math.PI / 2);
+  context.globalCompositeOperation = 'screen';
+  context.globalAlpha = 0.62;
+  context.drawImage(layer, -wide / 2, -high / 2, wide, high);
+  context.restore();
+  if (empty || portrait) return;
+  // Words about the pot have to be easy to read.
+  context.save();
+  context.translate(pot.x, pot.y);
+  context.scale(1, 0.3);
+  const rest = context.createRadialGradient(0, 0, 0, 0, 0, 150 * unit);
+  rest.addColorStop(0, 'rgb(0 0 0 / .5)');
+  rest.addColorStop(1, 'rgb(0 0 0 / 0)');
+  context.fillStyle = rest;
+  context.fillRect(-150 * unit, -150 * unit, 300 * unit, 300 * unit);
+  context.restore();
+}
+
+/** The table itself. The playing surface and the rail share the same ellipse as the seats. */
+export const TableTop = memo(function TableTop({ venue, layout, empty }: { venue: Venue; layout: Layout; empty: boolean }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const look = LOOKS[venue];
+  const [ready, setReady] = useState(() => pictureOf(look.thread) !== null);
+  const drawn = useRef<{ layout: Layout; empty: boolean }>(null);
+
+  useLayoutEffect(() => {
+    if (ready) return;
+    let current = true;
+    void prepare(venue).then(() => {
+      if (current) setReady(true);
+    });
+    return () => {
+      current = false;
+    };
+  }, [venue, ready]);
+
+  useLayoutEffect(() => {
+    const element = canvas.current;
+    const context = element?.getContext('2d');
+    if (!element || !context) return;
+    const draw = () => {
+      // The fine lines of the rail need more than one dot per pixel, unless the window is huge.
+      const ratio = Math.min(2, Math.max(window.devicePixelRatio || 1, 3840 / layout.width));
+      element.width = layout.width * ratio;
+      element.height = layout.height * ratio;
+      drawTable(context, layout, look, EMBLEMS[venue], empty, ratio);
+      drawn.current = { layout, empty };
+    };
+    // While someone drags the window, the last picture stretches along. It is drawn again once the window rests.
+    if (drawn.current && drawn.current.layout !== layout && drawn.current.empty === empty) {
+      const rest = setTimeout(draw, REST_MS);
+      return () => clearTimeout(rest);
+    }
+    draw();
+  }, [venue, look, layout, empty, ready]);
+
+  return <canvas ref={canvas} className="table-top" style={{ width: layout.width, height: layout.height }} aria-hidden />;
 });

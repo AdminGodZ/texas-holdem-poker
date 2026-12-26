@@ -2,11 +2,13 @@ import type { Suit } from '@poker/engine';
 import type { Layout, Point } from './layout.ts';
 import type { Drama } from './rhythm.ts';
 import { SUIT_PATHS } from './suits.ts';
+import { type Look, LOOKS } from './venues.ts';
 import { FLAT, type Flight, flightAt, type Wave } from './wave.ts';
 
 const random = (low: number, high: number): number => low + Math.random() * (high - low);
 const slowing = (t: number): number => 1 - (1 - t) ** 3;
 const many = <T>(count: number, make: (index: number) => T): T[] => Array.from({ length: Math.round(count) }, (_, i) => make(i));
+type Light = Look['light'];
 
 /** A grain of gold that glows while it drifts. */
 interface Mote {
@@ -118,7 +120,8 @@ function crestOf(suit: Suit): Path2D {
 export class Blast {
   private readonly ground: HTMLCanvasElement;
   private readonly air: HTMLCanvasElement;
-  private readonly gold = spot('255 214 138');
+  private light = LOOKS.saloon.light;
+  private gold = spot(this.light.dust);
   private readonly dust = spot('226 214 188');
   private readonly shadow = cardShadow();
   /** Air has no edges: it is drawn small and then stretched over the picture, which leaves it soft. */
@@ -130,6 +133,13 @@ export class Blast {
   constructor(ground: HTMLCanvasElement, air: HTMLCanvasElement) {
     this.ground = ground;
     this.air = air;
+  }
+
+  /** Every place has its own light. */
+  dress(light: Light): void {
+    if (light === this.light) return;
+    this.light = light;
+    this.gold = spot(light.dust);
   }
 
   /** Call this when the card leaves the deck. */
@@ -211,6 +221,7 @@ export class Blast {
   /** The suit of the fourth card spreads across the cloth as a figure of light, twice, like rings on water. */
   private drawCrests(context: CanvasRenderingContext2D, { suit, slot, force, table }: Show, t: number): void {
     const crest = crestOf(suit);
+    const { lines } = this.light;
     context.save();
     onCloth(context, table);
     context.globalCompositeOperation = 'lighter';
@@ -226,10 +237,10 @@ export class Blast {
       context.translate(slot.x, slot.y);
       context.scale(size, size * 0.8);
       context.globalAlpha = alpha * 0.13;
-      context.fillStyle = '#ffcf70';
+      context.fillStyle = lines[2];
       context.fill(crest);
       // Thinner and thinner lines on top of each other look like a glow. They keep their width while the figure grows.
-      for (const [width, strength, colour] of [[0.3, 0.1, '#ff9f33'], [0.17, 0.16, '#ffb04a'], [0.08, 0.32, '#ffcf7c'], [0.022, 0.95, '#fff6da']] as const) {
+      for (const [width, strength, colour] of [[0.3, 0.1, lines[0]], [0.17, 0.16, lines[1]], [0.08, 0.32, lines[2]], [0.022, 0.95, lines[3]]] as const) {
         context.globalAlpha = alpha * strength;
         context.strokeStyle = colour;
         context.lineWidth = (width * slot.width) / size;
@@ -263,7 +274,7 @@ export class Blast {
     const u = (t + BREATH) / (BREATH - 0.1);
     if (u <= 0 || u >= 1) return;
     context.globalCompositeOperation = 'lighter';
-    context.fillStyle = '#ffd9a0';
+    context.fillStyle = this.light.lines[2];
     streaks.forEach(({ angle, behind, width }, i) => {
       if (i % 3 === 2) return;
       const late = Math.min(1, Math.max(0, (u - behind * 0.4) / (1 - behind * 0.4)));
@@ -300,8 +311,8 @@ export class Blast {
       const width = slot.width * (0.5 + 0.7 * u);
       const alpha = Math.min(1, strength * force * (1 - u) ** 1.5);
       // The light comes from above, so the bright side sits a little higher than the dark one.
-      hoop(context, { x: slot.x, y: slot.y + width * 0.16 }, radius - width * 0.62, width * 1.15, '0 14 10', alpha * 0.62);
-      hoop(context, { x: slot.x, y: slot.y - width * 0.1 }, radius, width * 0.72, '214 255 226', alpha * 0.4);
+      hoop(context, { x: slot.x, y: slot.y + width * 0.16 }, radius - width * 0.62, width * 1.15, '0 8 10', alpha * 0.62);
+      hoop(context, { x: slot.x, y: slot.y - width * 0.1 }, radius, width * 0.72, this.light.cloth, alpha * 0.4);
       hoop(context, { x: slot.x, y: slot.y - width * 0.12 }, radius + width * 0.05, width * 0.16, '255 250 232', alpha * 0.6);
     }
     context.restore();
@@ -326,7 +337,7 @@ export class Blast {
 
   private drawStreaks(context: CanvasRenderingContext2D, { slot, wave, streaks }: Show, t: number): void {
     context.globalCompositeOperation = 'lighter';
-    context.fillStyle = '#fff3d8';
+    context.fillStyle = this.light.air;
     const u = t / wave.seconds;
     for (const { angle, behind, long, bend, width, light, rises } of streaks) {
       const lead = t - behind * 0.3;

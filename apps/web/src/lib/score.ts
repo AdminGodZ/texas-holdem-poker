@@ -10,14 +10,14 @@ const SCENE_SOUNDS: Record<Parameters<SceneSound>[0], SoundName> = {
   turnLift: 'turn-lift', turnLand: 'turn-land',
   lift: 'river-lift', liftLong: 'river-lift-long', slam: 'card-slam', boom: 'river-boom', quake: 'river-quake',
   bet: 'chips-bet', raise: 'chips-raise', allIn: 'chips-all-in',
-  collect: 'chips-collect', win: 'chips-win', thunder: 'thunder',
+  collect: 'chips-collect', win: 'chips-win', thunder: 'thunder', gatherLight: 'turn-lift', arrive: 'turn-land',
 };
 
 /** How far sounds move to the side. The table is in front of you, not around you. */
 const WIDTH = 0.35;
 
 /** These take up the whole room, so they stay in the middle. */
-const CENTRED = new Set<Parameters<SceneSound>[0]>(['turnLift', 'turnLand', 'lift', 'liftLong', 'slam', 'boom', 'quake', 'thunder']);
+const CENTRED = new Set<Parameters<SceneSound>[0]>(['turnLift', 'turnLand', 'lift', 'liftLong', 'slam', 'boom', 'quake', 'thunder', 'gatherLight', 'arrive']);
 
 /** Sounds of things that move in the picture. */
 export const sceneSound: SceneSound = (kind, delay, from = 0.5) => {

@@ -2,7 +2,7 @@ import type { Server as HttpServer } from 'node:http';
 import { setTimeout } from 'node:timers/promises';
 import {
   actSchema, addBotSchema, awaySchema, type ClientToServerEvents, createTableSchema, pauseSchema, reactSchema, removeSeatSchema,
-  type Reply, type ServerToClientEvents, tableIdSchema, turnSecondsSchema,
+  type Reply, type ServerToClientEvents, tableIdSchema, turnSecondsSchema, venueSchema,
 } from '@poker/protocol';
 import { problems } from '@poker/protocol/messages';
 import { Server, type Socket } from 'socket.io';
@@ -141,6 +141,9 @@ export function attachSockets(server: HttpServer, accounts: Accounts, tables: Ta
     );
     socket.on('table:turn-seconds', (input, ack) =>
       answer(ack, () => (current().setTurnSeconds(user.id, turnSecondsSchema.parse(input).turnSeconds), {})),
+    );
+    socket.on('table:venue', (input, ack) =>
+      answer(ack, () => (current().setVenue(user.id, venueSchema.parse(input).venue), {})),
     );
     socket.on('table:add-bot', (input, ack) =>
       answer(ack, () => {

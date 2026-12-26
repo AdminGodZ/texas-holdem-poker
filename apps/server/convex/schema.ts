@@ -8,6 +8,7 @@ export const tableState = v.object({
   hostId: v.union(v.string(), v.null()),
   started: v.boolean(),
   paused: v.optional(v.boolean()),
+  venue: v.optional(v.union(v.literal('saloon'), v.literal('train'), v.literal('riverboat'), v.literal('lodge'))),
   button: v.union(v.number(), v.null()),
   handNumber: v.number(),
   seats: v.array(

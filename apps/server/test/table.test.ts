@@ -164,6 +164,18 @@ describe('table', () => {
     expect((await friend.table.until((v) => Boolean(v.hand?.turn))).hand?.turn?.totalMs).toBe(90_000);
   });
 
+  it('moves everyone to another scene when a guest picks one, and stores it', async () => {
+    const [host, friend] = [await person(), await person()];
+    const id = await create(host.client, { ...settings([], false), venue: 'lodge' });
+    await enter(friend.client, id);
+    expect((await friend.table.until(() => true)).venue).toBe('lodge');
+    const odd = { venue: 'moon' } as unknown as { venue: 'train' };
+    await expect(ask((ack) => friend.client.emit('table:venue', odd, ack))).rejects.toThrow('Reload');
+    await ask((ack) => friend.client.emit('table:venue', { venue: 'train' }, ack));
+    expect((await host.table.until((v) => v.venue === 'train')).movedBy).toBe(friend.name);
+    await vi.waitFor(async () => { expect((await server.db.query(api.tables.get, { code: id }))?.venue).toBe('train'); });
+  });
+
   it('pauses and continues for everyone, and stores that', async () => {
     const [host, friend] = [await person(), await person()];
     const id = await create(host.client, settings([], false));
