@@ -60,7 +60,7 @@
 .right { left: calc(50% + 10rem); width: 31rem; }
 .word {
   position: absolute; z-index: 1; top: calc(10.6rem - var(--lift)); left: 0; padding: 0; border: 0; background: none;
-  color: var(--type); font: 780 calc(14.2rem * var(--fit-side, 1))/.86 var(--display); letter-spacing: -.035em; text-align: left; white-space: nowrap; translate: var(--drift, 0);
+  color: var(--type); font: 780 14.2rem/.86 var(--display); letter-spacing: -.035em; text-align: left; white-space: nowrap; translate: var(--drift, 0);
 }
 .right .word { right: 0; left: auto; }
 .act[data-act='play'] .word { top: calc(14.2rem - var(--lift)); font-size: 9.2rem; }
@@ -202,7 +202,7 @@ form:has(> .problem) > .form-field small { display: none; }
   .stage { --tall: min(104vw, 52vh); display: flex; flex-direction: column; padding-top: calc(var(--tall) * .9 + 4rem); }
   .figure { top: 7.7rem; }
   .dusk { inset: calc(var(--tall) * .52 + 3.2rem) 0 0; height: auto; background: linear-gradient(transparent, var(--deep) calc(var(--tall) * .5)); }
-  .act[data-act='face'] .word { top: 4.5rem; right: auto; left: max(1rem, 50% - 22rem); font-size: calc(min(21.5vw, 9rem) * var(--fit-line, 1)); }
+  .act[data-act='face'] .word { top: 4.5rem; right: auto; left: max(1rem, 50% - 22rem); font-size: min(21.5vw, 9rem); }
   .act[data-act='face'] .right .word { right: max(1.1rem, 50% - 22rem); left: auto; }
   .act[data-act][data-view] .side .part { margin: 0 auto; padding: 0 1.25rem; }
   .left { order: 1; }
@@ -229,7 +229,7 @@ form:has(> .problem) > .form-field small { display: none; }
   .stage { --tall: min(92vh, 62vw); --big: min(11.8vw, 21vh); --head: 4.6rem; display: grid; grid-template-columns: 46vw minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; align-content: start; column-gap: 1.5rem; padding: var(--head) 1.6rem 0 0; }
   .figure, .dusk { position: fixed; }
   .figure { top: calc(100vh - var(--tall)); left: 23vw; }
-  .act[data-act='face'] .word { position: relative; top: 0; display: inline-block; font-size: calc(var(--big) * var(--fit-line, 1)); }
+  .act[data-act='face'] .word { position: relative; top: 0; display: inline-block; font-size: var(--big); }
   .act[data-act='face'] .left { grid-row: 1; grid-column: 2 / -1; }
   .act[data-act='face'] .right { grid-row: 3; grid-column: 2 / -1; }
   .act[data-act='face'] .right .word { position: absolute; top: var(--head); right: auto; left: calc(46vw + 1.5rem + 2.42 * var(--big)); }
@@ -278,18 +278,34 @@ form:has(> .problem) > .form-field small { display: none; }
 .home[data-still] :is(.figure, .hand, .hand label, .faces img, .button) { transition-duration: .01s; }
 .home[data-still] :is(.hand label, .toast, .dialog) { animation-duration: .01s; animation-delay: 0s; }
 
-/* The end of a game comes down over the table, but the row of buttons stays in reach. */
+/*
+ * The end of a game comes down over the table, but the row of buttons stays in reach.
+ * Who won is one sentence, so the words stay together and the figure stands beside them.
+ */
 .finale { z-index: 6; }
-.finale .word { top: calc(16.5rem - var(--lift) - 5.9rem * var(--fit-side, 1)); }
 .table-screen:has(> .finale) > .bar { background: linear-gradient(#0006, transparent); }
 /* The big words are on top here, and what the last hand was worth must not lie on them. */
 .table-screen:has(> .finale) > .rewards { top: auto; bottom: 24px; }
+.stage[data-act][data-view='over'] { --aside: 18rem; }
+.finale .left { display: flex; flex-direction: column; justify-content: center; width: 44rem; padding-top: 4rem; }
+.finale .left :is(.word, .part) { position: relative; z-index: 4; top: 0; left: 0; }
+.finale .word { font-size: calc(14.2rem * var(--fit-stack)); }
+.finale .word span { display: block; }
+.finale .part { margin-top: 2.4rem; }
+@media (max-width: 1139px), (max-height: 520px), (max-aspect-ratio: 6/5) {
+  .stage[data-act][data-view='over'] { --aside: 0; }
+  .finale .left { display: block; width: auto; padding-top: 0; }
+  .finale .word span { display: inline; }
+}
 /* Nothing else shares the picture with whoever won, so there is more room for them. */
 @media (max-aspect-ratio: 6/5) {
-  .stage[data-view='over'] { --head: calc(4.5rem + min(21.5vw, 9rem) * .64 * var(--fit-line)); --tall: min(150vw, (100vh - 14rem - var(--head)) / .9, 50rem); padding-top: calc(var(--tall) * .9 + var(--head) - 2rem); }
+  .stage[data-view='over'] { --big: calc(min(21.5vw, 9rem) * var(--fit-line)); --head: calc(4.5rem + var(--big) * .84); --tall: min(150vw, (100vh - 14rem - var(--head)) / .9, 50rem); padding-top: calc(var(--tall) * .9 + var(--head) - 2rem); }
   .stage[data-view='over'] .figure { top: var(--head); }
+  .act[data-view='over'][data-act='face'] .left .word { position: absolute; z-index: 1; top: 4.5rem; right: 0; left: 0; font-size: var(--big); text-align: center; }
+  .finale .part { margin-top: 0; }
+  /* In front of the figure, so the buttons stay free. */
+  .table-screen:has(> .finale) > .rewards { bottom: 17rem; }
 }
 @media (max-width: 1139px) and (min-aspect-ratio: 6/5), (max-height: 520px) and (min-aspect-ratio: 6/5) {
-  .stage[data-view='over'] { --big: min(10.6vw, 19vh); }
-  .act[data-view='over'][data-act='face'] .right .word { right: 1.6rem; left: auto; }
+  .stage[data-view='over'] { --big: calc(min(11vw, 21vh) * var(--fit-line)); }
 }
