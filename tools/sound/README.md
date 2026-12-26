@@ -28,7 +28,7 @@ Each lift ends with a short silence. Schedule the impact at the exact end of tha
 
 The turn glints at 0.75, 0.93 and 1.12 seconds as the card crosses the light. The snap lands on a warm wooden thump and leaves a halo of harp and bell harmonics under the glowing suit.
 
-The ordinary river has heartbeats at 1.00 and 1.55 seconds. During an all-in, start the 6.15-second `river-tension` cue 6.40 seconds before the hit. Start the long lift three seconds into that cue. The strings give way to the heartbeats at 1.10, 1.80 and 2.45 seconds into the lift. The tension ends a quarter second before impact.
+The ordinary river has heartbeats at 1.00 and 1.55 seconds. The 6.15-second `river-tension` cue is cut so that the long lift starts three seconds into it. During an all-in the last card leaves the deck 0.8 seconds after the turn has landed, so the game starts the cue at that landing, leaves out its first 2.2 seconds and fades in the rest. The strings give way to the heartbeats at 1.10, 1.80 and 2.45 seconds into the lift. The tension ends a quarter second before impact.
 
 In the last 750 ms of the river lift, two gusts converge on the card. The strike begins with dry paper, the palm and the low response of the table. Play one of the two wind recordings alongside the slam. The gust opens from the centre at 60 ms and spreads to the sides by 350 ms. A little paper flutters above the low swell.
 

@@ -1,5 +1,5 @@
 import type { TableView } from '@poker/protocol';
-import { PACE } from '@poker/protocol/pace';
+import { PACE, RUNOUT } from '@poker/protocol/pace';
 import { sideOf } from '../scene/layout.ts';
 import type { SceneSound } from '../scene/Scene.tsx';
 import { audio, type SoundName } from './audio.ts';
@@ -18,6 +18,9 @@ const WIDTH = 0.35;
 
 /** These take up the whole room, so they stay in the middle. */
 const CENTRED = new Set<Parameters<SceneSound>[0]>(['turnLift', 'turnLand', 'lift', 'liftLong', 'slam', 'boom', 'quake', 'thunder', 'gatherLight', 'arrive']);
+
+/** Seconds into the recording of the tension at which the last card leaves the deck. */
+const TENSION_LIFTS = 3;
 
 /** Sounds of things that move in the picture. */
 export const sceneSound: SceneSound = (kind, delay, from = 0.5) => {
@@ -52,8 +55,8 @@ export function playEvents(events: readonly StoryEvent[], view: TableView): void
         audio.play('your-turn', { delay: settled, patience: 1 });
         break;
       case 'riverSoon':
-        // The fourth card has just left the deck. The tension builds from its landing until the last one is smashed down.
-        audio.play('river-tension', { delay: 2.2 });
+        // The fourth card has just left the deck. As it lands, the tension swells up and carries over into the last one.
+        audio.play('river-tension', { delay: PACE.turn, skip: TENSION_LIFTS - (RUNOUT.turn - PACE.turn) });
         break;
       case 'result': {
         audio.stop('river-tension');

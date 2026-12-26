@@ -32,6 +32,16 @@ export const PACE = {
   payWinner: 1.9,
 } as const;
 
+/**
+ * With everyone all in there is nothing left to decide, so the last cards follow each other in one movement. This is
+ * how long it takes from the cards of a street leaving the deck until the next one does: they come to rest, everyone's
+ * chances move, and on it goes.
+ */
+export const RUNOUT = {
+  flop: PACE.flopTurn + 2 * PACE.flopGap + PACE.flip + 0.45,
+  turn: PACE.turn + 0.8,
+} as const;
+
 /** From the start of a hand until the first card leaves the deck. */
 export const dealStart = (firstHand: boolean): number => (firstHand ? PACE.shuffle : PACE.gather);
 
