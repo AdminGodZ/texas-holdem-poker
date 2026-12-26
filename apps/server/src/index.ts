@@ -20,6 +20,7 @@ await db.query(api.health.check, {});
 const app = await buildApp({
   db,
   ...(!dev && { webRoot: local('../../web/dist') }),
+  siteHost: process.env.SITE_HOST,
   secure: production,
   proxies: Number(process.env.PROXIES ?? (production ? 1 : 0)),
   pace: Number(process.env.GAME_PACE ?? 1),

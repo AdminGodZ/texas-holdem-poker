@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { brotliCompressSync } from 'node:zlib';
@@ -53,5 +54,25 @@ describe('website', () => {
     expect(await kept('/table/abcdef')).toBe('no-cache');
     expect(await kept('/assets/app-1234.js')).toContain('immutable');
     expect(await kept('/sounds/check.mp3')).toContain('max-age=86400');
+  });
+
+  it('sends links to an old address on to the only one there should be', async () => {
+    const moved = await startServer({ webRoot, siteHost: 'poker.example.com' });
+    const ask = (path: string, host: string) => new Promise<{ status: number | undefined; to: string | undefined }>((resolve, reject) => {
+      request(moved.url + path, { headers: { host } }, (response) => {
+        response.resume();
+        resolve({ status: response.statusCode, to: response.headers.location });
+      }).on('error', reject).end();
+    });
+    try {
+      expect(await ask('/', 'old.example.com')).toEqual({ status: 301, to: 'https://poker.example.com/' });
+      expect(await ask('/table/abcdef?from=chat', 'old.example.com')).toEqual({ status: 301, to: 'https://poker.example.com/table/abcdef?from=chat' });
+      // It never leads anywhere else, whatever the link says.
+      expect((await ask('//evil.example/', 'old.example.com')).to).toBe('https://poker.example.com//evil.example/');
+      expect(await ask('/table/abcdef', 'poker.example.com')).toEqual({ status: 200, to: undefined });
+      expect(await ask('/api/health', 'healthcheck.example')).toEqual({ status: 200, to: undefined });
+    } finally {
+      await moved.stop();
+    }
   });
 });

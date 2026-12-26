@@ -17,6 +17,8 @@ export interface AppOptions {
   db: Database;
   /** Folder with the built website. Left out in development, where Vite serves it. */
   webRoot?: string;
+  /** The only address people should see, such as `poker.example.com`. Links to any other one lead here. */
+  siteHost?: string | undefined;
   /** Sends cookies over HTTPS only. */
   secure?: boolean;
   /** Number of proxies in front of the server, needed to rate limit by the real address. */
@@ -51,7 +53,7 @@ export const isSameOrigin = (origin: string | undefined, host: string | undefine
 };
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
-  const { db, webRoot, secure = false, proxies = 0, authLimit = 10, pace = 1 } = options;
+  const { db, webRoot, siteHost, secure = false, proxies = 0, authLimit = 10, pace = 1 } = options;
   const app = Fastify({ bodyLimit: 16 * 1024, trustProxy: (_address, hop) => hop < proxies });
   const accounts = new Accounts(db);
   const tables = new Tables(db, accounts, pace);
@@ -62,6 +64,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   app.addHook('onRequest', async (request, reply) => {
     if (request.method !== 'GET' && !isSameOrigin(request.headers.origin, request.headers.host)) {
       return reply.code(403).send({ error: problems.foreignOrigin });
+    }
+    // The health check comes in under a name of its own, so the API answers everywhere.
+    if (siteHost && request.headers.host !== siteHost && request.url.startsWith('/') && !request.url.startsWith('/api/')) {
+      // Browsers would otherwise remember this forever, even if the game moves again.
+      return reply.header('cache-control', 'no-cache').redirect(`https://${siteHost}${request.url}`, 301);
     }
   });
   app.addHook('onSend', async (_request, reply) => {
