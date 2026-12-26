@@ -1,3 +1,9 @@
+/* The light of each place. Cards and cloth are lit with it, and so are the last two cards of a big hand. */
+:root { --shade: #02110d; --lamp: #ffe2a8; --lamp-edge: #ffc070; --beam: #ffc86a; --beam-edge: #ffa436; --blow: #ec6326; }
+:root[data-venue='train'] { --shade: #180306; --lamp: #ffd9a0; --lamp-edge: #ff9e4c; --beam: #ffb964; --beam-edge: #ff8a2a; --blow: #e8481c; }
+:root[data-venue='riverboat'] { --shade: #0f0520; --lamp: #ffd2cb; --lamp-edge: #ff8fa6; --beam: #ffa79a; --beam-edge: #ff5f86; --blow: #d22a7c; }
+:root[data-venue='lodge'] { --shade: #030e1a; --lamp: #e4f4ff; --lamp-edge: #8cd0ff; --beam: #b2e6ff; --beam-edge: #4fb8ff; --blow: #2f7dff; }
+
 /* The place around the table. The picture is as wide as the window and never squeezed. Its lower half is dark floor. */
 .backdrop { inset: 0; overflow: hidden; background: #040405; }
 .frame {

@@ -74,7 +74,7 @@ test('the host gives everyone more time in the middle of a hand', async ({ page,
   await page.getByRole('button', { name: 'Settings' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('radio', { name: '15 s' })).toBeChecked();
-  await dialog.getByRole('radio', { name: '90 s' }).check({ force: true });
+  await dialog.getByRole('radio', { name: '90 s' }).check();
   await expect(guest.getByText('Everyone now has 90 seconds per move.')).toBeVisible();
   await expect(dialog.getByRole('radio', { name: '90 s' })).toBeChecked();
   await expect.poll(async () => parseInt((await left.textContent()) ?? '')).toBeGreaterThan(60);

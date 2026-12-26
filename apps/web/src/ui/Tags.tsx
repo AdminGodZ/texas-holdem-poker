@@ -8,12 +8,13 @@ import { quipText } from '../i18n/quips.ts';
 import type { Remark } from '../lib/connection.ts';
 import { championOf, isBeingDealt, isBetweenGames } from '../lib/story.ts';
 import { belowBet } from '../scene/chips.ts';
+import { dye } from '../scene/colours.ts';
 import { CARD_RATIO, type Layout, relativeSeat } from '../scene/layout.ts';
 import { Portrait } from '../scene/Portrait.tsx';
 import { boardSeen, ownCardsSeen, useLater } from '../scene/rhythm.ts';
 import { Count } from './Count.tsx';
 
-/** Your own tag is part of the panel along the bottom edge instead of sitting on a figure. */
+/** Your own tag lies on the canvas along the bottom edge instead of sitting at the table. */
 export const myTagTop = ({ console, portrait, unit }: Layout): number => console.top + (portrait ? 9 * unit : 0);
 
 /** Names, chips, moves and turn clocks of everyone at the table, plus the pot. */
@@ -61,7 +62,11 @@ export function Tags({ view, layout, remarks }: { view: TableView; layout: Layou
         const under = layout.portrait && !bottom && seat.hand?.cards.some((card) => card !== null);
         const words = remark && ('quip' in remark ? quipText(remark.quip, t.lang) : reactionText(remark.reaction, t));
         return (
-          <div key={`${seat.seat}-${seat.name}`} className="tag-place" data-bottom={bottom || undefined} style={{ left: spot.x, top: spot.y, '--from-left': `${spot.x}px`, '--from-right': `${layout.width - spot.x}px` } as CSSProperties}>
+          <div
+            key={`${seat.seat}-${seat.name}`} className="tag-place dyed" data-bottom={bottom || undefined}
+            // Everyone brings their own colours. The canvas along the bottom edge has yours already.
+            style={{ left: spot.x, top: spot.y, '--from-left': `${spot.x}px`, '--from-right': `${layout.width - spot.x}px`, ...(!bottom && dye(seat.mask)) } as CSSProperties}
+          >
             <Tag view={view} seat={seat} hand={hand} mine={mine} apart={apart} amounts={layout.portrait} />
             <AnimatePresence>
               {remark && (
@@ -170,8 +175,7 @@ function Tag({ view, seat, hand, mine, apart, amounts }: TagProps) {
       data-out={seat.hand?.folded || status ? true : undefined}
       data-won={won !== undefined || championOf(view)?.seat === seat.seat || undefined}
     >
-      {(!mine || apart) && <Portrait mask={seat.mask} />}
-      {acting && !mine && <Ring key={`ring-${clock}`} still={still} remaining={acting.remainingMs} total={acting.totalMs} />}
+      <Portrait mask={seat.mask} />
       {acting && mine ? (
         <span className="move" data-tone="turn">{t.turn} <Seconds key={clock} still={still} remaining={acting.remainingMs} /></span>
       ) : (
@@ -236,15 +240,5 @@ export function Clock({ remaining, total, still }: ClockProps) {
       style={{ animationDuration: `${start.total}ms`, animationDelay: `${start.remaining - start.total}ms` }}
       aria-hidden
     />
-  );
-}
-
-/** The same clock as a ring around the portrait. Two halves turn out of sight, one after the other. */
-function Ring({ remaining, total, still }: ClockProps) {
-  const [start] = useState({ remaining, total });
-  return (
-    <span className="ring" data-still={still || undefined} style={{ '--total': `${start.total}ms`, '--since': `${start.remaining - start.total}ms` } as CSSProperties} aria-hidden>
-      <i /><i />
-    </span>
   );
 }

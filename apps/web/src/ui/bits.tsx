@@ -36,10 +36,10 @@ export function Icon({ name }: { name: IconName }) {
 }
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  look?: 'ember' | 'stay' | 'cream' | 'plum' | 'line' | 'quiet';
+  look?: 'ember' | 'stay' | 'line' | 'quiet';
 }
 
-export function Button({ look = 'plum', className = '', onClick, ...rest }: ButtonProps) {
+export function Button({ look = 'line', className = '', onClick, ...rest }: ButtonProps) {
   return (
     <button
       type="button"
@@ -61,14 +61,16 @@ export function IconButton({ icon, label, ...rest }: { icon: IconName; label: st
   );
 }
 
-/** A window over the picture. Escape, the close button and a click outside all close it. */
-export function Dialog({ title, aside, onClose, children, wide = false }: {
+/** A sheet that comes in from the right. Escape, the close button and a click outside all close it. */
+export function Dialog({ title, aside, onClose, children, wide = false, small = false }: {
   title: string;
   /** Stands next to the title. */
   aside?: ReactNode;
   onClose: () => void;
   children: ReactNode;
   wide?: boolean | 'gallery';
+  /** A short question, on a card in the middle. */
+  small?: boolean;
 }) {
   const t = useText();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -82,6 +84,7 @@ export function Dialog({ title, aside, onClose, children, wide = false }: {
       ref={dialog}
       className="dialog"
       data-wide={wide || undefined}
+      data-small={small || undefined}
       aria-labelledby={heading}
       onClose={onClose}
       onClick={(event) => {

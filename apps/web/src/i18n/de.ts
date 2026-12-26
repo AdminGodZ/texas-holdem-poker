@@ -27,6 +27,7 @@ export const de: typeof en = {
   knockedOut: (names, me) =>
     `${new Intl.ListFormat('de').format(me ? ['Du', ...names] : names)} ${me ? (names.length ? 'seid' : 'bist') : names.length > 1 ? 'sind' : 'ist'} raus`,
   winsGame: (who, mine) => `${who} ${mine ? 'gewinnst' : 'gewinnt'} das Spiel`,
+  winWords: (who, mine) => [who ?? 'Bots', mine ? 'siegst' : who ? 'siegt' : 'siegen'],
   allChips: (amount) => `Alle ${amount} Chips gehören dir.`,
   waitingForHost: (name) => `Alle Uhren stehen still. ${name ?? 'Der Gastgeber'} kann das Spiel fortsetzen.`,
   newTimer: (seconds) => `Alle haben jetzt ${seconds} Sekunden pro Zug.`,

@@ -6,6 +6,8 @@ import { useText } from '../i18n/index.ts';
 import { pick } from '../lib/api.ts';
 import { audio } from '../lib/audio.ts';
 import { CardBack, CardDefs } from '../scene/Card.tsx';
+import { dye } from '../scene/colours.ts';
+import { Figure } from '../scene/Figure.tsx';
 import { Portrait } from '../scene/Portrait.tsx';
 import { dressed } from '../scene/wardrobe.ts';
 import { Button, Dialog, Gold, Icon, messageOf, Problem } from './bits.tsx';
@@ -46,9 +48,9 @@ export function CollectionDialog({ account, onAccount, onClose }: Props) {
   );
 }
 
-/** One thing out of the collection, as large as the space it gets. */
-function Piece({ kind, item, large = false }: { kind: Kind; item: string; large?: boolean }): ReactNode {
-  if (kind === 'mask') return <Portrait mask={item as Mask} large={large} />;
+/** One thing out of the collection, as wide as the space it gets. */
+function Piece({ kind, item }: { kind: Kind; item: string }): ReactNode {
+  if (kind === 'mask') return <Portrait mask={item as Mask} />;
   if (kind === 'back') return <span className="piece-card"><CardBack back={item as Back} /></span>;
   const { cloth, thread } = dressed('saloon', item as Cloth);
   return (
@@ -89,8 +91,9 @@ function Gallery({ kind, account, onAccount }: Omit<Props, 'onClose'> & { kind: 
 
   return (
     <div className="gallery" data-kind={kind} role="tabpanel" aria-label={t.tabs[kind]}>
-      <section className="showpiece" aria-live="polite">
-        <div key={shown} className="showpiece-picture"><Piece kind={kind} item={shown} large /></div>
+      {/* A face brings its own colours along. Everything else hangs on yours. */}
+      <section className="showpiece dyed" style={dye(kind === 'mask' ? shown as Mask : account.look.mask)} aria-live="polite">
+        <div className="showpiece-picture">{kind === 'mask' ? <Figure mask={shown as Mask} /> : <Piece key={shown} kind={kind} item={shown} />}</div>
         <div className="showpiece-text">
           <h3>{itemName(kind, shown, t.lang)}</h3>
           <p>{typeof way === 'string' && way !== 'free' && !mine ? featText(way, t.lang).how : t.itemHint[kind]}</p>

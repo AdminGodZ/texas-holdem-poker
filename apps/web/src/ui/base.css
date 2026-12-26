@@ -1,0 +1,255 @@
+/*
+ * What every page, window and table is made of: painted canvas in the colours of a face, and ivory card stock.
+ * The brightest thing on a card table is a card, so whatever matters right now is made of one.
+ */
+
+/* Whoever you play as brings these three, see colours.ts. Registered, so they blend into each other when you change your face. */
+@property --field { syntax: '<color>'; inherits: true; initial-value: #2a6a8c; }
+@property --deep { syntax: '<color>'; inherits: true; initial-value: #071f2d; }
+@property --type { syntax: '<color>'; inherits: true; initial-value: #cdeaf7; }
+:root {
+  --paper: #fbf5e8;
+  --ink: #1b1512;
+  --red: #8c1524;
+  --display: 'Texturina Variable', Georgia, serif;
+  --sans: 'Hanken Grotesk Variable', 'Hanken Grotesk', system-ui, sans-serif;
+  --out: cubic-bezier(.2, .8, .2, 1);
+}
+:root[data-dyed] { transition: --field .7s, --deep .7s, --type .7s; }
+/* Every part with colours of its own mixes the rest from them. */
+:root, .dyed {
+  --text: #fff9ee;
+  --muted: color-mix(in srgb, var(--text) 80%, var(--type));
+  --line: color-mix(in srgb, var(--type) 26%, transparent);
+  /* Behind what you type into or choose from. */
+  --well: color-mix(in srgb, var(--deep) 86%, transparent);
+  /* The one thing to press, and what is picked. */
+  --strong: var(--paper);
+  --on-strong: var(--ink);
+}
+/* A hand-painted studio canvas. Hard light lets the grey paint tint whatever colour is on. Blending it with the page instead makes Firefox flicker. */
+.canvas, .console::before, .showpiece {
+  background: var(--field) url('../scene/art/canvas.webp') center / cover;
+  background-blend-mode: hard-light;
+}
+
+:focus-visible { outline: 2.5px solid var(--text); outline-offset: 3px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.icon { flex: none; width: 1.45em; height: 1.45em; }
+
+/* A face is a card, just like in the hand on the start page. */
+.portrait { --rim: 2.5px; display: block; width: 44px; aspect-ratio: 4 / 5; padding: var(--rim); border-radius: calc(var(--rim) * 2.6); background: var(--paper); box-shadow: 0 0 0 1px #0002, 0 .3em .8em -.2em #000a; }
+.portrait > span { display: block; width: 100%; height: 100%; border-radius: calc(var(--rim) * 1.5); background: var(--ink) center / cover no-repeat; }
+
+/* Gold is always real gold, whatever colours are on. */
+.coin { display: inline-block; flex: none; width: 1.05em; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #fff3c4, #f6c453 38%, #c47d17 78%, #8a500c); box-shadow: inset 0 0 0 .07em #7d4a0c, inset 0 0 0 .17em #ffe49a, inset 0 0 0 .22em #a9680f8c, 0 .06em .16em #0008; }
+.gold { display: inline-flex; align-items: center; gap: .36em; font-weight: 720; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Buttons */
+.button {
+  --face: none;
+  --edge: color-mix(in srgb, var(--text) 55%, transparent);
+  --label: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5em;
+  min-height: 48px;
+  padding: .5em 1.3em;
+  border: 1.5px solid var(--edge);
+  border-radius: 10px;
+  background: var(--face);
+  color: var(--label);
+  font-weight: 680;
+  line-height: 1.15;
+  cursor: pointer;
+  transition: transform .25s var(--out), box-shadow .25s, background-color .2s, border-color .2s, opacity .3s;
+  touch-action: manipulation;
+}
+.button-ember { --face: var(--strong); --edge: transparent; --label: var(--on-strong); box-shadow: 0 2px 0 #0003, 0 11px 26px -8px #000a; }
+.button-stay { --face: var(--type); --edge: transparent; --label: var(--deep); box-shadow: 0 2px 0 #0003, 0 11px 26px -8px #000a; }
+.button-quiet { border-color: transparent; }
+@media (hover: hover) {
+  .button:is(.button-ember, .button-stay):not(:disabled):hover { transform: translateY(-3px) rotate(-.6deg); box-shadow: 0 2px 0 #0003, 0 19px 30px -10px #000c; }
+  .button-line:not(:disabled):hover { border-color: var(--text); background: color-mix(in srgb, var(--text) 10%, transparent); }
+  .button-quiet:not(:disabled):hover, .icon-button:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
+}
+.button:not(:disabled):active { transform: scale(.975); }
+.button:disabled { cursor: default; opacity: .36; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 24px; }
+.actions .button { flex: auto; padding-inline: 12px; }
+.icon-button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 11px; background: none; cursor: pointer; transition: background-color .2s; touch-action: manipulation; }
+.link { padding: 0; border: 0; border-radius: .2em; background: none; font-weight: 640; text-decoration: underline 1px; text-underline-offset: .28em; cursor: pointer; }
+.link:hover { text-decoration-thickness: 2px; }
+
+/* Fields */
+.form-field { display: grid; gap: 6px; margin-top: 16px; }
+.form-field label, .choice legend { font-weight: 640; }
+.form-field input, .invite input {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border: 1.5px solid color-mix(in srgb, var(--type) 45%, transparent);
+  border-radius: 10px;
+  background: var(--well);
+  font-size: 17px;
+}
+:is(.form-field, .invite) input:focus { border-color: transparent; outline: 2.5px solid var(--strong); outline-offset: 0; }
+.form-field small, .choice small { color: var(--muted); font-size: 14px; }
+.problem { margin-top: 14px; padding: 10px 14px; border-radius: 10px; background: var(--red); color: var(--paper); font-weight: 600; line-height: 1.35; }
+
+/* One pick out of a few */
+.choice { margin-top: 18px; }
+.choice legend { padding: 0 0 8px; }
+.choice > div, .tabs, .presets { display: flex; gap: 0; padding: 3.5px; border-radius: 10px; background: var(--well); }
+.choice label { position: relative; flex: 1 1 0; cursor: pointer; }
+.choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choice span, .tabs button { display: grid; place-items: center; height: 38px; padding: 0 4px; border-radius: 7px; font-weight: 600; font-variant-numeric: tabular-nums; transition: background-color .2s, color .2s; }
+@media (hover: hover) { :is(.choice label:hover span, .tabs button:hover) { background: color-mix(in srgb, var(--text) 9%, transparent); } }
+.choice input:checked + span, .tabs [aria-selected='true'], .tabs [aria-selected='true']:hover { background: var(--strong); color: var(--on-strong); }
+.choice input:focus-visible + span { outline: 2.5px solid var(--text); outline-offset: 2px; }
+.choice small { display: block; margin-top: 7px; font-weight: 450; }
+
+.toggle { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 16px; font-weight: 640; cursor: pointer; }
+.toggle small { display: block; max-width: 38ch; color: var(--muted); font-size: 14px; font-weight: 450; }
+.toggle input { flex: none; width: 50px; height: 28px; margin: 0; border-radius: 30px; background: radial-gradient(circle at 14px 50%, var(--paper) 10px, transparent 10.5px), color-mix(in srgb, var(--ink) 40%, transparent); appearance: none; cursor: pointer; transition: background-color .25s; }
+.toggle input:checked { background: radial-gradient(circle at 36px 50%, var(--paper) 10px, transparent 10.5px), var(--ink); }
+
+/* The handle of a slider is a poker chip. */
+input[type='range'] {
+  --track: color-mix(in srgb, var(--text) 24%, transparent);
+  --bar: linear-gradient(to right, var(--strong) var(--filled), var(--track) var(--filled));
+  --chip: radial-gradient(circle, var(--paper) 0 32%, color-mix(in srgb, var(--field) 60%, #000) 33% 41%, transparent 42%), repeating-conic-gradient(from -11deg, var(--paper) 0 22deg, var(--field) 22deg 60deg);
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+  touch-action: none;
+}
+input[type='range']::-webkit-slider-runnable-track { height: 6px; border-radius: 9px; background: var(--bar); }
+input[type='range']::-moz-range-track { height: 6px; border-radius: 9px; background: var(--bar); }
+input[type='range']::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -11px; border: 0; border-radius: 50%; background: var(--chip); box-shadow: 0 0 0 1px #0005, 0 3px 7px #0009; appearance: none; transition: scale .2s var(--out); }
+input[type='range']::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--chip); box-shadow: 0 0 0 1px #0005, 0 3px 7px #0009; }
+input[type='range']:active::-webkit-slider-thumb { scale: 1.12; }
+.slider { display: grid; grid-template-columns: 74px 1fr 34px; align-items: center; gap: 12px; margin-top: 8px; }
+.slider output { text-align: right; font-variant-numeric: tabular-nums; }
+
+.language { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 640; }
+.language:not(.compact) { margin-top: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.languages { display: flex; padding: 3.5px; border-radius: 10px; background: var(--well); }
+.languages button { min-height: 34px; padding: 0 15px; border: 0; border-radius: 7px; background: none; font-size: 15px; font-weight: 600; cursor: pointer; transition: background-color .2s; }
+.languages button[aria-pressed='true'] { background: var(--strong); color: var(--on-strong); }
+@media (max-width: 360px) { .languages button { padding: 0 11px; } }
+
+.mini-card { display: inline-flex; align-items: center; justify-content: center; gap: 2px; width: 38px; height: 30px; border-radius: 5px; background: #fffdf8; box-shadow: 0 0 0 1px #0003; font: 780 17px/1 var(--sans); letter-spacing: -.02em; }
+.mini-card svg { width: 13px; height: 13px; }
+.sample-cards { display: flex; gap: 6px; margin-top: 10px; }
+
+/* Windows are sheets of card stock. They come in from the right and leave the rest in sight. */
+.dialog {
+  --text: var(--ink);
+  --muted: #5f534a;
+  --line: #1b151220;
+  --well: #1b151212;
+  --strong: var(--ink);
+  --on-strong: var(--paper);
+  --type: var(--ink);
+  width: min(528px, 100vw);
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0 0 0 auto;
+  padding: 0;
+  overscroll-behavior: contain;
+  border: 0;
+  background: var(--paper);
+  box-shadow: 0 0 80px #000a;
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.45;
+}
+.dialog[data-wide] { width: min(640px, 100vw); }
+.dialog[data-wide='gallery'] { width: min(980px, 100vw); }
+.dialog::backdrop { background: #0007; animation: appear-in-place .35s; }
+.dialog[open] { animation: sheet .42s cubic-bezier(.16, .9, .24, 1); }
+@keyframes sheet { from { transform: translateX(100%); } }
+@keyframes appear-in-place { from { opacity: 0; } }
+/* A short question is a single card in the middle. */
+.dialog[data-small] { width: min(440px, 100vw - 32px); height: fit-content; margin: auto; border-radius: 16px; }
+.dialog[data-small][open] { animation-name: dealt; }
+@keyframes dealt { from { opacity: 0; transform: translateY(60px) rotate(-4deg); } }
+.dialog-body { min-height: 100%; padding: 30px 38px 38px; }
+.dialog[data-small] > .dialog-body { padding: 26px 30px 30px; }
+.dialog header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.dialog header .icon-button { margin-right: -8px; color: var(--muted); }
+.dialog h2 { font: 720 34px/1.1 var(--display); text-wrap: balance; }
+.dialog h3 { margin: 26px 0 10px; font: 700 23px/1.1 var(--display); }
+.dialog-intro { margin-top: 10px; color: var(--muted); }
+.dialog .button-quiet { text-decoration: underline 1px; text-underline-offset: .28em; }
+.dialog .defs { position: absolute; width: 0; height: 0; }
+.dialog .button-ember { box-shadow: 0 9px 20px -8px #0008; }
+@media (min-width: 1700px) and (min-height: 940px) { .dialog { zoom: 1.18; } }
+@media (max-width: 1139px), (max-height: 520px), (max-aspect-ratio: 6/5) {
+  .dialog { zoom: 1; }
+  .dialog-body { padding: 20px 22px 32px; }
+}
+@media (prefers-reduced-motion: reduce) { .dialog[open] { animation: none; } }
+
+.rankings { margin-top: 14px; }
+.rankings li { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 -12px; padding: 9px 12px; border-top: 1px solid var(--line); }
+.rankings strong { font: 700 20px/1.15 var(--display); }
+.rankings small { display: block; color: var(--muted); font-size: 14px; }
+.rankings li[data-yours] { border-color: transparent; border-radius: 10px; background: color-mix(in srgb, var(--field) 13%, transparent); box-shadow: inset 0 0 0 2px var(--field); }
+.rankings li[data-yours] + li { border-color: transparent; }
+.rankings em { margin-left: .6em; color: var(--field); font: 680 14px/1 var(--sans); }
+.rank-cards { display: flex; flex: none; gap: 4px; }
+
+.people { margin-top: 10px; }
+.people li { display: grid; grid-template-columns: auto 1fr auto 44px; align-items: center; gap: 14px; min-height: 70px; border-top: 1px solid var(--line); }
+.people li:first-child { border-top: 0; }
+.people strong { display: block; font-weight: 680; overflow-wrap: anywhere; }
+.people small { display: block; color: var(--muted); font-size: 14px; line-height: 1.3; }
+.people b { font-size: 18px; font-weight: 720; font-variant-numeric: tabular-nums; }
+.people .icon-button { color: var(--muted); }
+.people .icon-button:hover { color: var(--red); }
+
+.places { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 18px; }
+.places button { position: relative; display: grid; align-content: start; padding: 7px 7px 13px; border: 0; border-radius: 13px; background: #fffdf8; box-shadow: 0 0 0 1px #1b151222, 0 10px 20px -12px #0008; text-align: left; cursor: pointer; transition: box-shadow .25s, transform .3s var(--out); touch-action: manipulation; }
+.places img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; border-radius: 7px; object-fit: cover; }
+.places strong, .places small { padding: 0 7px; }
+.places strong { margin-top: 11px; font: 700 21px/1.15 var(--display); }
+.places small { margin-top: 2px; color: var(--muted); font-size: 14px; line-height: 1.3; }
+.places .icon { position: absolute; top: 15px; right: 15px; width: 28px; height: 28px; padding: 5px; border-radius: 50%; background: var(--paper); color: var(--ink); }
+.places button[aria-pressed='true'] { box-shadow: 0 0 0 2.5px var(--ink), 0 10px 20px -12px #0008; }
+@media (hover: hover) { .places button:hover { transform: translateY(-3px); box-shadow: 0 0 0 2.5px var(--ink), 0 18px 26px -14px #000a; } }
+@media (max-width: 480px) {
+  .places { gap: 10px; }
+  .places button { padding: 5px 5px 10px; }
+  .places strong, .places small { padding: 0 5px; }
+  .places strong { margin-top: 8px; font-size: 18px; }
+  .places small { font-size: 12.5px; }
+  .rankings li { flex-direction: column; align-items: flex-start; gap: 6px; }
+}
+
+.invite { display: flex; gap: 8px; }
+.invite input { flex: 1; font-size: 15px; }
+.invite .button { flex: none; min-width: 132px; }
+.add-bots { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }
+.add-bots > span { flex: 1 1 100%; font-weight: 640; }
+.add-bots .button { flex: 1; }
+.host-rules { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.host-rules .choice { margin-top: 10px; }
+.your-look { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; padding: 10px 0 16px; border-bottom: 1px solid var(--line); }
+.your-look > span:nth-child(2) { flex: 1; }
+.your-look strong { display: block; font-weight: 680; }
+
+.account-head { display: flex; align-items: center; gap: 18px; margin-top: 14px; }
+.account-head .portrait { --rim: 4px; flex: none; width: 88px; }
+.account-head h3 { margin: 0 0 6px; overflow-wrap: anywhere; font: 720 28px/1.1 var(--display); }
+.account-head .gold { font-size: 18px; }
+.stats { margin: 22px 0 14px; }
+.stats div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.stats dd { font: 700 24px/1.1 var(--display); font-variant-numeric: lining-nums tabular-nums; }

@@ -31,7 +31,7 @@ export function Invite({ tableId }: { tableId: string }) {
   return (
     <div className="invite">
       <input ref={field} readOnly value={link} aria-label={t.inviteLink} onFocus={(event) => event.target.select()} />
-      <Button look="cream" onClick={() => void share()}>
+      <Button onClick={() => void share()}>
         <Icon name={copied ? 'check' : 'link'} />
         <span aria-live="polite">{copied ? t.copied : t.copy}</span>
       </Button>

@@ -30,29 +30,9 @@
   transition: transform 1.1s cubic-bezier(.45,.05,.15,1);
   will-change: transform;
 }
-.portrait {
-  display: block;
-  width: 42px;
-  aspect-ratio: 1;
-  padding: 2.5px;
-  border-radius: 50%;
-  --bright: color-mix(in srgb, var(--metal) 72%, #fff);
-  --dull: color-mix(in srgb, var(--metal) 42%, #000);
-  background: conic-gradient(from 20deg, var(--dull), var(--metal) 14%, var(--dull) 32%, var(--metal) 52%, var(--dull) 66%, var(--bright) 82%, var(--metal) 90%, var(--dull));
-  box-shadow: 0 0 0 1.5px #0b0705, 0 4px 12px #000b;
-}
-.portrait > span {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  /* Set into the frame, with the light of the lamps falling in from above. */
-  box-shadow: inset 0 0 0 1.5px #0b0705, inset 0 3px 6px #0007, inset 0 -8px 14px #0006;
-  background: #0b0705 center / cover no-repeat;
-}
 
 /* Cards */
-/* Your cards lie on top of your plaque, not behind it. */
+/* Your cards lie on top of the canvas along the bottom edge, not behind it. */
 @media (min-aspect-ratio: 85/100) {
   .cards-layer { z-index: 1; }
 }
@@ -150,19 +130,17 @@
 [data-deck='four'] .suit-clubs { fill: #177a4c; color: #177a4c; }
 [data-deck='four'] .suit-diamonds { fill: #1f5fc4; color: #1f5fc4; }
 .table-card[data-look='dim'] .card-side { filter: brightness(0.46) saturate(0.6); }
-.table-card[data-look='best'] .card-side { box-shadow: 0 0 0 2px var(--gold), 0 0 1.4em color-mix(in srgb, var(--glow) 55%, transparent), 0 0.5em 1.1em rgb(5 2 20 / 0.5); }
-
+.table-card[data-look='best'] .card-side { box-shadow: 0 0 0 2.5px var(--beam), 0 0 1.4em color-mix(in srgb, var(--beam-edge) 60%, transparent), 0 0.5em 1.1em rgb(5 2 20 / 0.5); }
 
 .dealer-button {
   width: 2.1em;
   aspect-ratio: 1;
-  border: 2px solid #fff8de;
   border-radius: 50%;
   display: grid;
   place-content: center;
-  background: linear-gradient(#fffbf1, #ecd9bd);
-  color: #211a12;
-  box-shadow: inset 0 0 0 1px #8b602f, 0 3px #b69364, 0 5px 9px #0008;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 .14em var(--paper), inset 0 0 0 .22em #1b151240, 0 3px #c9bca3, 0 5px 9px #0008;
   transform: translate(-50%,-50%);
   font-weight: 900;
   transition: left .9s cubic-bezier(.4,0,.2,1), top .9s cubic-bezier(.4,0,.2,1);
