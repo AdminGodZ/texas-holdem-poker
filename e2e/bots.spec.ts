@@ -45,7 +45,7 @@ test('bets with the presets and the keyboard', async ({ page }) => {
 test('puts whoever loses all chips out of the game, and starts a new one only on request', async ({ page, context }) => {
   const errors = watchErrors(context);
   await signUp(page);
-  await startBotGame(page, 1);
+  await startBotGame(page, 1, 'Easy', '50 / 100');
   const finale = page.locator('.finale');
   const allIn = page.getByRole('button', { name: /^All in/ });
   const stay = page.getByRole('button', { name: /^(Check|Call)/ });

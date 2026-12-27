@@ -118,7 +118,10 @@ function likelihood(move: Move, who: Tendencies): (place: number) => number {
 
   if (street === 'preflop') {
     if (type === 'raise') {
-      const share = raises === 0 ? who.open : clamp(who.open * 0.36, 0.03, 0.4);
+      // A second raise takes a better hand than the first. So does a raise much bigger than usual, except
+      // from someone who raises nearly everything.
+      const huge = Math.max(1, paid / (4 * pot)) ** 0.28;
+      const share = Math.max(0.01, who.open ** huge * ([1, 0.3, 0.12][raises] ?? 0.06));
       return (place) => mostly(share, place, Math.min(0.03, share * 0.12), Math.min(0.03, share * 0.4));
     }
     // Calling and checking make the very best hands less likely, because those usually raise.
@@ -134,7 +137,11 @@ function likelihood(move: Move, who: Tendencies): (place: number) => number {
     const bets = (place: number): number => bluffs + (0.92 - bluffs) * upTo(strong, place);
     return type === 'raise' ? bets : (place) => 1 - 0.8 * bets(place);
   }
-  if (type === 'raise') return (place) => mostly(who.raise * 0.8, place, who.raise * 0.2, 0.04);
+  if (type === 'raise') {
+    // Raising a raise takes a much better hand than raising a bet.
+    const share = who.raise * 0.5 ** (raises - 1);
+    return (place) => mostly(share * 0.8, place, share * 0.2, Math.min(0.04, share * 0.4));
+  }
   const stays = 1 - foldShare(toCall, pot - toCall, who);
   return (place) => mostly(stays, place, 0.04) * (1 - 0.5 * upTo(who.raise * 0.7, place, 0.04));
 }
