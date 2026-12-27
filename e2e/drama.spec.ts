@@ -54,7 +54,7 @@ test('the winner may turn over cards that nobody had to see', async ({ page, bro
 test('shows the chances when everyone is all in, and takes them away for the result', async ({ page, context }) => {
   const errors = watchErrors(context);
   await signUp(page);
-  await startBotGame(page, 1);
+  await startBotGame(page, 1, 'Easy', '50 / 100');
   await page.evaluate(() => {
     const seen: string[][] = [];
     Object.assign(window, { seen });
@@ -65,13 +65,15 @@ test('shows the chances when everyone is all in, and takes them away for the res
   });
   const seen = () => page.evaluate(() => (window as unknown as { seen: string[][] }).seen);
   const allIn = page.getByRole('button', { name: 'All in', exact: true });
+  const stay = page.getByRole('button', { name: /^(Check|Call)/ });
   await expect(async () => {
     const again = page.getByRole('button', { name: 'New game' });
     if (await again.isVisible()) await again.click({ timeout: 500 });
     else if (await allIn.isVisible()) {
       await allIn.click({ timeout: 500 });
       await page.locator('.raise').click({ timeout: 500 });
-    }
+    // The bot went all in first.
+    } else if (await stay.isVisible()) await stay.click({ timeout: 500 });
     expect((await seen()).length).toBeGreaterThan(0);
   }).toPass({ timeout: 40_000, intervals: [120] });
 

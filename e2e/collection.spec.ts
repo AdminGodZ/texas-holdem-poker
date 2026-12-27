@@ -86,9 +86,9 @@ test('earns gold at the table and says what for', async ({ page, context }) => {
   await expect(async () => {
     if (await again.isVisible()) await again.click({ timeout: 500 });
     else if (await move.isVisible() && await move.isEnabled()) await move.click({ timeout: 500 });
-    expect((await seen()).length).toBeGreaterThan(0);
+    // Not always the first sign: at this speed, a second pot won without a showdown is announced sooner.
+    expect((await seen()).join()).toContain('First pot');
   }).toPass({ timeout: 90_000, intervals: [120] });
-  expect((await seen())[0]).toContain('First pot');
 
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Collection' }).click();

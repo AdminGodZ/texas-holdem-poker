@@ -23,10 +23,17 @@ export async function signUp(page: Page): Promise<string> {
   return name;
 }
 
-export async function startBotGame(page: Page, opponents: number, level = 'Easy'): Promise<void> {
+/** With high blinds bots cannot wait for good cards, so somebody loses everything soon. */
+export async function startBotGame(page: Page, opponents: number, level = 'Easy', blinds?: '50 / 100'): Promise<void> {
   await page.getByRole('button', { name: /^Play with bots/ }).click();
   await page.getByRole('radio', { name: String(opponents), exact: true }).check({ force: true });
   await page.getByRole('radio', { name: level }).check({ force: true });
+  if (blinds) {
+    await page.getByRole('button', { name: 'Change the table rules' }).click();
+    const rules = page.getByRole('dialog');
+    await rules.getByRole('radio', { name: blinds }).check();
+    await rules.getByRole('button', { name: 'Close' }).click();
+  }
   await page.getByRole('button', { name: 'Deal me in' }).click();
   await expect(page).toHaveURL(/\/table\/[a-z0-9]{6}$/);
 }

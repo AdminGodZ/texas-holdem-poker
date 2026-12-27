@@ -2,6 +2,7 @@ import type { Card, Hole } from './cards.ts';
 import { type Action, byLeftOf, type HandState, type LegalActions, legalActions, type Move, playerAt, potTotal, type Street } from './hand.ts';
 import { possibleHoldings } from './holdings.ts';
 import { type Plan, playOut, type Rival } from './outcomes.ts';
+import { isForEverything, openingMove } from './preflop.ts';
 import type { Random } from './random.ts';
 import { handPercentile } from './ranges.ts';
 import { atTable, Boards, defendShare, foldShare, narrow, placesOf, type Tendencies, TYPICAL } from './reads.ts';
@@ -70,8 +71,9 @@ export function botView(state: HandState, tendencies: (seat: number) => Tendenci
 }
 
 /**
- * All levels think the same way: guess what the others hold, imagine how each option turns out and
- * take the best one. They differ in how well they do it. None of them waits for good cards only,
+ * Before the flop, bots go by their cards and by what usually is worth a raise, see `openingMove`. From
+ * then on all levels think the same way: guess what the others hold, imagine how each option turns out
+ * and take the best one. They differ in how well they do it. None of them waits for good cards only,
  * because bots that fold their way through the evening are correct and no fun.
  */
 interface Style {
@@ -86,32 +88,33 @@ interface Style {
   /** Extra appeal of calling and of betting, as shares of the pot. */
   curiosity: number;
   nerve: number;
-  /** Extra appeal of playing a hand before the flop, in big blinds. */
-  liveliness: number;
+  /** How much it hurts to risk a big part of all chips, as a share of what the move costs. */
+  caution: number;
 }
 
 const STYLES: Record<BotLevel, Style> = {
-  easy: { deals: 150, trust: 0.4, learns: false, wobble: 0.1, curiosity: 0.08, nerve: -0.15, liveliness: 0.2 },
-  medium: { deals: 400, trust: 0.55, learns: false, wobble: 0.12, curiosity: 0.06, nerve: -0.05, liveliness: 0.2 },
-  hard: { deals: 1000, trust: 1, learns: true, wobble: 0.03, curiosity: 0.05, nerve: 0, liveliness: 0.2 },
+  easy: { deals: 150, trust: 0.6, learns: false, wobble: 0.1, curiosity: 0.05, nerve: -0.12, caution: 0.35 },
+  medium: { deals: 400, trust: 0.7, learns: false, wobble: 0.08, curiosity: 0.04, nerve: -0.05, caution: 0.2 },
+  hard: { deals: 1000, trust: 1, learns: true, wobble: 0.03, curiosity: 0.02, nerve: 0, caution: 0.1 },
 };
 
+/** Before the flop there is only one thing to compare, so all levels are equally careful. */
+const PREFLOP_CAUTION = 0.2;
+
 /** What a temper adds to the style of a level. */
-interface Quirk extends Pick<Style, 'curiosity' | 'nerve' | 'liveliness'> {
+interface Quirk extends Pick<Style, 'curiosity' | 'nerve'> {
   /** Extra appeal of betting with next to nothing, as a share of the pot. */
   bluff: number;
-  /** Extra appeal of raising before the flop, in big blinds. */
-  push: number;
   /** Bets are this much bigger. */
   size: number;
 }
 
 const QUIRKS: Record<Temper, Quirk> = {
-  reckless: { curiosity: 0.02, nerve: 0.1, liveliness: 0.12, bluff: 0.06, push: 0.55, size: 1.25 },
-  patient: { curiosity: -0.05, nerve: -0.03, liveliness: -0.25, bluff: -0.1, push: 0, size: 1 },
-  bluffer: { curiosity: -0.02, nerve: 0.02, liveliness: 0.05, bluff: 0.32, push: 0.15, size: 1.05 },
+  reckless: { curiosity: 0.02, nerve: 0.08, bluff: 0.06, size: 1.2 },
+  patient: { curiosity: -0.04, nerve: -0.03, bluff: -0.1, size: 1 },
+  bluffer: { curiosity: -0.02, nerve: 0.02, bluff: 0.3, size: 1.05 },
 };
-const NO_QUIRK: Quirk = { curiosity: 0, nerve: 0, liveliness: 0, bluff: 0, push: 0, size: 1 };
+const NO_QUIRK: Quirk = { curiosity: 0, nerve: 0, bluff: 0, size: 1 };
 /** Good players have their habits under better control. */
 const CONTROL: Record<BotLevel, number> = { easy: 1, medium: 1, hard: 0.6 };
 
@@ -125,6 +128,7 @@ export function decide(view: BotView, level: BotLevel, random: Random, temper: T
   const quirk = temper ? QUIRKS[temper] : NO_QUIRK;
   const much = CONTROL[level];
   const { legal, me, pot } = view;
+  if (view.street === 'preflop' && !isForEverything(view)) return openingMove(view, level, random, temper);
   const opponents = readOpponents(view, style);
   const plan = (cost: number, to: number): Plan => ({
     cost, to, folds: opponents.map((o) => foldChance(view, o, to, opponents.length)),
@@ -144,7 +148,6 @@ export function decide(view: BotView, level: BotLevel, random: Random, temper: T
   // Lying works best with nothing to lose and few people to convince.
   const bluff = (quirk.bluff * Math.max(0, 1 - 2.5 * equity)) / opponents.length;
   const lean = { check: 0, call: style.curiosity + quirk.curiosity * much, raise: style.nerve + (quirk.nerve + bluff) * much };
-  const liveliness = style.liveliness + quirk.liveliness * much;
   const mood = { stay: hunch(), raise: hunch() };
   let best: Action = { type: 'fold' };
   let most = legal.canCheck ? -Infinity : 0;
@@ -152,8 +155,9 @@ export function decide(view: BotView, level: BotLevel, random: Random, temper: T
     const kind = action.type;
     const noMoreBetting = cost >= me.stack || opponents.every((o) => o.stack === 0);
     const appeal = lean[kind] + (kind === 'raise' ? mood.raise : mood.stay) + (random() - 0.5) * 0.04;
-    const fun = view.street === 'preflop' && kind !== 'check' ? (liveliness + (kind === 'raise' ? quirk.push * much : 0)) * view.bigBlind : 0;
-    const value = returns[i]! * (noMoreBetting ? 1 : later) - cost + pot * appeal + fun;
+    // Nobody likes to risk everything on a small edge. With few chips left, there is less to be careful about.
+    const fear = (view.street === 'preflop' ? PREFLOP_CAUTION : style.caution) * cost * (cost / me.stack) * Math.min(1, me.stack / (40 * view.bigBlind));
+    const value = returns[i]! * (noMoreBetting ? 1 : later) - cost + pot * appeal - fear;
     if (value > most) {
       most = value;
       best = action;
@@ -166,10 +170,13 @@ export function decide(view: BotView, level: BotLevel, random: Random, temper: T
 function readOpponents(view: BotView, style: Style): Opponent[] {
   const boards = new Boards(view.board);
   const possible = possibleHoldings([...view.hole, ...view.board]);
+  // Everybody knows what it means to put in all chips before the flop, and notices who does it all the time.
+  const allChips = view.street === 'preflop';
+  const trust = allChips ? 1 : style.trust;
   return view.others.filter((o) => !o.folded).map(({ seat, stack, bet, total, tendencies }) => {
-    const who = atTable(style.learns ? tendencies : TYPICAL, view.others.length + 1);
+    const who = atTable(style.learns || allChips ? tendencies : TYPICAL, view.others.length + 1);
     const weights = possible.slice();
-    narrow(weights, view.moves.filter((move) => move.seat === seat), boards, who, style.trust);
+    narrow(weights, view.moves.filter((move) => move.seat === seat), boards, who, trust);
     return { seat, stack, bet, total, who, weights, places: placesOf(weights, boards.order(view.street)) };
   });
 }
@@ -196,16 +203,16 @@ function foldChance(view: BotView, { seat, stack, bet, who }: Opponent, to: numb
 
 /** A few raises worth thinking about, as total bets. Empty if raising is not possible. */
 function raiseSizes(view: BotView, random: Random, bigger: number): number[] {
-  const { legal: { raise, callAmount }, currentBet, bigBlind, raises } = view;
+  const { legal: { raise, callAmount }, currentBet, bigBlind } = view;
   const between = (low: number, high: number): number => (low + random() * (high - low)) * bigger;
   const potAfterCall = view.pot + callAmount;
   const targets: number[] = [];
   if (view.street === 'preflop') {
-    const callers = view.moves.filter((move) => move.type === 'call').length;
-    if (raises === 0) targets.push(bigBlind * (callers + between(2.6, 3.2)));
-    else targets.push(currentBet * (callers * 0.5 + (raises === 1 ? between(2.8, 3.4) : between(2.2, 2.8))));
+    targets.push(currentBet * between(2.2, 2.8));
   } else {
-    const shares = currentBet > 0 ? [between(0.6, 0.8), between(1, 1.3)] : [between(0.3, 0.45), between(0.55, 0.75), between(0.85, 1.15)];
+    const shares = currentBet > 0 ? [between(0.4, 0.55), between(0.65, 0.85)] : [between(0.3, 0.4), between(0.5, 0.65)];
+    // A bet as big as the pot is for later, when it is clearer who has what.
+    if (currentBet === 0 && view.street !== 'flop') shares.push(between(0.75, 0.95));
     targets.push(...shares.map((share) => currentBet + potAfterCall * share));
   }
 
@@ -217,7 +224,7 @@ function raiseSizes(view: BotView, random: Random, bigger: number): number[] {
     // All in rather than leaving crumbs behind.
     sizes.add(to >= raise.max * 0.8 ? raise.max : to);
   }
-  if (raise.max <= currentBet + potAfterCall * (view.street === 'preflop' ? 3 : 2)) sizes.add(raise.max);
+  if (raise.max <= currentBet + potAfterCall * (view.street === 'preflop' ? 3 : 1.1)) sizes.add(raise.max);
   return [...sizes];
 }
 
