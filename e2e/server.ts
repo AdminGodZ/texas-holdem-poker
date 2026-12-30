@@ -8,6 +8,7 @@ const app = await buildApp({
   webRoot: join(import.meta.dirname, '../apps/web/dist'),
   pace: 0.1,
   authLimit: 1000,
+  visitLimit: 100_000,
 });
 await app.listen({ port: Number(process.env.PORT) });
 process.on('SIGTERM', () => void app.close().then(() => process.exit(0)));

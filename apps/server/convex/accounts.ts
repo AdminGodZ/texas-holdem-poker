@@ -29,20 +29,42 @@ export const credentials = serverQuery({
   },
 });
 
-/** Stores a new password and signs out every session. */
+/**
+ * Stores a new password and signs out every session. Returns false if the password is no longer the one that was checked,
+ * because it was changed somewhere else at the same moment.
+ */
 export const changePassword = serverMutation({
-  args: { userId: v.id('users'), passwordHash: v.string() },
-  handler: async (ctx, { userId, passwordHash }) => {
+  // `checked` is missing while a server from before that comparison is still running.
+  args: { userId: v.id('users'), passwordHash: v.string(), checked: v.optional(v.string()) },
+  handler: async (ctx, { userId, passwordHash, checked }) => {
+    const user = await ctx.db.get('users', userId);
+    if (!user) return false;
+    if (checked !== undefined && checked !== user.passwordHash) return false;
     await ctx.db.patch('users', userId, { passwordHash });
     const sessions = await ctx.db.query('sessions').withIndex('by_user', (q) => q.eq('userId', userId)).collect();
     for (const session of sessions) await ctx.db.delete('sessions', session._id);
+    return true;
   },
 });
 
+/** On how many devices someone can be signed in. More than anyone needs, but few enough to end all of them in one go. */
+const SESSIONS_PER_USER = 20;
+
+/**
+ * Signs someone in and lets go of their oldest sessions. Returns false if the password is no longer the one that was
+ * checked, so nobody gets in with an old password while it is being changed.
+ */
 export const openSession = serverMutation({
-  args: { userId: v.id('users'), tokenHash: v.string(), expiresAt: v.number() },
-  handler: async (ctx, session) => {
+  // `checked` is missing while a server from before that comparison is still running.
+  args: { userId: v.id('users'), tokenHash: v.string(), expiresAt: v.number(), checked: v.optional(v.string()) },
+  handler: async (ctx, { checked, ...session }) => {
+    const user = await ctx.db.get('users', session.userId);
+    if (!user) return false;
+    if (checked !== undefined && checked !== user.passwordHash) return false;
     await ctx.db.insert('sessions', session);
+    const newest = await ctx.db.query('sessions').withIndex('by_user', (q) => q.eq('userId', session.userId)).order('desc').take(SESSIONS_PER_USER + 100);
+    for (const old of newest.slice(SESSIONS_PER_USER)) await ctx.db.delete('sessions', old._id);
+    return true;
   },
 });
 
