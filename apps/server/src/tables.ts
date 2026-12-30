@@ -27,13 +27,14 @@ export class Tables {
     this.db = db;
     this.accounts = accounts;
     this.pace = pace;
-    this.sweeper = setInterval(() => this.sweep(), 60_000);
+    this.sweeper = setInterval(() => this.unload(UNLOAD_AFTER_MS), 60_000);
     this.sweeper.unref();
   }
 
   create(host: User, input: CreateTable): Table {
-    const own = [...this.live.values()].filter((table) => table.has(host.id)).length;
-    if (own >= MAX_TABLES_PER_USER) throw new TableError(problems.tooMany);
+    this.checkRoom(host.id);
+    // Tables without anyone connected can make room. They are stored and come back when someone opens them.
+    if (this.live.size >= MAX_TABLES) this.unload(1);
     if (this.live.size >= MAX_TABLES) throw new TableError(problems.busy);
     let id: string;
     do {
@@ -46,6 +47,12 @@ export class Tables {
     if (startNow) table.start(host.id);
     this.live.set(id, table);
     return table;
+  }
+
+  /** Throws if someone already sits at as many tables as one person may. */
+  checkRoom(userId: string): void {
+    const own = [...this.live.values()].filter((table) => table.has(userId)).length;
+    if (own >= MAX_TABLES_PER_USER) throw new TableError(problems.tooMany);
   }
 
   async get(id: string): Promise<Table | null> {
@@ -86,6 +93,7 @@ export class Tables {
         this.live.delete(id);
         this.write(id, () => this.db.mutation(api.tables.remove, { code: id }));
       },
+      failed: () => { this.live.delete(id); },
     };
   }
 
@@ -113,10 +121,10 @@ export class Tables {
     this.writes.set(id, next);
   }
 
-  /** Unloads tables nobody is connected to. Convex deletes the stored copies later, see `convex/cleanup.ts`. */
-  private sweep(): void {
+  /** Unloads tables nobody has been connected to for a while. Convex deletes the stored copies later, see `convex/cleanup.ts`. */
+  private unload(idleMs: number): void {
     for (const [id, table] of this.live) {
-      if (table.idleFor() < UNLOAD_AFTER_MS) continue;
+      if (table.idleFor() < idleMs) continue;
       table.close();
       this.live.delete(id);
     }

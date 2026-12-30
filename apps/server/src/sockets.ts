@@ -1,5 +1,6 @@
-import type { Server as HttpServer } from 'node:http';
+import type { IncomingMessage, Server as HttpServer } from 'node:http';
 import { setTimeout } from 'node:timers/promises';
+import { normalizeIP } from '@fastify/rate-limit';
 import {
   type Account, actSchema, addBotSchema, awaySchema, type ClientToServerEvents, createTableSchema, pauseSchema, reactSchema, removeSeatSchema,
   type Reply, risingSchema, type ServerToClientEvents, showSchema, tableIdSchema, turnSecondsSchema, venueSchema,
@@ -7,13 +8,16 @@ import {
 import { problems } from '@poker/protocol/messages';
 import { Server, type Socket } from 'socket.io';
 import { ZodError } from 'zod';
-import type { Accounts, User } from './accounts.ts';
+import { type Accounts, hashToken, type User } from './accounts.ts';
 import { isSameOrigin, SESSION_COOKIE } from './app.ts';
+import { Limiter } from './limiter.ts';
 import { type Table, TableError } from './table.ts';
 import type { Tables } from './tables.ts';
 
 interface SocketData {
   user: User;
+  /** How many times sessions had been ended when this one was looked up. */
+  ended: number;
 }
 
 type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
@@ -21,6 +25,8 @@ type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<stri
 const MESSAGES_PER_WINDOW = 40;
 const WINDOW_MS = 10_000;
 const REACTION_GAP_MS = 1200;
+/** Open windows, with room for some that were lost and not noticed yet. */
+const CONNECTIONS_PER_USER = 10;
 
 function readCookie(header: string | undefined, name: string): string | undefined {
   for (const part of header?.split(';') ?? []) {
@@ -30,17 +36,34 @@ function readCookie(header: string | undefined, name: string): string | undefine
   return undefined;
 }
 
-export function attachSockets(server: HttpServer, accounts: Accounts, tables: Tables) {
+/** The visitor's address, found the same way as Fastify does it for all other requests. */
+function addressOf(request: IncomingMessage, proxies: number): string {
+  const forwarded = [request.headers['x-forwarded-for'] ?? []].flat().join(',').split(',').map((part) => part.trim()).filter(Boolean);
+  const hops = [request.socket.remoteAddress ?? '', ...forwarded.reverse()];
+  return normalizeIP(hops[Math.min(proxies, hops.length - 1)] ?? '');
+}
+
+const userRoom = (id: string): string => `user:${id}`;
+const sessionRoom = (token: string): string => `session:${hashToken(token)}`;
+
+export function attachSockets(
+  server: HttpServer, accounts: Accounts, tables: Tables, { proxies, visitLimit }: { proxies: number; visitLimit: number },
+) {
+  const visits = new Limiter(visitLimit, 60_000);
+  const messages = new Limiter(MESSAGES_PER_WINDOW, WINDOW_MS);
+  let ended = 0;
   const io = new Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>(server, {
     maxHttpBufferSize: 16 * 1024,
     // Notices a dead connection within 18 seconds. The defaults take 45, which is longer than most turns.
     pingInterval: 10_000,
     pingTimeout: 8000,
-    allowRequest: (request, decide) => decide(null, isSameOrigin(request.headers.origin, request.headers.host)),
+    allowRequest: (request, decide) =>
+      decide(null, isSameOrigin(request.headers.origin, request.headers.host) && visits.allows(addressOf(request, proxies))),
   });
 
   io.use((socket, next) => {
     const signedOut = () => next(new Error('signed-out'));
+    const before = ended;
     let token: string | undefined;
     try {
       token = readCookie(socket.handshake.headers.cookie, SESSION_COOKIE);
@@ -48,19 +71,24 @@ export function attachSockets(server: HttpServer, accounts: Accounts, tables: Ta
       signedOut(); return;
     }
     accounts.userForSession(token).then((user) => {
-      if (!user) { signedOut(); return; }
-      socket.data.user = user;
+      if (!user || !token) { signedOut(); return; }
+      if ((io.sockets.adapter.rooms.get(userRoom(user.id))?.size ?? 0) >= CONNECTIONS_PER_USER) { next(new Error('too-many')); return; }
+      // Joining here already makes many connections at once count each other.
+      void socket.join([userRoom(user.id), sessionRoom(token)]);
+      socket.data = { user, ended: before };
       next();
-    }, next);
+    }, (error: unknown) => {
+      console.error('Could not check a session:', error);
+      next(new Error('unavailable'));
+    });
   });
 
   io.on('connection', (socket: GameSocket) => {
     const { user } = socket.data;
+    // This one may have been ended while it was being looked up. The browser asks again, and then it is certain.
+    if (socket.data.ended !== ended) { socket.disconnect(true); return; }
     let table: Table | null = null;
     let stopListening: (() => void) | null = null;
-    let count = 0;
-    let windowStart = Date.now();
-    void socket.join(`user:${user.id}`);
 
     const detach = () => {
       stopListening?.();
@@ -72,11 +100,7 @@ export function attachSockets(server: HttpServer, accounts: Accounts, tables: Ta
     const answer = async <T extends object>(ack: unknown, run: () => T | Promise<T>): Promise<void> => {
       if (typeof ack !== 'function') return;
       const reply = ack as (reply: Reply<T>) => void;
-      if (Date.now() - windowStart > WINDOW_MS) {
-        windowStart = Date.now();
-        count = 0;
-      }
-      if (++count > MESSAGES_PER_WINDOW) { reply({ ok: false, error: problems.slow }); return; }
+      if (!messages.allows(user.id)) { reply({ ok: false, error: problems.slow }); return; }
       try {
         reply({ ok: true, ...(await run()) });
       } catch (error) {
@@ -101,6 +125,7 @@ export function attachSockets(server: HttpServer, accounts: Accounts, tables: Ta
         const next = id.success ? await tables.get(id.data) : null;
         if (!next) throw new TableError(problems.gone);
         if (!socket.connected) return {};
+        if (!next.has(user.id)) tables.checkRoom(user.id);
         detach();
         stopListening = next.enter(user, {
           state: (view) => socket.emit('table:state', view),
@@ -184,13 +209,20 @@ export function attachSockets(server: HttpServer, accounts: Accounts, tables: Ta
     socket.on('disconnect', detach);
   });
 
+  /** Whoever is connected with a session that no longer counts has to go. */
+  const end = (room: string) => {
+    ended++;
+    io.in(room).disconnectSockets(true);
+  };
+
   return {
     /** Every open connection of this person, and every table they sit at, gets their new look. */
     dress: (userId: string, { username, look }: Pick<Account, 'username' | 'look'>) => {
       for (const { data } of io.sockets.sockets.values()) if (data.user.id === userId) data.user.look = look;
       tables.dress({ id: userId, username, look });
     },
-    disconnectUser: (userId: string) => io.in(`user:${userId}`).disconnectSockets(true),
+    disconnectUser: (userId: string) => end(userRoom(userId)),
+    disconnectSession: (token: string) => end(sessionRoom(token)),
     close: async () => {
       io.disconnectSockets(true);
       await io.close();

@@ -8,8 +8,10 @@ import { problems } from '@poker/protocol/messages';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import type { ZodType } from 'zod';
 import { api } from '../convex/_generated/api.js';
-import { Accounts, type User } from './accounts.ts';
+import { Accounts, type Checked, type User } from './accounts.ts';
 import type { Database } from './database.ts';
+import { Limiter } from './limiter.ts';
+import { isEasyToGuess } from './passwords.ts';
 import { attachSockets } from './sockets.ts';
 import { Tables } from './tables.ts';
 
@@ -23,12 +25,16 @@ export interface AppOptions {
   secure?: boolean;
   /** Number of proxies in front of the server, needed to rate limit by the real address. */
   proxies?: number;
-  /** Sign-in and sign-up attempts allowed per address and minute. */
+  /** Sign-in and sign-up attempts allowed per address and minute, and sign-in attempts per account and minute. */
   authLimit?: number;
+  /** Anything else that needs the database without an account, and new connections, per address and minute. */
+  visitLimit?: number;
   pace?: number;
 }
 
 export const SESSION_COOKIE = 'session';
+/** How long the server believes that the database is there. Anyone can ask, and not every question should reach it. */
+const HEALTH_MS = 10_000;
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
@@ -53,8 +59,8 @@ export const isSameOrigin = (origin: string | undefined, host: string | undefine
 };
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
-  const { db, webRoot, siteHost, secure = false, proxies = 0, authLimit = 10, pace = 1 } = options;
-  const app = Fastify({ bodyLimit: 16 * 1024, trustProxy: (_address, hop) => hop < proxies });
+  const { db, webRoot, siteHost, secure = false, proxies = 0, authLimit = 10, visitLimit = 120, pace = 1 } = options;
+  const app = Fastify({ bodyLimit: 16 * 1024, requestTimeout: 30_000, trustProxy: (_address, hop) => hop < proxies });
   const accounts = new Accounts(db);
   const tables = new Tables(db, accounts, pace);
 
@@ -71,7 +77,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       return reply.header('cache-control', 'no-cache').redirect(`https://${siteHost}${request.url}`, 301);
     }
   });
-  app.addHook('onSend', async (_request, reply) => {
+  app.addHook('onSend', async (request, reply) => {
+    if (request.url.startsWith('/api/')) reply.header('cache-control', 'no-store');
     reply.header('content-security-policy', CONTENT_SECURITY_POLICY);
     reply.header('x-content-type-options', 'nosniff');
     reply.header('referrer-policy', 'same-origin');
@@ -95,19 +102,30 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     return null;
   };
 
-  const signIn = async (user: User, reply: FastifyReply) => {
-    const { token, maxAgeSeconds } = await accounts.openSession(user.id);
-    reply.setCookie(SESSION_COOKIE, token, { ...cookie, maxAge: maxAgeSeconds });
-    return { account: await accounts.account(user.id) };
+  const signIn = async (checked: Checked, reply: FastifyReply) => {
+    const session = await accounts.openSession(checked);
+    if (!session) return reply.code(401).send({ error: problems.credentials });
+    reply.setCookie(SESSION_COOKIE, session.token, { ...cookie, maxAge: session.maxAgeSeconds });
+    return { account: await accounts.account(checked.user.id) };
   };
 
   const limited = { config: { rateLimit: { max: authLimit, timeWindow: '1 minute' } } };
+  const visiting = { config: { rateLimit: { max: visitLimit, timeWindow: '1 minute' } } };
+  /** Guessing one account's password from many addresses is no faster than from one. */
+  const guesses = new Limiter(authLimit, 60_000);
 
+  let healthAt = 0;
+  let health: Promise<unknown> = Promise.resolve();
   app.get('/api/health', async () => {
-    return { ok: await db.query(api.health.check, {}) };
+    if (Date.now() - healthAt > HEALTH_MS) {
+      healthAt = Date.now();
+      health = db.query(api.health.check, {});
+    }
+    await health;
+    return { ok: true };
   });
 
-  app.get('/api/me', async (request) => {
+  app.get('/api/me', visiting, async (request) => {
     const user = await userOf(request);
     return { account: user && (await accounts.account(user.id)) };
   });
@@ -115,17 +133,19 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   app.post('/api/register', limited, async (request, reply) => {
     const input = parse(registerSchema, request, reply);
     if (!input) return reply;
-    const user = await accounts.register(input.username, input.password);
-    if (!user) return reply.code(409).send({ error: problems.taken });
-    return signIn(user, reply);
+    if (isEasyToGuess(input.password, input.username)) return reply.code(400).send({ error: problems.easyPassword });
+    const added = await accounts.register(input.username, input.password);
+    if (!added) return reply.code(409).send({ error: problems.taken });
+    return signIn(added, reply);
   });
 
   app.post('/api/login', limited, async (request, reply) => {
     const input = parse(loginSchema, request, reply);
     if (!input) return reply;
-    const user = await accounts.verify(input.username, input.password);
-    if (!user) return reply.code(401).send({ error: problems.credentials });
-    return signIn(user, reply);
+    if (!guesses.allows(input.username.toLowerCase())) return reply.code(429).send({ error: problems.attempts });
+    const found = await accounts.verify(input.username, input.password);
+    if (!found) return reply.code(401).send({ error: problems.credentials });
+    return signIn(found, reply);
   });
 
   app.post('/api/password', limited, async (request, reply) => {
@@ -133,11 +153,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     if (!user) return reply.code(401).send({ error: problems.signIn });
     const input = parse(changePasswordSchema, request, reply);
     if (!input) return reply;
-    if (!(await accounts.changePassword(user, input.current, input.next))) {
-      return reply.code(401).send({ error: problems.password });
-    }
+    if (isEasyToGuess(input.next, user.username)) return reply.code(400).send({ error: problems.easyPassword });
+    if (!guesses.allows(user.username.toLowerCase())) return reply.code(429).send({ error: problems.attempts });
+    const changed = await accounts.changePassword(user, input.current, input.next);
+    if (!changed) return reply.code(401).send({ error: problems.password });
     sockets.disconnectUser(user.id);
-    return signIn(user, reply);
+    return signIn(changed, reply);
   });
 
   const picking = { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
@@ -168,9 +189,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     return dressed(user);
   });
 
-  app.post('/api/logout', async (request, reply) => {
+  app.post('/api/logout', visiting, async (request, reply) => {
     const token = request.cookies[SESSION_COOKIE];
-    if (token) await accounts.closeSession(token);
+    if (token) {
+      await accounts.closeSession(token);
+      sockets.disconnectSession(token);
+    }
     reply.clearCookie(SESSION_COOKIE, cookie);
     return { ok: true };
   });
@@ -192,7 +216,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     });
   }
 
-  const sockets = attachSockets(app.server, accounts, tables);
+  const sockets = attachSockets(app.server, accounts, tables, { proxies, visitLimit });
   app.addHook('preClose', async () => {
     await sockets.close();
     await tables.close();

@@ -15,6 +15,7 @@ export function setup() {
   const records: HandRecord[] = [];
   const feats: [userId: string, feat: Feat][] = [];
   const empty = vi.fn();
+  const failed = vi.fn();
   const hooks: TableHooks = {
     randomInt: (max) => {
       seed = (seed * 48271) % 2147483647;
@@ -25,6 +26,7 @@ export function setup() {
     handFinished: (hand) => records.push(...hand),
     feat: (userId, feat) => feats.push([userId, feat]),
     empty,
+    failed,
   };
-  return { hooks, records, feats, empty };
+  return { hooks, records, feats, empty, failed };
 }

@@ -55,6 +55,8 @@ export interface TableHooks {
   feat: (userId: string, feat: Feat) => void;
   /** Called once the last person has left. */
   empty: () => void;
+  /** Something went wrong and the table closed. What was stored last is still good. */
+  failed: () => void;
 }
 
 /** A problem the player can understand and act on. */
@@ -244,13 +246,13 @@ export class Table {
       this.hostTimer = null;
       return;
     }
-    this.hostTimer ??= setTimeout(() => {
+    this.hostTimer ??= this.later(HOST_GONE_MS, () => {
       this.hostTimer = null;
       this.absentHostId ??= this.hostId;
       this.hostId = this.nextHost();
       this.save();
       this.changed();
-    }, HOST_GONE_MS);
+    });
   }
 
   /** Whoever sits down first and is connected. If nobody is, anyone who still has a seat. */
@@ -289,6 +291,9 @@ export class Table {
     const occupant = this.seats[seat];
     if (!occupant) throw new TableError(problems.seatEmpty);
     if (occupant.id === byUserId) throw new TableError(problems.ownSeat);
+    // Being removed counts as folding, so a host could otherwise win every pot that way.
+    const player = this.hand?.players.find((p) => p.seat === seat);
+    if (occupant.kind === 'human' && player && !player.folded && this.hand?.phase !== 'complete') throw new TableError(problems.inHand);
     this.dismiss(occupant, problems.removed);
   }
 
@@ -466,7 +471,9 @@ export class Table {
   dress(user: User): void {
     const occupant = this.find(user.id);
     if (!occupant) return;
-    occupant.look = lookOf(user.id, user.look);
+    const look = lookOf(user.id, user.look);
+    if (look.mask === occupant.look.mask && look.back === occupant.look.back && look.cloth === occupant.look.cloth) return;
+    occupant.look = look;
     this.save();
     this.publish();
   }
@@ -488,11 +495,11 @@ export class Table {
     const temper = bot && temperOf(bot);
     if (!temper) return;
     const quip = { temper, moment, pick: this.hooks.randomInt(1000) };
-    setTimeout(() => {
+    this.later(delay * this.hooks.pace, () => {
       // It may have been sent away in the meantime.
       if (this.closed || this.seats[seat] !== bot) return;
       for (const listeners of this.listeners.values()) for (const listener of listeners) listener.quip({ seat, quip });
-    }, delay * this.hooks.pace);
+    });
   }
 
   private chance(percent: number): boolean {
@@ -537,6 +544,23 @@ export class Table {
     return (this.pausedAt ?? Date.now()) - this.pausedFor;
   }
 
+  /** Does something in a while. If that goes wrong, only this table closes and all other games go on. */
+  private later(ms: number, run: () => void): NodeJS.Timeout {
+    return setTimeout(() => {
+      try {
+        run();
+      } catch (error) {
+        console.error(`Table ${this.id} had to close:`, error);
+        if (this.closed) return;
+        const listeners = [...this.listeners.values()].flatMap((own) => [...own]);
+        this.listeners.clear();
+        this.close();
+        this.hooks.failed();
+        for (const listener of listeners) listener.closed(problems.failed);
+      }
+    }, ms);
+  }
+
   private after(ms: number, step: () => void): void {
     this.next = { at: this.now() + ms, step };
     this.schedule();
@@ -547,11 +571,11 @@ export class Table {
     this.timer = null;
     const { next } = this;
     if (!next || this.pausedAt !== null) return;
-    this.timer = setTimeout(() => {
+    this.timer = this.later(Math.max(0, next.at - this.now()), () => {
       this.timer = null;
       this.next = null;
       if (!this.closed) next.step();
-    }, Math.max(0, next.at - this.now()));
+    });
   }
 
   private pause(ms: number, step: () => void): void {
@@ -578,6 +602,7 @@ export class Table {
     this.hand = null;
     this.turn = null;
     this.bared = [];
+    this.odds = null;
     this.worst.clear();
     this.tidy();
     this.save();
@@ -770,7 +795,7 @@ export class Table {
     if (this.chance(65)) { this.say(seat, wonIt ? 'win' : lostIt ? 'lose' : 'watch', delay); return; }
     const options: Reaction[] = wonIt ? ['😎', '🔥', '😂'] : lostIt ? ['😭', 'So close', '😮'] : ['👏', 'Nice hand', '😮'];
     const reaction = options[this.hooks.randomInt(options.length)]!;
-    setTimeout(() => this.showReaction(seat, reaction), delay * this.hooks.pace);
+    this.later(delay * this.hooks.pace, () => this.showReaction(seat, reaction));
   }
 
   // --- What people see ------------------------------------------------------

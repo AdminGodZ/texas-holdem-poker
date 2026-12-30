@@ -18,9 +18,19 @@ interface Runner {
 }
 
 export function withSecret(runner: Runner, secret: string): Database {
+  /** Some errors quote everything that was sent, and errors end up in the log. */
+  const discreet = async (run: () => Promise<unknown>): Promise<unknown> => {
+    try {
+      return await run();
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.includes(secret)) throw error;
+      // eslint-disable-next-line preserve-caught-error -- The original is exactly what must not be passed on.
+      throw new Error(error.message.replaceAll(secret, '[secret]'));
+    }
+  };
   return {
-    query: <F extends Query>(fn: F, args: Args<F>) => runner.query(fn, { ...args, secret }),
-    mutation: <F extends Mutation>(fn: F, args: Args<F>) => runner.mutation(fn, { ...args, secret }),
+    query: <F extends Query>(fn: F, args: Args<F>) => discreet(() => runner.query(fn, { ...args, secret })),
+    mutation: <F extends Mutation>(fn: F, args: Args<F>) => discreet(() => runner.mutation(fn, { ...args, secret })),
   };
 }
 

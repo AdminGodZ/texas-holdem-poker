@@ -13,6 +13,12 @@ export interface User {
   look?: Partial<Record<keyof Look, string | undefined>>;
 }
 
+/** Someone whose password was just checked. The hash shows the database that it is still the same one. */
+export interface Checked {
+  user: User;
+  passwordHash: string;
+}
+
 export interface HandRecord {
   userId: string;
   won: boolean;
@@ -46,7 +52,7 @@ async function matches(password: string, stored: string): Promise<boolean> {
 }
 
 /** Only a hash of the session token is stored, so a leaked database does not hand out sessions. */
-const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
+export const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
 
 /** Ids travel through the game as plain text and only ever come from the database. */
 const userId = (id: string) => id as Id<'users'>;
@@ -67,31 +73,36 @@ export class Accounts {
   }
 
   /** Returns null when the username is taken. Names that only differ in letter case count as the same. */
-  async register(username: string, password: string): Promise<User | null> {
-    return this.db.mutation(api.accounts.register, { username, passwordHash: await hashPassword(password) });
+  async register(username: string, password: string): Promise<Checked | null> {
+    const passwordHash = await hashPassword(password);
+    const user = await this.db.mutation(api.accounts.register, { username, passwordHash });
+    return user && { user, passwordHash };
   }
 
-  async verify(username: string, password: string): Promise<User | null> {
+  async verify(username: string, password: string): Promise<Checked | null> {
     const found = await this.db.query(api.accounts.credentials, { username });
     // Checking a decoy keeps the response time the same whether or not the username exists.
     const valid = await matches(password, found?.passwordHash ?? (await this.decoy));
-    return found && valid ? { id: found.id, username: found.username } : null;
+    return found && valid ? { user: { id: found.id, username: found.username }, passwordHash: found.passwordHash } : null;
   }
 
-  /** Changes the password and signs out every session. */
-  async changePassword(user: User, current: string, next: string): Promise<boolean> {
-    if (!(await this.verify(user.username, current))) return false;
-    await this.db.mutation(api.accounts.changePassword, { userId: userId(user.id), passwordHash: await hashPassword(next) });
-    return true;
+  /** Changes the password and signs out every session. Returns null if the current one is wrong. */
+  async changePassword({ id, username }: User, current: string, next: string): Promise<Checked | null> {
+    const known = await this.verify(username, current);
+    if (!known) return null;
+    const passwordHash = await hashPassword(next);
+    const changed = await this.db.mutation(api.accounts.changePassword, { userId: userId(id), passwordHash, checked: known.passwordHash });
+    return changed ? { user: known.user, passwordHash } : null;
   }
 
-  async openSession(id: string): Promise<{ token: string; maxAgeSeconds: number }> {
+  /** Returns null if the password was changed since it was checked. */
+  async openSession({ user, passwordHash }: Checked): Promise<{ token: string; maxAgeSeconds: number } | null> {
     const token = randomBytes(32).toString('base64url');
     const maxAgeSeconds = SESSION_DAYS * 24 * 60 * 60;
-    await this.db.mutation(api.accounts.openSession, {
-      userId: userId(id), tokenHash: hashToken(token), expiresAt: Date.now() + maxAgeSeconds * 1000,
+    const opened = await this.db.mutation(api.accounts.openSession, {
+      userId: userId(user.id), tokenHash: hashToken(token), expiresAt: Date.now() + maxAgeSeconds * 1000, checked: passwordHash,
     });
-    return { token, maxAgeSeconds };
+    return opened ? { token, maxAgeSeconds } : null;
   }
 
   async closeSession(token: string): Promise<void> {

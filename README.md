@@ -83,10 +83,10 @@ One Node process serves the website, the API and the live connection, so it need
 | `HOST` | `0.0.0.0` | Address to listen on |
 | `SITE_HOST` | none | The one address of the game, such as `poker.example.com`. Every link to another address of the same server is sent there |
 | `PROXIES` | `1` in production, otherwise `0` | Number of proxies in front of the server. Rate limits need the visitor's real address. Railway has `2` |
-| `AUTH_LIMIT` | `10` | Sign-in and sign-up attempts per address and minute |
+| `AUTH_LIMIT` | `10` | Sign-in and sign-up attempts per address and minute, and sign-in attempts per account and minute |
 | `GAME_PACE` | `1` | Speed of dealing and of the bots. Smaller is faster |
 
-Without an email address there is no way to reset a forgotten password.
+Without an email address there is no way to reset a forgotten password. That also makes a guessed one final, so the server refuses passwords that are easy to guess.
 
 ### On Railway
 
